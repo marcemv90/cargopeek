@@ -36,7 +36,7 @@ npm run dev
 | `Dockerfile`, `docker-compose.yml` | The container image. |
 | `.github/workflows` | CI, image publishing and documentation publishing. |
 | `docs/`, `mkdocs.yml` | This documentation. |
-| `scripts/` | `extract-theme.mjs` and `docs-screenshots.mjs`. |
+| `scripts/` | `extract-theme.mjs`, `docs-screenshots.mjs` and `make-icons.mjs` (draws the icon into `public/` and `docs/assets/`). |
 | `test/` | Vitest tests. |
 
 ## Rules that matter

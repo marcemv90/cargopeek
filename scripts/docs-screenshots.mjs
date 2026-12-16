@@ -30,6 +30,8 @@ for (const scheme of ['light', 'dark']) {
 
   await page.goto(open('gcr.io/distroless/static-debian12:nonroot'));
   await page.waitForSelector('.step');
+  // Let the base image lookup finish, so the timeline does not shift under the shot.
+  await page.waitForFunction(() => !document.querySelector('#panel-layers .lookup'), null, { timeout: 60000 });
   await page.mouse.move(1000, 700);
   await page.locator('.step-head').nth(6).click();
   await page.waitForSelector('.step-body .owners');

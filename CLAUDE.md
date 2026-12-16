@@ -109,6 +109,14 @@ No emojis.
 - `src/styles.css`: all styling, Primer tokens only. `src/theme.css`:
   generated, do not edit. `public/theme.js`: applies the saved theme before
   first paint. `scripts/extract-theme.mjs`: builds `theme.css`.
+- Icon: a cargo container cut into three layers (blue, green, purple, the hues of
+  the instruction chips). `scripts/make-icons.mjs` draws it (a simplified mark
+  for the favicon, the brand and the docs logo; the detailed one for `icon.svg`
+  and the PNGs; full-bleed squares for `apple-touch-icon.png` and the maskable
+  icon) and writes `public/` (favicon.svg, favicon.ico, icon.svg, PNGs,
+  `site.webmanifest`) and `docs/assets/logo.svg`, `favicon.svg`. The results are
+  committed, so the build needs no Playwright. Own design, not a copy of
+  contains.dev. The header brand is an `<img>` of `/favicon.svg` (`img-src 'self'`).
 - `src/links.ts`: the only place that builds app URLs and links to other sites
   (cve.org, vendor trackers, OSV).
 

@@ -21,8 +21,8 @@ validation:
 theme:
   name: material
   language: en
-  icon:
-    logo: octicons/package-24
+  logo: assets/logo.svg
+  favicon: assets/favicon.svg
   palette:
     # Follows the device by default, like the application itself.
     - media: "(prefers-color-scheme)"

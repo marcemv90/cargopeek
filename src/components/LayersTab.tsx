@@ -76,6 +76,7 @@ export function LayersTab({ steps, store, states, bases, image, onOpenLayer }: P
       <div className="toolbar">
         <p className="muted grow">
           Open a step to see what its layer adds to the filesystem.
+          {bases.status === 'working' && <span className="lookup"><span className="spinner" /> Looking for base images...</span>}
         </p>
         {pending.length > 0 && (
           <button className="btn" disabled={!store} onClick={() => store?.loadAll()}>
@@ -83,7 +84,6 @@ export function LayersTab({ steps, store, states, bases, image, onOpenLayer }: P
           </button>
         )}
       </div>
-      {bases.status === 'working' && <p className="status muted"><span className="spinner" /> Looking for base images...</p>}
       {groups && placement ? (
         <ol className="base-groups">
           {groups.map((group, gi) => {

@@ -1,4 +1,3 @@
-import { PackageIcon } from '@primer/octicons-react';
 import { Link, Route, Routes } from 'react-router';
 import { ThemeMenu } from './components/ui/ThemeMenu';
 import { Home } from './pages/Home';
@@ -9,7 +8,7 @@ export function App() {
     <>
       <header className="site-header">
         <div className="wrap">
-          <Link className="brand" to="/"><PackageIcon size={28} />cargopeek</Link>
+          <Link className="brand" to="/"><img src="/favicon.svg" alt="" width={28} height={28} />cargopeek</Link>
           <span className="spacer" />
           <ThemeMenu />
         </div>
