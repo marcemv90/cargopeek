@@ -1,0 +1,118 @@
+// Streaming tar reader (ustar, PAX and GNU long names).
+const decoder = new TextDecoder();
+
+class ByteReader {
+  constructor(stream) {
+    this.reader = stream.getReader();
+    this.buffer = new Uint8Array(0);
+  }
+  async fill() {
+    const { value, done } = await this.reader.read();
+    if (done) return false;
+    this.buffer = value;
+    return true;
+  }
+  async read(length) {
+    const out = new Uint8Array(length);
+    let offset = 0;
+    while (offset < length) {
+      if (!this.buffer.length && !(await this.fill())) return offset ? out.subarray(0, offset) : null;
+      const take = Math.min(length - offset, this.buffer.length);
+      out.set(this.buffer.subarray(0, take), offset);
+      this.buffer = this.buffer.subarray(take);
+      offset += take;
+    }
+    return out;
+  }
+  async skip(length) {
+    while (length > 0) {
+      if (!this.buffer.length && !(await this.fill())) throw new Error('Truncated layer');
+      const take = Math.min(length, this.buffer.length);
+      this.buffer = this.buffer.subarray(take);
+      length -= take;
+    }
+  }
+}
+
+function text(block, start, length) {
+  const slice = block.subarray(start, start + length);
+  const end = slice.indexOf(0);
+  return decoder.decode(end === -1 ? slice : slice.subarray(0, end));
+}
+
+function number(block, start, length) {
+  if (block[start] & 0x80) {
+    let value = block[start] & 0x7f;
+    for (let i = start + 1; i < start + length; i++) value = value * 256 + block[i];
+    return value;
+  }
+  return parseInt(text(block, start, length).trim() || '0', 8);
+}
+
+export function parsePax(bytes) {
+  const out = {};
+  let offset = 0;
+  while (offset < bytes.length) {
+    const space = bytes.indexOf(32, offset);
+    if (space === -1) break;
+    const length = Number(decoder.decode(bytes.subarray(offset, space)));
+    if (!length) break;
+    const record = decoder.decode(bytes.subarray(space + 1, offset + length - 1));
+    const eq = record.indexOf('=');
+    out[record.slice(0, eq)] = record.slice(eq + 1);
+    offset += length;
+  }
+  return out;
+}
+
+const TYPES = { '0': 'file', '\0': 'file', '7': 'file', '1': 'hardlink', '2': 'symlink', '3': 'char', '4': 'block', '5': 'dir', '6': 'fifo' };
+
+export const normalizePath = (path) => path.split('/').filter((p) => p && p !== '.' && p !== '..').join('/');
+
+// Calls onEntry(entry, readContent). Returning false from onEntry stops early.
+export async function readTar(stream, onEntry) {
+  const reader = new ByteReader(stream);
+  let pax = {};
+  let longName = null;
+  let longLink = null;
+  for (;;) {
+    const header = await reader.read(512);
+    if (!header || header.length < 512 || header.every((b) => b === 0)) break;
+    const flag = String.fromCharCode(header[156]);
+    let size = number(header, 124, 12);
+    const padding = (n) => (512 - (n % 512)) % 512;
+
+    if (flag === 'x' || flag === 'g' || flag === 'L' || flag === 'K') {
+      const data = await reader.read(size);
+      await reader.skip(padding(size));
+      if (flag === 'x') pax = parsePax(data);
+      else if (flag === 'L') longName = text(data, 0, data.length);
+      else if (flag === 'K') longLink = text(data, 0, data.length);
+      continue;
+    }
+
+    if (pax.size !== undefined) size = Number(pax.size);
+    const prefix = text(header, 257, 5) === 'ustar' ? text(header, 345, 155) : '';
+    const name = pax.path ?? longName ?? (prefix ? `${prefix}/${text(header, 0, 100)}` : text(header, 0, 100));
+    const entry = {
+      path: normalizePath(name),
+      type: TYPES[flag] || 'file',
+      size: flag === '5' || flag === '2' || flag === '1' ? 0 : size,
+      mode: number(header, 100, 8),
+      mtime: number(header, 136, 12),
+      link: pax.linkpath ?? longLink ?? text(header, 157, 100),
+    };
+    pax = {};
+    longName = longLink = null;
+
+    let consumed = false;
+    const readContent = async () => {
+      consumed = true;
+      return (await reader.read(size)) || new Uint8Array(0);
+    };
+    if (entry.path && (await onEntry(entry, readContent)) === false) break;
+    if (!consumed) await reader.skip(size);
+    await reader.skip(padding(size));
+  }
+  await reader.reader.cancel().catch(() => {});
+}
