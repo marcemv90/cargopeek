@@ -37,11 +37,14 @@ Everything else happens in the page:
 2. **Layers.** When a layer is needed, a Web Worker downloads it as a stream,
    decompresses it (gzip with the browser's `DecompressionStream`, zstd with
    [fzstd](https://github.com/101arrowz/fzstd)) and reads the tar headers as the
-   bytes arrive. Only the headers and a few well known files are kept in memory.
-   The file contents are not stored.
+   bytes arrive. Only the headers and a few well known files are kept in memory,
+   and the small text files that may hold a secret are read once to look for
+   one. The file contents are not stored.
 3. **Index.** The result for a layer, its list of entries and the account files,
    is an *index*. It also holds what the package databases of the layer list
-   (dpkg, apk, Python and npm packages) and the `os-release` text. Layers are
+   (dpkg, apk, Python and npm packages), the `os-release` text and the secrets
+   the scan of the files found (a rule, a line number and a masked sample, never
+   the value; see [Secrets](../usage/secrets.md)). Layers are
    immutable and named by digest, so the index is cached forever in the browser
    (IndexedDB, database `cargopeek`).
 4. **Merge.** For the Files tab the page applies the indexes in order, honouring

@@ -36,7 +36,7 @@ npm run dev
 | `Dockerfile`, `docker-compose.yml` | The container image. |
 | `.github/workflows` | CI, image publishing and documentation publishing. |
 | `docs/`, `mkdocs.yml` | This documentation. |
-| `scripts/` | `extract-theme.mjs`, `docs-screenshots.mjs` and `make-icons.mjs` (draws the icon into `public/` and `docs/assets/`). |
+| `scripts/` | `extract-theme.mjs`, `docs-screenshots.mjs`, `demo-registry.mjs` (a registry with one made-up image, for the Secrets screenshot) and `make-icons.mjs` (draws the icon into `public/` and `docs/assets/`). |
 | `test/` | Vitest tests. |
 
 ## Rules that matter
@@ -90,8 +90,21 @@ BASE=http://localhost:8081 node scripts/docs-screenshots.mjs
 ```
 
 The script needs Playwright with Chromium and reaches public images on
-`gcr.io`, so it needs internet access. Run it again after a visual change, and
-keep the images small (a few hundred kilobytes in total).
+`gcr.io` and `mcr.microsoft.com`, so it needs internet access. Run it again after
+a visual change, and keep the images small (a few hundred kilobytes in total).
+
+Public images rarely hold secrets, so the Secrets tab screenshot comes from a
+made-up image with fake ones. Serve it with `scripts/demo-registry.mjs` (a tiny
+registry, nothing in it is a real credential), allow it as a private host and
+pass its address:
+
+```bash
+node scripts/demo-registry.mjs &
+CARGOPEEK_PRIVATE_HOSTS=http://127.0.0.1:5555 PORT=8081 node dist-server/index.js &
+SECRETS_REF=127.0.0.1:5555/demo/leaky:latest BASE=http://localhost:8081 node scripts/docs-screenshots.mjs
+```
+
+Without `SECRETS_REF` that screenshot is skipped.
 
 ## Continuous integration
 

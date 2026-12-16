@@ -57,6 +57,8 @@ static host does not see which images you look at.
 | [Compare](compare.md) | See which files change between two layers, and diff them. |
 | [History](history.md) | Follow one file through every layer that changes it. |
 | [Environment](environment.md) | See the environment variables and how each one changed across the build. |
+| [Vulnerabilities](vulnerabilities.md) | List the known CVEs of the installed packages. |
+| [Secrets](secrets.md) | Find tokens, passwords and private keys left in the environment, the build commands and the files. |
 | [Config](config.md) | Read entrypoint, user, ports and the rest of the runtime configuration. |
 | [Tags](tags.md) | Find a tag among thousands. |
 
@@ -70,6 +72,7 @@ browser.
 
 Opening an image only fetches its manifest and config, a few kilobytes. Layers
 are downloaded when you ask for them: when you open a small step in the Layers
-tab, press **Analyze**, or open the Files tab. Layers are read once and cached in
+tab, press **Analyze**, press **Scan for vulnerabilities**, or open a tab that
+needs the files (Files, Compare, History, Secrets). Layers are read once and cached in
 the browser, so coming back to the same image is fast. See
 [Architecture](../concepts/architecture.md) for details.

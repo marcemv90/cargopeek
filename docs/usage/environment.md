@@ -20,7 +20,7 @@ Each row is one variable, sorted by name:
 | Number badge | The step that last set it, numbered as in the [Layers tab](layers.md). |
 | `default` | No `ENV` step sets it. It comes from the base image or from the builder, for example the `PATH` of a base image whose history is not recorded. |
 | `N changes` | More than one `ENV` step sets this variable. |
-| `possible secret` | The name looks like a credential (`PASSWORD`, `TOKEN`, `API_KEY`, `SECRET` and similar). It is a guess from the name. |
+| `possible secret` | The name looks like a credential (`PASSWORD`, `TOKEN`, `API_KEY`, `SECRET` and similar). It is a guess from the name. The [Secrets tab](secrets.md) lists these, and the ones whose value has a known format, with the step of each. |
 
 Type in **Find a variable** to filter by name or value. The copy button on a row
 copies `NAME=value`.

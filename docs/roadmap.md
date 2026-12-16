@@ -17,6 +17,18 @@ each one. What comes next:
 - **A way to turn it off,** or to point it at another OSV server, for a
   self-hosted instance in a closed network.
 
+## Secrets
+
+The [first version](usage/secrets.md) looks in the environment, the build history
+and the text files of every layer. What comes next:
+
+- **Secrets inside archives** (`.jar`, `.zip`, `.tar.gz`) and databases.
+- **High-entropy strings** next to a name that hints at a secret, to catch the
+  credentials that no pattern knows.
+- **Your own rules** and an allow list, for what a team knows is harmless.
+- **More formats,** for the tokens of other providers and for `.pgpass`, `.netrc`
+  and `.git-credentials` contents.
+
 ## More views
 
 - A **dependencies** tab.
