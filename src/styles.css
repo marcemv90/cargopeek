@@ -259,11 +259,6 @@ main { padding-top: 24px; padding-bottom: 64px; }
 .hero > p { margin-bottom: 32px; font-size: 18px; }
 .hero .search { text-align: left; }
 
-.examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 24px; }
-.examples a { display: inline-flex; padding: 0 12px; border: 1px solid var(--borderColor-default); border-radius: 2em; background: var(--bgColor-muted); color: var(--fgColor-default); line-height: 26px; }
-.examples a:hover { border-color: var(--borderColor-emphasis); text-decoration: none; }
-.examples .long { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; max-width: 960px; margin: 48px auto 0; }
 .feature { padding: 16px; border: 1px solid var(--borderColor-default); border-radius: var(--cp-radius); background: var(--bgColor-muted); }
 .feature svg { color: var(--fgColor-accent); }

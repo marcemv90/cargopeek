@@ -206,11 +206,14 @@ No emojis.
   every layer, because "added" and "modified" depend on the layers below.
 - The IndexedDB layer cache stores `{ version, index }`. Bump `CACHE_VERSION`
   in `src/lib/layers.ts` whenever the index changes shape (it did when owners
-  were added); older records are then read again.
+  were added) or a rule that fills it changes what it finds (the secret rules:
+  the findings of a file are kept in the index, so a fixed false positive stays
+  on every image already opened until the version moves); older records are
+  then read again.
 - The IndexedDB database is at version 2 (`src/lib/cache.ts`, stores `layers` and
   `vulns`); an old tab holding version 1 blocks the upgrade, which then runs
-  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 4 (the
-  index gained `osRelease` and `packages`, then `secrets`).
+  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 5 (the
+  index gained `osRelease` and `packages`, then `secrets`; 5 is a rule fix).
 - Vulnerabilities: the scan is never automatic, because it reads every layer and
   sends package names to a third party. Package lists are per file (`path`): a
   later layer that writes the same path replaces it, a whiteout or an opaque
@@ -251,7 +254,14 @@ No emojis.
   image is normal.
   Settings run only on lines with a secret-like word, skip comments (`#` after a
   space, `;`, `//`), bare values assigned to `$variables`, placeholders, templates
-  and references (`isPlaceholder`, `isReference`). Path rules (`id_rsa`, `.netrc`,
+  and references (`isPlaceholder`, `isReference`). A shell parameter expansion
+  is not an assignment (`expansionValue`): the message of `${NAME:?msg}`, the
+  alternative of `:+` and the offset of `${NAME:0:4}` are skipped (the entrypoint
+  of every database image has `: "${MYSQL_PASSWORD:?Need to set ...}"`), and the
+  default of `:-` and `:=` is judged without the operator and the brace. That
+  default is only seen when the expansion is not the value of another
+  assignment (`: "${X_PASSWORD:=pw}"` yes, `PASSWORD="${X:-pw}"` no: the outer
+  value contains `${`, is a placeholder, and the pattern consumed it). Path rules (`id_rsa`, `.netrc`,
   `.env`...) apply only when the content scan found nothing in that file. Noise
   is skipped by path (`isNoise`: `usr/share`, `usr/lib`, `node_modules`...) and
   by name (`nsswitch.conf`, `openssl.cnf`: they ship samples that looked like

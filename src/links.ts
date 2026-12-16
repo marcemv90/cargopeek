@@ -3,8 +3,18 @@ import type { Finding } from './lib/findings';
 
 // Router paths. Registry data only ever reaches a URL through here, as an
 // encoded query value, so it can never change the path or scheme of a link.
+//
+// URLSearchParams also encodes ":", "/" and "@", which mean nothing inside a
+// query value and are what an image name is made of, so the address bar would
+// show "nginx%3Alatest". Those three are put back; every other reserved
+// character ("&", "=", "#", "?", "%", "+", space) stays encoded, so a value
+// still cannot end itself, start a fragment or fake another parameter. A "%"
+// in the value was encoded as "%25" first, so "%253A" is never read as ":".
+// The router decodes both forms, so older links with "%3A" keep working.
+const READABLE = /%(?:3A|2F|40)/g;
+
 export const imageLink = (ref: string, params: Record<string, string> = {}): string =>
-  `/image?${new URLSearchParams({ ref, ...params })}`;
+  `/image?${new URLSearchParams({ ref, ...params }).toString().replace(READABLE, decodeURIComponent)}`;
 
 // Links to other sites, for the vulnerabilities tab. What an advisory database
 // sends is untrusted too: a link is built from an id that passed a strict

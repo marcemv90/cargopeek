@@ -80,7 +80,8 @@ TOML, shell and PowerShell scripts, Terraform, Gradle and everything under
 `clientSecret`, `DB_PASS`). It ignores empty values, templates and references
 (`${DB_PASSWORD}`, `{{ .Values.pass }}`, `$1`), placeholders (`changeme`, `xxxx`),
 paths and file names, comments, and names that describe a password instead of
-being one (`password_file`, `token_ttl`, `password_policy`).
+being one (`password_file`, `token_ttl`, `password_policy`). In shell scripts, the
+error message of `${DB_PASSWORD:?Need to set DB_PASSWORD}` is not taken for a password.
 
 **Commands:** `--password`, `--token` and similar flags, `curl -u user:pass`,
 `echo user:pass | chpasswd`, `sshpass -p`, `htpasswd -b`, build arguments and

@@ -44,7 +44,7 @@ Once the image loads, the header shows:
 ## Share a link
 
 The address of the page contains the image and the platform, for example
-`#/image?ref=nginx%3Alatest&platform=linux%2Farm64`. Send it to a colleague and
+`#/image?ref=nginx:latest&platform=linux/arm64`. Send it to a colleague and
 they open the same view. The part after `#` never leaves the browser, so a
 static host does not see which images you look at.
 

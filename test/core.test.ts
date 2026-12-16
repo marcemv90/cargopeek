@@ -7,6 +7,7 @@ import { buildTarget, checkUrl, isPublicAddress, GET } from '../api/registry';
 import { createTree, applyLayer, computeSizes, findNode, formatMode } from '../src/lib/fs';
 import { buildSteps, cleanCommand } from '../src/lib/image';
 import { loadImage } from '../src/lib/load';
+import { imageLink } from '../src/links';
 import { parseRef, formatRef } from '../src/lib/ref';
 import { readTar } from '../src/lib/tar';
 import type { TarEntry } from '../src/lib/tar';
@@ -18,6 +19,32 @@ test('parses image references', () => {
   expect(ref.repo).toBe('edelivery/docker/domibus-mysql8');
   expect(ref.tag).toBe('5.2.1-JEE10');
   expect(formatRef(ref)).toBe('code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10');
+});
+
+test('image links keep the name readable and still round-trip', () => {
+  expect(imageLink('nginx:latest')).toBe('/image?ref=nginx:latest');
+  const long = 'code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10';
+  expect(imageLink(long)).toBe(`/image?ref=${long}`);
+  expect(imageLink('nginx:latest', { platform: 'linux/arm64' })).toBe('/image?ref=nginx:latest&platform=linux/arm64');
+  const digest = `ghcr.io/org/app@sha256:${'a'.repeat(64)}`;
+  expect(imageLink(digest)).toBe(`/image?ref=${digest}`);
+
+  // What the router does with the query: the same value comes back from the
+  // readable form and from an older link written with percent-encoding.
+  const read = (url: string) => new URL(url, 'http://x').searchParams;
+  expect(read(imageLink(long)).get('ref')).toBe(long);
+  expect(read('/image?ref=nginx%3Alatest&platform=linux%2Farm64').get('ref')).toBe('nginx:latest');
+  expect(read('/image?ref=nginx%3Alatest&platform=linux%2Farm64').get('platform')).toBe('linux/arm64');
+
+  // Registry text is untrusted: everything that is not a name character stays
+  // encoded, so it cannot end the value, add a parameter or start a fragment.
+  const hostile = 'a:b/c@d&platform=x#frag?q=1 %3A%2F+';
+  const url = imageLink(hostile);
+  expect(url).toBe('/image?ref=a:b/c@d%26platform%3Dx%23frag%3Fq%3D1+%253A%252F%2B');
+  expect(url).not.toMatch(/[&#?].*[&#?]/s);
+  const params = read(url);
+  expect([...params.keys()]).toEqual(['ref']);
+  expect(params.get('ref')).toBe(hostile);
 });
 
 test('reads GNU and PAX tar archives, including long names', async () => {

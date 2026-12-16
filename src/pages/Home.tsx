@@ -1,10 +1,5 @@
 import { FileDirectoryIcon, GearIcon, StackIcon, TagIcon } from '@primer/octicons-react';
-import { Link } from 'react-router';
 import { SearchForm } from '../components/SearchForm';
-import { imageLink } from '../links';
-
-const EXAMPLES = ['nginx', 'python', 'node', 'postgres', 'redis', 'alpine', 'debian', 'ubuntu',
-  'code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10'];
 
 const FEATURES = [
   { icon: <StackIcon size={24} />, title: 'Layers', text: 'See every build step and what it writes: files, directories, deletions and the biggest paths.' },
@@ -20,11 +15,6 @@ export function Home() {
         <h1>Look inside any public image</h1>
         <p className="muted">Layers, files and configuration, straight from the registry. Nothing to install.</p>
         <SearchForm />
-        <div className="examples">
-          {EXAMPLES.map((name) => (
-            <Link key={name} to={imageLink(name)} className={name.length > 24 ? 'long' : undefined}>{name}</Link>
-          ))}
-        </div>
       </section>
       <section className="features">
         {FEATURES.map((f) => (
