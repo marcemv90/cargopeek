@@ -1,7 +1,10 @@
 // Merges per-layer tar indexes into one filesystem, applying whiteouts.
-import type { EntryType, TarEntry } from './tar';
+import { NO_ACCOUNTS, parseAccounts } from './accounts';
+import type { Accounts } from './accounts';
+import type { IndexResult } from './protocol';
+import type { EntryType, Owner, TarEntry } from './tar';
 
-export interface FsNode {
+export interface FsNode extends Owner {
   type: EntryType;
   mode: number;
   mtime: number;
@@ -23,9 +26,10 @@ export interface Change {
   change: 'added' | 'modified' | 'deleted';
   size: number;
   type?: EntryType;
+  owner?: Owner;
 }
 
-const newDir = (layer: number): DirNode => ({ type: 'dir', mode: 0o755, mtime: 0, size: 0, layer, children: new Map() });
+const newDir = (layer: number): DirNode => ({ type: 'dir', mode: 0o755, mtime: 0, size: 0, uid: 0, gid: 0, uname: '', gname: '', layer, children: new Map() });
 
 export function createTree(): DirNode {
   return newDir(0);
@@ -70,15 +74,18 @@ export function applyLayer(root: DirNode, entries: TarEntry[], layer: number): C
     if (name.startsWith('.wh.')) continue;
     const parent = walk(root, parts, layer);
     const old = parent.children.get(name);
+    const owner: Owner = { uid: entry.uid, gid: entry.gid, uname: entry.uname, gname: entry.gname };
     if (entry.type === 'dir' && old?.type === 'dir') {
       // Parent directories are usually repeated in a layer without real changes.
-      if (old.mode !== entry.mode) Object.assign(old, { mode: entry.mode, layer });
+      if (old.mode !== entry.mode || old.uid !== owner.uid || old.gid !== owner.gid || old.uname !== owner.uname || old.gname !== owner.gname) {
+        Object.assign(old, { mode: entry.mode, ...owner, layer });
+      }
       continue;
     }
-    const node: FsNode = { type: entry.type, mode: entry.mode, mtime: entry.mtime, size: entry.size, link: entry.link, layer };
+    const node: FsNode = { type: entry.type, mode: entry.mode, mtime: entry.mtime, size: entry.size, ...owner, link: entry.link, layer };
     if (entry.type === 'dir') node.children = new Map();
     parent.children.set(name, node);
-    changes.push({ path: entry.path, change: old ? 'modified' : 'added', size: entry.size, type: entry.type });
+    changes.push({ path: entry.path, change: old ? 'modified' : 'added', size: entry.size, type: entry.type, owner });
     touched.push(parts);
   }
 
@@ -131,4 +138,25 @@ export function formatMode(type: EntryType, mode: number): string {
   if (mode & 0o2000) bits[5] = bits[5] === 'x' ? 's' : 'S';
   if (mode & 0o1000) bits[8] = bits[8] === 'x' ? 't' : 'T';
   return lead + bits.join('');
+}
+
+// Merges the entries of every layer, base first, into one tree plus the
+// changes each layer made. Names for the owners come from the last
+// /etc/passwd and /etc/group any layer wrote.
+export function mergeLayers(layers: IndexResult[]): { tree: DirNode; changes: Change[][]; accounts: Accounts } {
+  const tree = createTree();
+  const changes = layers.map((layer, i) => applyLayer(tree, layer.entries, i));
+  computeSizes(tree);
+  return { tree, changes, accounts: accountsOf(layers) };
+}
+
+// The latest passwd and group among the layers, for the names of owners.
+export function accountsOf(layers: readonly (Pick<IndexResult, 'passwd' | 'group'> | undefined)[]): Accounts {
+  let passwd: string | null = null;
+  let group: string | null = null;
+  for (const layer of layers) {
+    passwd = layer?.passwd ?? passwd;
+    group = layer?.group ?? group;
+  }
+  return passwd === null && group === null ? NO_ACCOUNTS : parseAccounts(passwd, group);
 }

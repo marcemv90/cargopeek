@@ -13,5 +13,11 @@ export type WorkerMessage =
   | { id: number; result: unknown }
   | { id: number; error: string };
 
-export type IndexResult = TarEntry[];
+// What reading a layer gives: every entry, plus the text of the account files
+// when the layer writes them, so ids can be shown as names later.
+export interface IndexResult {
+  entries: TarEntry[];
+  passwd: string | null;
+  group: string | null;
+}
 export type ExtractResult = { tooLarge: true } | { bytes: Uint8Array } | null;

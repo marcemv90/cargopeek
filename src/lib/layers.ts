@@ -48,12 +48,20 @@ function runWorker<T>(message: Request, onProgress?: ((received: number) => void
   });
 }
 
+// Bump when the stored index changes shape. Older records are read again and
+// overwritten (version 1 was a bare list of entries without owners).
+const CACHE_VERSION = 2;
+interface Cached {
+  version: number;
+  index: IndexResult;
+}
+
 export async function indexLayer(ref: ImageRef, layer: Descriptor, onProgress?: (received: number) => void, signal?: AbortSignal): Promise<IndexResult> {
-  const cached = await cache<IndexResult>('readonly', (store) => store.get(layer.digest));
-  if (cached) return cached;
-  const entries = await runWorker<IndexResult>({ action: 'index', ref, layer }, onProgress, signal);
-  await cache('readwrite', (store) => store.put(entries, layer.digest));
-  return entries;
+  const cached = await cache<Cached>('readonly', (store) => store.get(layer.digest));
+  if (cached?.version === CACHE_VERSION) return cached.index;
+  const index = await runWorker<IndexResult>({ action: 'index', ref, layer }, onProgress, signal);
+  await cache('readwrite', (store) => store.put({ version: CACHE_VERSION, index } satisfies Cached, layer.digest));
+  return index;
 }
 
 export const extractFile = (ref: ImageRef, layer: Descriptor, path: string, signal?: AbortSignal): Promise<ExtractResult> =>

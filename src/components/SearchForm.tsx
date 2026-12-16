@@ -1,3 +1,4 @@
+import { SearchIcon } from '@primer/octicons-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -10,7 +11,7 @@ interface SearchResult {
   short_description?: string;
 }
 
-export function SearchForm({ initial = '' }: { initial?: string }) {
+export function SearchForm({ initial = '', compact = false }: { initial?: string; compact?: boolean }) {
   const navigate = useNavigate();
   const [value, setValue] = useState(initial);
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -41,23 +42,29 @@ export function SearchForm({ initial = '' }: { initial?: string }) {
   };
 
   return (
-    <form className="search" onSubmit={submit}>
-      <input
-        type="search"
-        name="ref"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder="Image reference, e.g. nginx:latest or ghcr.io/org/app:1.0"
-        aria-label="Image reference"
-        autoComplete="off"
-        spellCheck="false"
-      />
-      <button className="primary">Explore</button>
-      <ul className="results">
+    <form className={`search${compact ? ' page-search' : ''}`} onSubmit={submit} role="search">
+      <div className="search-field">
+        <SearchIcon size={16} />
+        <input
+          className="input input-lg"
+          type="search"
+          name="ref"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="Image reference, e.g. nginx:latest or ghcr.io/org/app:1.0"
+          aria-label="Image reference"
+          autoComplete="off"
+          spellCheck="false"
+        />
+        <button className="btn btn-primary">Explore</button>
+      </div>
+      <ul className="suggestions" aria-label="Suggestions">
         {results.map((r) => (
           <li key={r.repo_name}>
-            <Link to={imageLink(r.repo_name)}>{r.repo_name}</Link>
-            <span className="muted">{r.short_description || ''}</span>
+            <Link to={imageLink(r.repo_name)}>
+              <span className="name">{r.repo_name}</span>
+              <span className="desc">{r.short_description || ''}</span>
+            </Link>
           </li>
         ))}
       </ul>

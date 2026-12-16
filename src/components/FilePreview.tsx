@@ -1,3 +1,4 @@
+import { XIcon } from '@primer/octicons-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Layer } from '../lib/image';
 import { extractFile } from '../lib/layers';
@@ -27,10 +28,10 @@ export function FilePreview({ image, layer, path, onClose }: { image: ImageRef; 
   }, [image, layer, path]);
 
   return (
-    <dialog ref={dialog} onClose={onClose}>
+    <dialog ref={dialog} onClose={onClose} aria-label={`Preview of /${path}`}>
       <header>
         <strong>/{path}</strong>
-        <button onClick={() => dialog.current?.close()}>Close</button>
+        <button className="btn btn-invisible btn-icon btn-sm" aria-label="Close preview" onClick={() => dialog.current?.close()}><XIcon /></button>
       </header>
       <pre>{text}</pre>
     </dialog>

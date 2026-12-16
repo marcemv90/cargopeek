@@ -23,6 +23,8 @@ No emojis.
   production headers from `vercel.json`. Run this after any UI change to catch
   CSP violations.
 - `npm test` (Vitest), `npm run typecheck`. `npm run build` type-checks first.
+- `npm run theme`: regenerates `src/theme.css`. Run it after using a new
+  `var(--token)` in `src/styles.css` (see Design).
 
 ## Layout
 - `api/registry.ts`: stateless gateway (token flow, redirects, SSRF checks).
@@ -34,14 +36,27 @@ No emojis.
   server.
 - `src/main.tsx`, `src/App.tsx`: entry and routes (`HashRouter`: `#/` and
   `#/image?ref=...&platform=...`).
-- `src/pages/`: `Home`, `ImagePage` (loads the image, owns the tab and Files view state).
-- `src/components/`: `SearchForm`, `LayersTab`, `FilesTab` (+ `FilePreview`),
-  `ConfigTab`, `TagsTab`.
+- `src/pages/`: `Home`, `ImagePage` (loads the image, owns the tab and Files
+  view state, creates the layer store shared by the tabs).
+- `src/components/`: `SearchForm`, `LayersTab` (timeline, what each layer
+  adds), `FilesTab` (+ `FilePreview`, `LoadProgress`), `ConfigTab`, `TagsTab`,
+  `op.ts` (colour group of a Dockerfile instruction). `ui/`: `SelectMenu`
+  (accessible dropdown, replaces native selects), `ProgressBar`, `CopyButton`,
+  `ThemeMenu`.
+- `src/hooks/`: `useLayerStore` (one `LayerStore` per image, via
+  `useSyncExternalStore`), `useThroughput` (download speed).
 - `src/lib/`: framework-free logic: `ref` (parse references), `image`
   (manifest and history to steps), `load` (resolve platform and config),
   `api` (gateway client, direct blob download), `tar`, `fs` (layer merge,
-  whiteouts), `layers` (worker client, IndexedDB cache), `worker` (download,
-  decompress, tar, with `fzstd` from npm), `protocol` (worker messages).
+  whiteouts, owners), `accounts` (uid and gid to names from the image's
+  `/etc/passwd` and `/etc/group`), `layers` (worker client, IndexedDB cache),
+  `worker` (download, decompress, tar, with `fzstd` from npm), `protocol`
+  (worker messages), `layer-store` (shared, prioritised layer queue),
+  `summary` (what one layer writes), `tags` (classify, sort, filter),
+  `throughput` (speed and time left), `theme` (light, dark, device).
+- `src/styles.css`: all styling, Primer tokens only. `src/theme.css`:
+  generated, do not edit. `public/theme.js`: applies the saved theme before
+  first paint. `scripts/extract-theme.mjs`: builds `theme.css`.
 - `src/links.ts`: the only place that builds app URLs.
 
 ## Security rules
@@ -49,9 +64,30 @@ No emojis.
   `dangerouslySetInnerHTML`, and never build an `href` or `src` from registry
   data except through `src/links.ts`, which encodes it as a query value.
 - Keep the CSP strict (`vercel.json`): no inline `<script>` or `<style>`, no
-  `style` attributes or props, no `eval`. Style with `src/styles.css`.
+  `style` attribute written as markup or with `setAttribute`, no `eval`. Style
+  with `src/styles.css`. The one exception is React's `style` prop for a
+  number we compute (a bar width in `ProgressBar`, `LayersTab`): it sets the
+  property through the CSSOM, which `style-src 'self'` does not block (checked
+  in `vite preview` with the production headers: no violations, widths apply).
+  Never put registry text into a style value.
 - Every upstream URL (registry, token realm, redirect) goes through `checkUrl`
   and the public-address lookup. Never forward tokens across hosts.
+
+## Design
+- GitHub look. Colors come only from GitHub Primer tokens
+  (`@primer/primitives`, MIT) and icons from `@primer/octicons-react` (MIT).
+  `@primer/react` is not used: it is heavy and builds styles in ways that
+  fight the CSP. Own custom properties start with `--cp-`.
+- Theme: `data-color-mode` on `<html>` is `auto` (default, follows the OS),
+  `light` or `dark`. The choice is kept in localStorage (`cargopeek-theme`).
+  `public/theme.js` is a separate blocking script in `<head>` because the CSP
+  forbids inline scripts.
+- `src/theme.css` holds only the tokens `styles.css` uses, plus the tokens
+  those refer to (many Primer tokens are `var(--other)`, so a token without
+  its dependencies silently turns invalid). `npm run theme` fails on an
+  unknown token, and `test/theme.test.ts` fails if `theme.css` is out of date.
+- The layers timeline is our own design for the idea "what does each layer
+  add". Do not copy contains.dev.
 
 ## Gotchas
 - React StrictMode runs effects twice in dev, so each image view makes twice
@@ -59,14 +95,37 @@ No emojis.
   Hub's anonymous limit.
 - Effects that download must be abortable and keyed on state, not on a `ref`
   guard: StrictMode keeps refs across its simulated remount, so a ref guard
-  next to an aborted effect leaves the load hanging. See `useLayerLoader`.
+  next to an aborted effect leaves the load hanging. See `useLayerStore` and
+  the tags loop in `TagsTab` (its cursor is data kept in a ref, not a guard).
+- `LayerStore` is created in an effect and kept in state, so StrictMode's
+  simulated remount gets a live store (the first one is disposed). Layers are
+  indexed once and shared by the Layers and Files tabs. The Files tab needs
+  every layer, because "added" and "modified" depend on the layers below.
+- The IndexedDB layer cache stores `{ version, index }`. Bump `CACHE_VERSION`
+  in `src/lib/layers.ts` whenever the index changes shape (it did when owners
+  were added); older records are then read again.
+- Layers carry numeric uid and gid, and usually no names. Names come from the
+  last `/etc/passwd` and `/etc/group` any layer wrote, read by the worker while
+  indexing. In the Layers tab that is best effort: names appear once a layer
+  with the account files has loaded.
+- Tags: a registry can hold thousands of machine-made tags (commit ids such as
+  `amd64-3f9c...`, cosign `sha256-....sig`). `distroless/static-debian12` has
+  18,471 tags, 24 of them real. They are hidden behind a toggle (`classifyTag`
+  kind `hash`). Pages load one after another up to 40, then "Load more".
 - Use plain `<a href="#/...">` for very long lists (tags). A router `Link` per
   item used 103 MB of heap with 22k tags, against 29 MB with plain anchors.
 
 ## Status
 v0.1, migrated from vanilla JS to Vite + React + TypeScript before the first
-deploy. Unit tests pass. Tested in a real browser against real registries
-(from a sandbox that reaches the internet through an HTTP proxy):
+deploy, then given a GitHub-style interface (light, dark and device theme,
+layers timeline, progress card, tags filters, file owners). Unit tests pass.
+The redesign was checked in `vite preview` with the production CSP (no
+console errors) and in dev (StrictMode): 33 scripted interaction checks on
+`gcr.io/distroless/static-debian12`, screenshots in light, dark and a 390 px
+wide viewport, and walkthroughs on `gcr.io/kaniko-project/executor` and Docker
+Hub `nginx` (1,465 tags). Before the redesign, tested in a real browser
+against real registries (from a sandbox that reaches the internet through an
+HTTP proxy):
 - Docker Hub `nginx`: 8 platforms, layers, files, preview, config, tags with
   pagination.
 - `gcr.io/distroless/static-debian12` (5 platforms with variants) and

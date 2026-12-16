@@ -6,12 +6,17 @@ instructions, merged filesystem, per-layer changes, configuration and tags.
 Vite, React and TypeScript single-page app, plus one stateless function
 (`api/registry.ts`) that proxies registry requests.
 
+The interface follows GitHub's look, using the colors of GitHub Primer
+(`@primer/primitives`) and its icons (`@primer/octicons-react`), both MIT. The
+theme is light, dark or the device's, which is the default.
+
 ## Run locally
 
     npm install
     npm run dev         # http://localhost:5173, serves the gateway at /api/registry too
     npm test            # unit tests (Vitest)
     npm run typecheck
+    npm run theme       # regenerate src/theme.css after using a new Primer color token
 
 To check the production build, including the production security headers
 (CSP), serve it with:
