@@ -1,4 +1,4 @@
-import { CalendarIcon, FileDirectoryIcon, GearIcon, PackageIcon, StackIcon, TagIcon } from '@primer/octicons-react';
+import { CalendarIcon, FileDirectoryIcon, GearIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -8,9 +8,11 @@ import type { FilesView } from '../components/FilesTab';
 import { LayersTab } from '../components/LayersTab';
 import { SearchForm } from '../components/SearchForm';
 import { TagsTab } from '../components/TagsTab';
+import { VulnerabilitiesTab } from '../components/VulnerabilitiesTab';
 import { CopyButton } from '../components/ui/CopyButton';
 import { SelectMenu } from '../components/ui/SelectMenu';
 import { useLayerStore } from '../hooks/useLayerStore';
+import { useVulnScan } from '../hooks/useVulnScan';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import { formatSize, platformName } from '../lib/image';
 import { loadImage } from '../lib/load';
@@ -23,6 +25,7 @@ import { Home } from './Home';
 const TABS = [
   { id: 'layers', label: 'Layers', icon: <StackIcon /> },
   { id: 'files', label: 'Files', icon: <FileDirectoryIcon /> },
+  { id: 'vulnerabilities', label: 'Vulnerabilities', icon: <ShieldIcon /> },
   { id: 'config', label: 'Config', icon: <GearIcon /> },
   { id: 'tags', label: 'Tags', icon: <TagIcon /> },
 ] as const;
@@ -79,6 +82,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
   const [filesView, setFilesView] = useState<FilesView>({ layer: null, query: '', path: '' });
   const owners = useMemo(() => steps.filter((s): s is OwnerStep => s.layer !== null), [steps]);
   const { store, states } = useLayerStore(image, owners);
+  const { scan, start: startScan } = useVulnScan(store, states);
 
   const size = layers.reduce((sum, l) => sum + l.size, 0);
   const ref = formatRef(image);
@@ -130,6 +134,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
               {t.icon}
               {t.label}
               {t.id === 'layers' && <span className="counter">{owners.length}</span>}
+              {t.id === 'vulnerabilities' && scan.status === 'done' && <span className="counter">{scan.result.findings.length.toLocaleString()}</span>}
             </span>
           </button>
         ))}
@@ -139,6 +144,9 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
       </section>
       <section role="tabpanel" id="panel-files" aria-labelledby="tab-files" hidden={tab !== 'files'}>
         <FilesTab image={image} owners={owners} store={store} states={states} active={tab === 'files'} view={filesView} onView={setFilesView} />
+      </section>
+      <section role="tabpanel" id="panel-vulnerabilities" aria-labelledby="tab-vulnerabilities" hidden={tab !== 'vulnerabilities'}>
+        <VulnerabilitiesTab owners={owners} states={states} scan={scan} onScan={startScan} />
       </section>
       <section role="tabpanel" id="panel-config" aria-labelledby="tab-config" hidden={tab !== 'config'}>
         <ConfigTab config={config} />

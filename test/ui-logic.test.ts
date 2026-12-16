@@ -11,7 +11,7 @@ import { estimateSpeed, formatDuration } from '../src/lib/throughput';
 
 const entry = (path: string, type: TarEntry['type'] = 'file', size = 0): TarEntry =>
   ({ path, type, size, mode: 0o644, mtime: 0, uid: 0, gid: 0, uname: '', gname: '', link: '' });
-const indexOf = (entries: TarEntry[], passwd: string | null = null, group: string | null = null): IndexResult => ({ entries, passwd, group });
+const indexOf = (entries: TarEntry[], passwd: string | null = null, group: string | null = null): IndexResult => ({ entries, passwd, group, osRelease: null, packages: [] });
 
 test('summarizes what a layer writes', () => {
   const s = summarizeLayer([
@@ -124,7 +124,7 @@ test('layer store runs three at a time and lets a single layer jump the queue', 
   done.get(0)!.resolve(indexOf([entry('a')]));
   await flush();
   expect(calls).toEqual([0, 1, 2, 5]);
-  expect(store.getSnapshot()[0]).toEqual({ status: 'ready', entries: [entry('a')], passwd: null, group: null });
+  expect(store.getSnapshot()[0]).toEqual({ status: 'ready', entries: [entry('a')], passwd: null, group: null, osRelease: null, packages: [] });
   store.dispose();
 });
 

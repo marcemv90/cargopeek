@@ -68,25 +68,36 @@ No emojis.
 - `src/pages/`: `Home`, `ImagePage` (loads the image, owns the tab and Files
   view state, creates the layer store shared by the tabs).
 - `src/components/`: `SearchForm`, `LayersTab` (timeline, what each layer
-  adds), `FilesTab` (+ `FilePreview`, `LoadProgress`), `ConfigTab`, `TagsTab`,
-  `op.ts` (colour group of a Dockerfile instruction). `ui/`: `SelectMenu`
+  adds), `FilesTab` (+ `FilePreview`, `LoadProgress`), `VulnerabilitiesTab`,
+  `ConfigTab`, `TagsTab`, `op.ts` (colour group of a Dockerfile instruction). `ui/`: `SelectMenu`
   (accessible dropdown, replaces native selects), `ProgressBar`, `CopyButton`,
   `ThemeMenu`.
 - `src/hooks/`: `useLayerStore` (one `LayerStore` per image, via
-  `useSyncExternalStore`), `useThroughput` (download speed).
+  `useSyncExternalStore`), `useThroughput` (download speed), `useVulnScan`
+  (asks for the layers, builds the inventory, runs the OSV scan).
 - `src/lib/`: framework-free logic: `ref` (parse references), `image`
   (manifest and history to steps), `load` (resolve platform and config),
   `api` (gateway client, direct blob download), `tar`, `fs` (layer merge,
   whiteouts, owners), `accounts` (uid and gid to names from the image's
   `/etc/passwd` and `/etc/group`), `layers` (worker client, IndexedDB cache),
-  `worker` (download, decompress, tar, with `fzstd` from npm), `protocol`
-  (worker messages), `layer-store` (shared, prioritised layer queue),
+  `worker` (download, decompress, tar, with `fzstd` from npm), `indexer` (one
+  layer's tar stream to an `IndexResult`: entries, account files, os-release and
+  package lists; the worker calls it), `protocol` (worker messages),
+  `layer-store` (shared, prioritised layer queue),
   `summary` (what one layer writes), `tags` (classify, sort, filter),
   `throughput` (speed and time left), `theme` (light, dark, device).
+  Vulnerabilities: `packages` (parse dpkg, apk, Python dist-info, npm
+  package.json, os-release; pick the OSV ecosystem), `inventory` (join the
+  package lists of the layers with whiteouts, group by source package),
+  `versions` (deb, apk, semver, PEP 440 comparison), `osv` (API client, record
+  parsing, record loader), `findings` (records to findings, fixed version, CVE
+  merge), `scan` (inventory to findings), `cache` (IndexedDB: `layers` and
+  `vulns` stores).
 - `src/styles.css`: all styling, Primer tokens only. `src/theme.css`:
   generated, do not edit. `public/theme.js`: applies the saved theme before
   first paint. `scripts/extract-theme.mjs`: builds `theme.css`.
-- `src/links.ts`: the only place that builds app URLs.
+- `src/links.ts`: the only place that builds app URLs and links to other sites
+  (cve.org, vendor trackers, OSV).
 
 ## Security rules
 - Registry content is untrusted. Render it only as React text children. Never
@@ -99,6 +110,13 @@ No emojis.
   property through the CSSOM, which `style-src 'self'` does not block (checked
   in `vite preview` with the production headers: no violations, widths apply).
   Never put registry text into a style value.
+- OSV.dev data is untrusted too. `parseVuln` copies a record field by field into
+  a fixed shape. A link to another site comes from a CVE id that matched
+  `^CVE-\d{4}-\d{4,}$` or a GHSA pattern, or from `externalUrl` (http(s) only, no
+  login), all in `src/links.ts`, and opens with `rel="noopener noreferrer"`. The
+  page calls `api.osv.dev` straight from the browser (`connect-src https:` in the
+  CSP already allows it), only after the user presses the scan button, and sends
+  package names and versions only.
 - Every upstream URL (registry, token realm, redirect) goes through `checkUrl`
   and the public-address lookup. Never forward tokens across hosts.
 - Private networks are opt-in, for self-hosting only: `CARGOPEEK_PRIVATE_HOSTS`
@@ -145,6 +163,21 @@ No emojis.
 - The IndexedDB layer cache stores `{ version, index }`. Bump `CACHE_VERSION`
   in `src/lib/layers.ts` whenever the index changes shape (it did when owners
   were added); older records are then read again.
+- The IndexedDB database is at version 2 (`src/lib/cache.ts`, stores `layers` and
+  `vulns`); an old tab holding version 1 blocks the upgrade, which then runs
+  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 3 (the
+  index gained `osRelease` and `packages`).
+- Vulnerabilities: the scan is never automatic, because it reads every layer and
+  sends package names to a third party. Package lists are per file (`path`): a
+  later layer that writes the same path replaces it, a whiteout or an opaque
+  directory removes it (`applyWhiteouts` in `inventory.ts`), so the inventory is
+  the final filesystem. dpkg and apk advisories are written against the source
+  package (`Source:`, apk `o:`), so components are grouped by it. Python names
+  come from the `*.dist-info` directory name, not from reading METADATA. OSV
+  `querybatch` only returns ids, so every id is fetched (`/v1/vulns/{id}`) and
+  cached by id and `modified`. A fix is the nearest `fixed` event above the
+  installed version (`fixedVersion`), which needs the per-ecosystem comparison in
+  `versions.ts`. Findings are merged by CVE across records (GHSA, DSA, USN...).
 - Layers carry numeric uid and gid, and usually no names. Names come from the
   last `/etc/passwd` and `/etc/group` any layer wrote, read by the worker while
   indexing. In the Layers tab that is best effort: names appear once a layer
@@ -204,6 +237,33 @@ Self-hosting, Docker, CI/CD and docs were added after that (branch of PR #3):
 - One-time setup by the owner: Pages source "GitHub Actions", and make the GHCR
   package public. There is no LICENSE file yet.
 
+Vulnerabilities tab (v0.2, first slice, branch after PR #3):
+- What it does: explicit "Scan" button, reads every layer, builds the package
+  inventory (dpkg, apk, Python, npm, os-release), asks `api.osv.dev` from the
+  browser, lists CVEs with title, link to cve.org, a "How to fix" link (distro
+  tracker, GHSA or the record's advisory) and the version that fixes it.
+  Not yet: severity, filters by layer or package type, rpm, Java, Go, "resolved
+  in a later layer", an off switch for self-hosted instances.
+- Verified in the sandbox: typecheck, 80 unit tests (parsers, whiteouts, version
+  comparison, OSV client with a fake `fetch`, findings, links), a real `tar`
+  through the layer indexer, the tab in `vite preview` with the production CSP
+  and no violations (real layers of `gcr.io/distroless/static-debian12`,
+  `mcr.microsoft.com/dotnet/runtime-deps:8.0-alpine` and
+  `mcr.microsoft.com/azurelinux/base/core:3.0` for the rpm notice; OSV answers
+  faked in the browser), and `parseVuln` plus `fixedVersion` over 32 real OSV
+  records taken from osv-scanner's test data (Debian DSA/DLA, Alpine, PyPI, npm).
+- NOT verified: any call to the real `api.osv.dev`, because the sandbox network
+  does not allow it. Check these first: (1) browser CORS on `POST /v1/querybatch`
+  and `GET /v1/vulns/{id}` (if blocked, the scan says "Could not reach
+  api.osv.dev" and a gateway route would be needed); (2) that the ecosystem
+  strings are accepted: `Debian:12` and `Alpine:v3.x` match real records,
+  `Ubuntu:22.04:LTS` is a guess (osv-scanner also uses `Ubuntu:22.04`; matching of
+  records ignores `:LTS`, but the query form is untested); (3) the source package
+  name and version that dpkg and apk advisories expect; (4) real titles
+  (`DEBIAN-CVE-*` records have no `summary`, the title is the first sentence of
+  `details`); (5) Docker Hub and ECR Public gave 429 in the sandbox, so npm and
+  pip detection ran only against a synthetic tar, not a real Node or Python image.
+
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
   sandbox proxy only passes HTTPS on port 443 (connection reset on 4567).
@@ -228,12 +288,12 @@ Findings from the real-registry runs:
   (the user sees "rate limit reached").
 
 ## Roadmap
-1. v0.2: vulnerabilities (priority for Marcelo). Package inventory per layer
-   (dpkg, apk, rpm sqlite, Python, Node, JARs nested in WAR/EAR), query
-   OSV.dev `/v1/querybatch` then `/v1/vulns/{id}` (check browser CORS),
-   filters by severity, fix available, layer, package type. A vulnerability is
-   introduced by the first layer with the affected version; mark it resolved if
-   a later layer upgrades or removes it.
+1. v0.2: vulnerabilities (priority for Marcelo). First slice done (see Status).
+   Next: verify against the real OSV API; severity (CVSS or `database_specific`)
+   and filters by severity, layer and package type; rpm sqlite and JARs nested
+   in WAR/EAR; "introduced by layer N" is partly there (first layer with the
+   exact version), "resolved by a later layer" is not; an off switch or another
+   OSV URL for self-hosted instances on closed networks.
 2. Dependencies tab, tag comparison, wasted space.
 3. Local `docker save` tar upload (no gateway needed).
 4. Later: group layers by base image (needs an index of official images).

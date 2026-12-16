@@ -40,12 +40,19 @@ Everything else happens in the page:
    bytes arrive. Only the headers and a few well known files are kept in memory.
    The file contents are not stored.
 3. **Index.** The result for a layer, its list of entries and the account files,
-   is an *index*. Layers are immutable and named by digest, so the index is
-   cached forever in the browser (IndexedDB, database `cargopeek`).
+   is an *index*. It also holds what the package databases of the layer list
+   (dpkg, apk, Python and npm packages) and the `os-release` text. Layers are
+   immutable and named by digest, so the index is cached forever in the browser
+   (IndexedDB, database `cargopeek`).
 4. **Merge.** For the Files tab the page applies the indexes in order, honouring
    whiteouts, to get the final filesystem and the per-layer changes.
 5. **Preview.** Opening a file downloads its layer again and extracts that one
    file, up to 1 MB.
+6. **Vulnerabilities.** Only when you ask for a scan, the page joins the package
+   lists of every layer (honouring whiteouts), asks `api.osv.dev` which packages
+   are affected, and reads the records it names. This is the one request the
+   page makes to a third party, and it goes straight from the browser: the
+   gateway is not involved. See [Vulnerabilities](../usage/vulnerabilities.md).
 
 All of this runs in the browser, so the amount of work scales with the number of
 visitors and not with the server.
@@ -97,12 +104,13 @@ the storage.
 | Where | What |
 | --- | --- |
 | Server | Nothing. The self-hosted server writes one log line per API call to standard output (kind, registry, repository, reference, status, time). |
-| Browser, IndexedDB `cargopeek` | The layer indexes, by digest. Clear it with the browser's "clear site data". |
+| Browser, IndexedDB `cargopeek` | The layer indexes, by digest, and the OSV vulnerability records already read, by id. Clear it with the browser's "clear site data". |
 | Browser, localStorage `cargopeek-theme` | `auto`, `light` or `dark`. |
 | The link | The image and platform, after the `#`. A static host never sees that part. |
 
-There are no cookies, no analytics and no third-party requests from the page.
-The security headers, including a strict Content Security Policy, are described
+There are no cookies and no analytics. The page makes no third-party request
+unless you run a [vulnerability scan](../usage/vulnerabilities.md#privacy), which
+sends package names and versions to `api.osv.dev`. The security headers, including a strict Content Security Policy, are described
 in [Security](../self-hosting/security.md).
 
 ## Data transfer

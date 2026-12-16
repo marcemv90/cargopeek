@@ -1,25 +1,21 @@
 # Roadmap
 
-What is planned, in rough order. None of this exists yet.
+What is planned, in rough order.
 
 ## Vulnerabilities
 
-The next big feature. Read the packages installed in each layer, ask a
-vulnerability database which of them are affected, and show it per layer.
+The [first version](usage/vulnerabilities.md) lists the CVEs of the Debian,
+Ubuntu, Alpine, Python and npm packages of an image, with the version that fixes
+each one. What comes next:
 
-- **Package inventory** per layer: `dpkg`, `apk`, `rpm` (including the SQLite
-  database), Python, Node and Java archives, including JARs nested in WAR and
-  EAR files.
-- **Lookup** against [OSV.dev](https://osv.dev) in batches. Whether the browser
-  can call it directly or the gateway has to is still to be checked.
-- **Filters** by severity, by whether a fix exists, by layer and by package
-  type.
+- **More package sources:** `rpm` (including the SQLite database), Java archives
+  (including JARs nested in WAR and EAR files), Go and Rust binaries.
+- **Severity,** and **filters** by severity, by layer and by package type.
 - **Where it came from.** A vulnerability is introduced by the first layer that
   carries the affected version, and is marked resolved if a later layer upgrades
   or removes the package.
-
-For a self-hosted instance in a closed network, the lookup needs a way to reach a
-vulnerability database, which will be part of the design.
+- **A way to turn it off,** or to point it at another OSV server, for a
+  self-hosted instance in a closed network.
 
 ## More views
 

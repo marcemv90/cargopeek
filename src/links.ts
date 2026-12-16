@@ -1,4 +1,52 @@
+import { CVE } from './lib/findings';
+import type { Finding } from './lib/findings';
+
 // Router paths. Registry data only ever reaches a URL through here, as an
 // encoded query value, so it can never change the path or scheme of a link.
 export const imageLink = (ref: string, params: Record<string, string> = {}): string =>
   `/image?${new URLSearchParams({ ref, ...params })}`;
+
+// Links to other sites, for the vulnerabilities tab. What an advisory database
+// sends is untrusted too: a link is built from an id that passed a strict
+// pattern, or comes from a URL that is plain http(s) and carries no login.
+const GHSA = /^GHSA(-[2-9cfghjmpqrvwx]{4}){3}$/;
+
+export function externalUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password ? parsed.href : null;
+  } catch { return null; }
+}
+
+export const osvLink = (id: string): string => `https://osv.dev/vulnerability/${encodeURIComponent(id)}`;
+
+// The CVE Program's record, the official description of a CVE.
+export const cveLink = (cve: string): string | null => (CVE.test(cve) ? `https://www.cve.org/CVERecord?id=${cve}` : null);
+export const nvdLink = (cve: string): string | null => (CVE.test(cve) ? `https://nvd.nist.gov/vuln/detail/${cve}` : null);
+
+type LinkFinding = Pick<Finding, 'id' | 'cve' | 'ids' | 'advisory' | 'fix'> & { component: Pick<Finding['component'], 'ecosystem'> };
+
+const ghsaOf = (finding: LinkFinding): string | undefined => finding.ids.find((id) => GHSA.test(id));
+
+// The official page of the vulnerability: the CVE record, else the GitHub
+// advisory, else OSV's page.
+export function recordLink(finding: LinkFinding): string {
+  return (finding.cve && cveLink(finding.cve)) || (ghsaOf(finding) && `https://github.com/advisories/${ghsaOf(finding)}`) || osvLink(finding.id);
+}
+
+// Where to read how to fix it: the page of the distribution that ships the
+// package, since it says which update to install. For language packages, the
+// advisory the record points to, then its fix.
+export function remediationLink(finding: LinkFinding): string {
+  if (finding.cve) {
+    const family = finding.component.ecosystem.split(':')[0];
+    if (family === 'Debian') return `https://security-tracker.debian.org/tracker/${finding.cve}`;
+    if (family === 'Ubuntu') return `https://ubuntu.com/security/${finding.cve}`;
+    if (family === 'Alpine') return `https://security.alpinelinux.org/vuln/${finding.cve}`;
+  }
+  const ghsa = ghsaOf(finding);
+  return (ghsa && `https://github.com/advisories/${ghsa}`)
+    || (finding.advisory && externalUrl(finding.advisory))
+    || (finding.fix && externalUrl(finding.fix))
+    || osvLink(finding.id);
+}
