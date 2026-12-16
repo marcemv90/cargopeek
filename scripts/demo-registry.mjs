@@ -42,10 +42,9 @@ const mixed = (n) => 'aB3xK9mQ2zL7pR5tW8vC1nD4fG6hJ0sY'.repeat(Math.ceil(n / 32)
 const PEM = j('-----BEGIN RSA ', 'PRIVATE KEY-----\n', mixed(64), '\n', mixed(64), '\n', mixed(30), '=\n-----END RSA ', 'PRIVATE KEY-----\n');
 const NPM = j('npm', '_', mixed(36));
 const GH = j('gh', 'p_', mixed(36));
-const SHADOW = 'root:$6$saltsalt$abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:19000:0:99999:7:::\ndaemon:*:19000:0:99999:7:::\n';
 
 const layers = [
-  { op: '/bin/sh -c #(nop) ADD file:abc in / ', entries: [d('etc/'), d('home/'), d('opt/'), f('etc/passwd', 'root:x:0:0:root:/root:/bin/sh\napp:x:1000:1000::/home/app:/bin/sh\n'), f('etc/group', 'root:x:0:\napp:x:1000:\n'), f('etc/shadow', SHADOW, { mode: 0o640 }), f('etc/hostname', 'base\n')] },
+  { op: '/bin/sh -c #(nop) ADD file:abc in / ', entries: [d('etc/'), d('home/'), d('opt/'), f('etc/passwd', 'root:x:0:0:root:/root:/bin/sh\napp:x:1000:1000::/home/app:/bin/sh\n'), f('etc/group', 'root:x:0:\napp:x:1000:\n'), f('etc/hostname', 'base\n')] },
   { op: 'RUN |1 NPM_TOKEN=Sup3rS3cret /bin/sh -c npm ci # buildkit', entries: [d('home/app/'), d('home/app/.ssh/'), d('opt/app/'), f('home/app/.ssh/id_rsa', PEM, { mode: 0o600, uid: 1000, gid: 1000 }), f('home/app/.ssh/id_rsa.pub', 'ssh-rsa AAAAB3NzaC1yc2E app@host\n'), f('opt/app/application.properties', 'server.port=8080\nspring.datasource.url=jdbc:mysql://db/app\nspring.datasource.password=Sup3rS3cret\n'), f('opt/app/config.yml', 'database:\n  host: db\n  password: Sup3rS3cret\n'), f('opt/app/.env', 'DEBUG=false\nDB_PASSWORD=Sup3rS3cret\n'), f('root/.bash_history', 'ls\ncd /app\n')] },
   { op: 'COPY . /opt/app # buildkit', entries: [d('opt/app/test/'), d('opt/app/test/fixtures/'), f('opt/app/test/fixtures/key.pem', PEM), f('opt/app/.npmrc', '//registry.npmjs.org/:_authToken=' + NPM + '\n'), d('etc/ssl/'), d('etc/ssl/private/'), f('etc/ssl/private/ssl-cert-snakeoil.key', PEM, { mode: 0o600 })] },
   { op: 'RUN /bin/sh -c curl -u admin:Sup3rS3cret https://repo.internal/app.jar -o /opt/app/app.jar # buildkit', entries: [d('opt/app/'), f('opt/app/app.jar', 'jar')] },

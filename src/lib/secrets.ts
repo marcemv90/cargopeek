@@ -195,9 +195,6 @@ const RULES: ContentRule[] = [
     accept: (s) => !isPlaceholder(s) && entropy(s) >= 3 },
   { id: 'docker-auth', title: 'Docker registry credentials', severity: 'high', keywords: ['"auth"'], group: 1, paths: /(^|\/)(\.docker\/config\.json|\.dockercfg)$/,
     pattern: /"auth"\s*:\s*"([A-Za-z0-9+/=]{8,})"/gd },
-  { id: 'password-hash', title: 'Password hash', severity: 'high', keywords: [':$', ':{sha}'], group: 2, reveal: 3,
-    paths: /(^|\/)(etc\/(shadow|gshadow|passwd|master\.passwd)-?|\.?htpasswd)$/,
-    pattern: /^([^:\s#]+):(\$(?:[0-9a-z]+|2[abxy])\$[^:\s]+|\{SHA\}[A-Za-z0-9+/=]+)/gdm },
 ];
 
 // Secrets that only make sense in a command line (the history of a build).

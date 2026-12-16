@@ -92,7 +92,7 @@ for (const scheme of ['light', 'dark']) {
     await page.goto(open(process.env.SECRETS_REF));
     await page.waitForSelector('.step');
     await page.getByRole('tab', { name: /Secrets/ }).click();
-    await page.waitForFunction(() => /\/etc\/shadow/.test(document.querySelector('#panel-secrets')?.textContent ?? ''), null, { timeout: 120000 });
+    await page.waitForFunction(() => /\/opt\/app\/application\.properties/.test(document.querySelector('#panel-secrets')?.textContent ?? ''), null, { timeout: 120000 });
     await page.waitForFunction(() => !document.querySelector('#panel-secrets .spinner'));
     await page.mouse.move(1000, 700);
     await page.evaluate(() => window.scrollTo(0, 0));

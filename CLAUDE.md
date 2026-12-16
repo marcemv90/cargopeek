@@ -241,12 +241,14 @@ No emojis.
   per file). Rules: token formats with a fixed prefix and a keyword prefilter
   (lowercased text, `includes`, optional `requires`), private keys (a header
   needs a body of 64+ base64 characters, or it is a manual), URL credentials,
-  Authorization headers, password hashes (only in `etc/shadow`, `.htpasswd`...),
-  and `name = value` settings only in configuration-like files (`isConfigLike`:
+  Authorization headers, and `name = value` settings only in configuration-like files (`isConfigLike`:
   extensions, dotfile names, anything under `etc/`), where the name is
   normalised (`spring.datasource.password`, `clientSecret` to `UPPER_SNAKE`) and
   tested with `looksSecret` from `env.ts` (shared with the Environment tab; its
   pointer suffixes `_FILE`, `_TTL`, `_POLICY`... say it is not the credential).
+  Password hashes (`etc/shadow`, `.htpasswd`) are deliberately not reported: a
+  hash is not a credential anyone can use as it is, and a shadow file in a base
+  image is normal.
   Settings run only on lines with a secret-like word, skip comments (`#` after a
   space, `;`, `//`), bare values assigned to `$variables`, placeholders, templates
   and references (`isPlaceholder`, `isReference`). Path rules (`id_rsa`, `.netrc`,
@@ -477,7 +479,7 @@ Secrets tab (v0.2, fifth slice):
   `ENV`, presence through whiteouts and rewrites, a real `tar` through the
   indexer), a throughput measurement (see the Secrets gotcha), and in
   `vite preview` with the production CSP, no console errors, light, dark and 390
-  px, on `scripts/demo-registry.mjs` (16 findings, 3 critical; filters, View
+  px, on `scripts/demo-registry.mjs` (15 findings, 3 critical; filters, View
   file, History, layer link, no value anywhere in the panel's HTML or tooltips).
   Real images, no finding left after fixing three false positives it found
   (`nsswitch.conf`, the `openssl.cnf` sample, a PowerShell `$token`):

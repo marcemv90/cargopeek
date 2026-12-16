@@ -24,6 +24,7 @@ test('a layer reports the secrets its files hold, and only a masked sample', asy
     'root/.ssh/id_rsa': PEM,
     'app/config/application.properties': 'server.port=8080\nspring.datasource.password=Sup3rS3cret\n',
     'app/.env': 'DEBUG=true\n',
+    // A password hash is not a finding.
     'etc/shadow': 'root:$6$saltsalt$abcdefghijklmnopqrstuvwxyz0123456789:19000:0:99999:7:::\ndaemon:*:19000:0:99999:7:::\n',
     'etc/passwd': 'root:x:0:0:root:/root:/bin/bash\n',
     'home/app/.bash_history': 'ls\ncd /app\n',
@@ -36,14 +37,12 @@ test('a layer reports the secrets its files hold, and only a masked sample', asy
   expect(found).toEqual([
     ['app/.env', 'env-file', 0],
     ['app/config/application.properties', 'config-secret', 2],
-    ['etc/shadow', 'password-hash', 1],
     ['home/app/.bash_history', 'history-file', 0],
     ['root/.ssh/id_rsa', 'private-key', 1],
   ]);
   const text = JSON.stringify(result.secrets);
   expect(text).not.toContain('Sup3rS3cret');
   expect(text).not.toContain(body(64));
-  expect(text).not.toContain('abcdefghijklmnopqrstuvwxyz0123456789');
   // The files that were read for something else still serve it.
   expect(result.passwd).toContain('root:x:0:0');
 });

@@ -69,8 +69,9 @@ DigitalOcean tokens, Azure storage keys, Google API keys, and JSON Web Tokens.
 
 **Credentials in text:** a password in a URL
 (`postgres://app:****@db`), an `Authorization: Bearer` header with a real token,
-the token of an `.npmrc`, the `auth` of a Docker `config.json`, and password
-hashes in `/etc/shadow` and `.htpasswd`.
+the token of an `.npmrc` and the `auth` of a Docker `config.json`. Password hashes
+(`/etc/shadow`, `.htpasswd`) are not reported: a hash is not a credential anybody
+can use as it is.
 
 **Settings** whose name says password, secret, token, key or credentials, in
 configuration files: `.properties`, `.env`, `.ini`, `.conf`, YAML, JSON, XML,

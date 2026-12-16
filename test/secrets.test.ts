@@ -139,14 +139,12 @@ describe('private keys', () => {
 });
 
 describe('password hashes', () => {
-  const shadow = 'root:$6$saltsalt$abcdefghijklmnopqrstuvwxyz0123456789:19000:0:99999:7:::\ndaemon:*:19000:0:99999:7:::\nnobody:!:19000::::::\n';
-
-  test('only in the files that hold accounts', () => {
-    const hits = scanText('etc/shadow', shadow);
-    expect(hits).toEqual([{ rule: 'password-hash', path: 'etc/shadow', line: 1, snippet: 'root:$6$****:19000:0:99999:7:::' }]);
-    expect(rules('app/.htpasswd', 'admin:$apr1$xyz$0123456789abcdef\nbob:{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g=\n')).toEqual(['password-hash', 'password-hash']);
-    expect(rules('app/notes.txt', shadow)).toEqual([]);
-    expect(rules('etc/passwd', 'root:x:0:0:root:/root:/bin/bash\n')).toEqual([]);
+  // A hash is not a credential somebody can use, so a shadow file is not a finding.
+  test('are not reported', () => {
+    const shadow = 'root:$6$saltsalt$abcdefghijklmnopqrstuvwxyz0123456789:19000:0:99999:7:::\ndaemon:*:19000:0:99999:7:::\n';
+    expect(rules('etc/shadow', shadow)).toEqual([]);
+    expect(rules('etc/passwd', 'app:$6$saltsalt$abcdefghijklmnopqrstuvwxyz0123456789:1000:1000::/home/app:/bin/sh\n')).toEqual([]);
+    expect(rules('app/.htpasswd', 'admin:$apr1$xyz$0123456789abcdef\nbob:{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g=\n')).toEqual([]);
   });
 });
 
@@ -443,7 +441,7 @@ describe('findings of the files', () => {
   });
 
   test('every rule has a title', () => {
-    for (const rule of ['private-key', 'config-secret', 'env-name', 'build-arg', 'cli-user', 'env-file', 'ssh-key-file', 'password-hash', 'url-credentials']) {
+    for (const rule of ['private-key', 'config-secret', 'env-name', 'build-arg', 'cli-user', 'env-file', 'ssh-key-file', 'url-credentials']) {
       expect(ruleTitle(rule)).not.toBe(rule);
     }
     expect(ruleTitle('unknown-rule')).toBe('unknown-rule');
