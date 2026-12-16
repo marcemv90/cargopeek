@@ -238,14 +238,36 @@ const isSettingSecret = (name: string, value: string, bare: boolean): boolean =>
 const HINT_LINE = /^[^\n]*(?:pass|secret|token|key|credential)[^\n]*$/gim;
 const MAX_LINES = 2000;
 
+// Where the comment of a line starts, or its length. `#` begins one at the start
+// of the line or after a space, outside quotes. A line that is only a comment
+// (`;`, `//`, `<!--` too) is not a setting: what a file shows as a sample or
+// keeps commented out is not what the image runs with.
+function commentAt(line: string): number {
+  if (/^\s*(;|\/\/|<!--)/.test(line)) return 0;
+  let quote = '';
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === quote && line[i - 1] !== '\\') quote = '';
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '#' && (i === 0 || /\s/.test(line[i - 1]))) {
+      return i;
+    }
+  }
+  return line.length;
+}
+
 function settings(text: string): Candidate[] {
   const found: Candidate[] = [];
-  const take = (pattern: RegExp, valueGroups: number[], line: string, offset: number) => {
+  const take = (pattern: RegExp, valueGroups: number[], line: string, offset: number, limit: number) => {
     pattern.lastIndex = 0;
-    for (let m: RegExpExecArray | null, tries = 0; (m = pattern.exec(line)) && tries < MAX_TRIES; tries++) {
+    for (let m: RegExpExecArray | null, tries = 0; (m = pattern.exec(line)) && m.index < limit && tries < MAX_TRIES; tries++) {
       const group = valueGroups.find((g) => m![g] !== undefined);
       if (group === undefined) continue;
       if (!isSettingSecret(m[1], m[group], group === 4)) continue;
+      // `$token = $next` in a script is a variable, only a quoted value is a literal.
+      if (group === 4 && line[(m.indices![1]?.[0] ?? 1) - 1] === '$') continue;
       const [start, end] = m.indices![group] ?? [-1, -1];
       if (start < 0) continue;
       found.push({ rule: 'config-secret', severity: 'high', start: offset + start, end: offset + end, masked: MASK });
@@ -253,8 +275,9 @@ function settings(text: string): Candidate[] {
   };
   HINT_LINE.lastIndex = 0;
   for (let m: RegExpExecArray | null, lines = 0; (m = HINT_LINE.exec(text)) && lines < MAX_LINES && found.length < 100; lines++) {
-    take(ASSIGNMENT, [2, 3, 4], m[0], m.index);
-    take(XML_SETTING, [2], m[0], m.index);
+    const limit = commentAt(m[0]);
+    take(ASSIGNMENT, [2, 3, 4], m[0], m.index, limit);
+    take(XML_SETTING, [2], m[0], m.index, limit);
   }
   return found;
 }
@@ -280,7 +303,11 @@ const SKIP_FRAGMENTS = [
   '/go/pkg/mod/', '/.git/objects/', '/.nuget/packages/',
 ];
 
+// Files every distribution ships with sample settings in them.
+const SKIP_FILES = /(^|\/)(nsswitch\.conf|openssl\.cnf(\.dist)?)$/;
+
 export function isNoise(path: string): boolean {
+  if (SKIP_FILES.test(path)) return true;
   if (SKIP_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
   const rooted = `/${path}`;
   return SKIP_FRAGMENTS.some((fragment) => rooted.includes(fragment));

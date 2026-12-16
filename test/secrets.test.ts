@@ -191,6 +191,29 @@ describe('settings in configuration files', () => {
     for (const line of quiet) expect(rules('app/config.yml', `${line}\n`), line).toEqual([]);
   });
 
+  test('a comment is not a setting', () => {
+    for (const text of ['# password = Sup3rS3cret', '  #password=Sup3rS3cret', '; password = Sup3rS3cret', '// password: Sup3rS3cret', 'user = app # password = Sup3rS3cret',
+      '<!-- <password>Sup3rS3cret</password> -->']) {
+      expect(rules('app/app.conf', `${text}\n`), text).toEqual([]);
+    }
+    expect(rules('app/app.conf', 'password: "abc #1x"\n')).toEqual(['config-secret']);
+    expect(rules('app/app.conf', "password = 'it is #1'\n")).toEqual(['config-secret']);
+    expect(rules('app/app.conf', 'password = Sup3rS3cret # the old one\n')).toEqual(['config-secret']);
+    // The words of a comment are not a setting of their own.
+    expect(scanText('app/app.conf', 'secret = x1y2z3w4 # pass:Sup3rS3cret\n').map((h) => h.snippet)).toEqual(['secret = **** # pass:Sup3rS3cret']);
+  });
+
+  test('a variable of a script is not a literal', () => {
+    expect(rules('app/run.ps1', '$token = $tokens\n$password = Get-Secret\n')).toEqual([]);
+    expect(rules('app/run.ps1', '$password = "Sup3rS3cret"\n')).toEqual(['config-secret']);
+    expect(rules('app/run.sh', 'PASSWORD=Sup3rS3cret\n')).toEqual(['config-secret']);
+  });
+
+  test('files that every distribution ships with samples are skipped', () => {
+    expect(scanFile('etc/nsswitch.conf', new TextEncoder().encode('passwd: files\ngroup: files\n'))).toEqual([]);
+    expect(scanFile('etc/ssl/openssl.cnf', new TextEncoder().encode('secret = pass:insta\n'))).toEqual([]);
+  });
+
   test('settings are not read in source code', () => {
     expect(rules('app/main.py', 'password = "Sup3rS3cret"\n')).toEqual([]);
     expect(rules('app/index.js', 'const token = "Sup3rS3cret";\n')).toEqual([]);
