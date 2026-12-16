@@ -1,0 +1,13 @@
+# Build output and dependencies are made inside the image.
+node_modules
+dist
+dist-server
+site
+
+# Not needed to build it.
+.git
+.github
+docs
+mkdocs.yml
+*.md
+.env*
