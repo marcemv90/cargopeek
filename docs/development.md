@@ -36,7 +36,7 @@ npm run dev
 | `Dockerfile`, `docker-compose.yml` | The container image. |
 | `.github/workflows` | CI, image publishing and documentation publishing. |
 | `docs/`, `mkdocs.yml` | This documentation. |
-| `scripts/` | `extract-theme.mjs` and `docs-screenshots.mjs`. |
+| `scripts/` | `extract-theme.mjs`, `docs-screenshots.mjs` and `make-icons.mjs` (draws the icon into `public/` and `docs/assets/`). |
 | `test/` | Vitest tests. |
 
 ## Rules that matter
@@ -56,11 +56,12 @@ npm run dev
 
 ## Tests
 
-`npm test` runs four groups of tests:
+`npm test` runs these groups of tests:
 
 - Reference parsing, manifests, tar, filesystem merge and the gateway's URL
   checks.
 - Logic behind the UI: tags, summaries, throughput, accounts.
+- The line diff, the comparison of two layers and the history of a path.
 - The theme: `src/theme.css` must be up to date with `styles.css`.
 - The server and the private-host policy, against a fake registry and a fake
   object store on the loopback interface.

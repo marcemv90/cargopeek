@@ -1,7 +1,7 @@
 // "Files" tab: merged filesystem and per-layer changes. The layers come from
 // the store shared with the Layers tab, so nothing is downloaded twice.
 import { FileDirectoryFillIcon, FileIcon, FileSymlinkFileIcon, SearchIcon } from '@primer/octicons-react';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import { ownerIds, ownerLabel } from '../lib/accounts';
@@ -13,14 +13,11 @@ import type { Layer } from '../lib/image';
 import type { LayerState, LayerStore } from '../lib/layer-store';
 import type { ImageRef } from '../lib/ref';
 import { FilePreview } from './FilePreview';
-import { LoadProgress } from './LoadProgress';
-import { opKind } from './op';
+import { LayersGate } from './LayersGate';
+import { layerOptions } from './layerOptions';
+import type { ReadyState } from './LayersGate';
 import { SelectMenu } from './ui/SelectMenu';
 import type { MenuOption } from './ui/SelectMenu';
-
-const CONFIRM_ABOVE = 500e6;
-
-type ReadyState = Extract<LayerState, { status: 'ready' }>;
 
 // What the tab shows. Kept by the page so it survives switching tabs.
 export interface FilesView {
@@ -38,67 +35,30 @@ interface Props {
   active: boolean;
   view: FilesView;
   onView: (view: FilesView) => void;
+  onHistory: (path: string) => void;
 }
 
-export function FilesTab({ image, owners, store, states, active, view, onView }: Props) {
-  const [confirmed, setConfirmed] = useState(false);
-  const remaining = owners.reduce((sum, s, i) => sum + (states[i]?.status === 'ready' ? 0 : s.layer.size), 0);
-  const needsConfirm = remaining > CONFIRM_ABOVE && !confirmed;
-
-  // Layers are only downloaded once the tab is shown, and only after asking
-  // when they are very large.
-  useEffect(() => {
-    if (active && store && !needsConfirm) store.loadAll();
-  }, [active, store, needsConfirm]);
-
-  const ready = states.length > 0 && states.every((s) => s.status === 'ready');
-  const busy = states.some((s) => s.status === 'queued' || s.status === 'loading');
-  const failed = states.find((s) => s.status === 'error');
-
-  const merged = useMemo(
-    () => (ready ? mergeLayers(states.filter((s): s is ReadyState => s.status === 'ready')) : null),
-    [ready, states],
+export function FilesTab({ image, owners, store, states, active, view, onView, onHistory }: Props) {
+  return (
+    <LayersGate owners={owners} store={store} states={states} active={active} purpose="Browsing files">
+      {(layers) => <FilesLoaded image={image} owners={owners} layers={layers} view={view} onView={onView} onHistory={onHistory} />}
+    </LayersGate>
   );
-
-  if (!owners.length) return <div className="box"><p className="empty">This image has no layers.</p></div>;
-  if (merged) {
-    return <FilesBrowser image={image} owners={owners} tree={merged.tree} changes={merged.changes} accounts={merged.accounts} view={view} onView={onView} />;
-  }
-  if (busy) return <LoadProgress owners={owners} states={states} />;
-  if (failed && failed.status === 'error') {
-    return (
-      <div className="error-box">
-        <p>{failed.message}</p>
-        <button className="btn" onClick={() => store?.loadAll()}>Retry</button>
-      </div>
-    );
-  }
-  if (needsConfirm) {
-    return (
-      <div className="box">
-        <div className="box-body">
-          <p>Browsing files needs to download {formatSize(remaining)} of layers.</p>
-          <p className="muted">Every layer is read in your browser and cached for next time.</p>
-          <div className="step-actions">
-            <button className="btn btn-primary" onClick={() => setConfirmed(true)}>Load files</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-  return <LoadProgress owners={owners} states={states} />;
 }
 
-const layerRow = (step: OwnerStep): ReactNode => (
-  <span className="pick">
-    <span className="badge">{step.number}</span>
-    <span className={`op op-${opKind(step.op)}`}>{step.op}</span>
-    <code>{step.args}</code>
-    <span className="size">{formatSize(step.layer.size)}</span>
-  </span>
-);
+function FilesLoaded({ image, owners, layers, view, onView, onHistory }: {
+  image: ImageRef;
+  owners: OwnerStep[];
+  layers: readonly ReadyState[];
+  view: FilesView;
+  onView: (view: FilesView) => void;
+  onHistory: (path: string) => void;
+}) {
+  const merged = useMemo(() => mergeLayers(layers), [layers]);
+  return <FilesBrowser image={image} owners={owners} tree={merged.tree} changes={merged.changes} accounts={merged.accounts} view={view} onView={onView} onHistory={onHistory} />;
+}
 
-function FilesBrowser({ image, owners, tree, changes, accounts, view, onView }: {
+function FilesBrowser({ image, owners, tree, changes, accounts, view, onView, onHistory }: {
   image: ImageRef;
   owners: OwnerStep[];
   tree: DirNode;
@@ -106,19 +66,14 @@ function FilesBrowser({ image, owners, tree, changes, accounts, view, onView }: 
   accounts: Accounts;
   view: FilesView;
   onView: (view: FilesView) => void;
+  onHistory: (path: string) => void;
 }) {
   const [preview, setPreview] = useState<{ path: string; layer: Layer } | null>(null);
   const parts = view.path.split('/').filter(Boolean);
 
-  const options = useMemo<MenuOption[]>(() => [
+  const options = useMemo<MenuOption[]>(() => layerOptions(owners, [
     { value: 'all', label: <span className="pick">All layers <span className="size">merged filesystem</span></span>, buttonLabel: 'All layers', search: 'all layers merged' },
-    ...owners.map((s, i) => ({
-      value: String(i),
-      label: layerRow(s),
-      buttonLabel: <span className="pick"><span className="badge">{s.number}</span><span className={`op op-${opKind(s.op)}`}>{s.op}</span></span>,
-      search: `${s.number} ${s.op} ${s.args}`,
-    })),
-  ], [owners]);
+  ]), [owners]);
 
   return (
     <div>
@@ -158,7 +113,7 @@ function FilesBrowser({ image, owners, tree, changes, accounts, view, onView }: 
       {view.layer === null
         ? <TreeTable owners={owners} tree={tree} accounts={accounts} view={view} onView={onView} onPreview={(path, node) => setPreview({ path, layer: owners[node.layer].layer })} />
         : <ChangesTable changes={changes[view.layer]} accounts={accounts} query={view.query} />}
-      {preview && <FilePreview key={preview.path} image={image} layer={preview.layer} path={preview.path} onClose={() => setPreview(null)} />}
+      {preview && <FilePreview key={preview.path} image={image} layer={preview.layer} path={preview.path} onHistory={onHistory} onClose={() => setPreview(null)} />}
     </div>
   );
 }

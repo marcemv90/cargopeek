@@ -30,6 +30,8 @@ for (const scheme of ['light', 'dark']) {
 
   await page.goto(open('gcr.io/distroless/static-debian12:nonroot'));
   await page.waitForSelector('.step');
+  // Let the base image lookup finish, so the timeline does not shift under the shot.
+  await page.waitForFunction(() => !document.querySelector('#panel-layers .lookup'), null, { timeout: 60000 });
   await page.mouse.move(1000, 700);
   await page.locator('.step-head').nth(6).click();
   await page.waitForSelector('.step-body .owners');
@@ -46,6 +48,41 @@ for (const scheme of ['light', 'dark']) {
   await shot('files');
   await page.getByRole('button', { name: 'Layer', exact: true }).click();
   await shot('layer-picker');
+  await page.keyboard.press('Escape');
+
+  // Compare and History read every layer, so use a small image with several.
+  await page.goto(open('mcr.microsoft.com/dotnet/aspnet:8.0-alpine'));
+  await page.waitForSelector('.step');
+  // The layers are grouped by base image once the lookup answers.
+  await page.waitForSelector('.base-head', { timeout: 60000 });
+  await page.mouse.move(1000, 700);
+  await shot('bases');
+  await page.getByRole('tab', { name: /Compare/ }).click();
+  await page.waitForSelector('.compare-stats', { timeout: 120000 });
+  await page.locator('#panel-compare').getByRole('button', { name: 'From layer' }).click();
+  await page.getByRole('option').first().click();
+  await page.mouse.move(1000, 700);
+  await shot('compare');
+  await page.locator('#panel-compare').getByRole('button', { name: '/lib/apk/db/installed' }).click();
+  await page.waitForSelector('dialog[open] .diff');
+  await shot('compare-diff');
+  await page.locator('dialog[open]').getByRole('button', { name: 'History' }).click();
+  await page.waitForSelector('#panel-history .timeline');
+  await page.getByRole('button', { name: 'Expand all' }).click();
+  await page.waitForSelector('#panel-history .diff');
+  await page.mouse.move(1000, 700);
+  await shot('history');
+  await page.getByRole('button', { name: 'Back to search' }).click();
+  await page.getByLabel('Find a file').fill('apk/db');
+  await shot('history-search');
+
+  // The Environment tab only needs the image config, no layers.
+  await page.getByRole('tab', { name: /Environment/ }).click();
+  await page.locator('#panel-environment .env-toggle', { hasText: 'ASPNET_VERSION' }).click();
+  await page.mouse.move(1000, 700);
+  await shot('environment');
+  await page.locator('#panel-environment').getByRole('button', { name: 'Step' }).click();
+  await shot('environment-step');
   await page.keyboard.press('Escape');
 
   await page.getByRole('tab', { name: /Config/ }).click();

@@ -38,7 +38,7 @@ No emojis.
 
 ## Layout
 - `api/registry.ts`: stateless gateway (token flow, redirects, SSRF checks,
-  trusted-host policy). Exports a web-standard `GET(request)` for Vercel (the
+  trusted-host policy, `kind=has` blob existence by HEAD). Exports a web-standard `GET(request)` for Vercel (the
   policy comes from the environment) and `handleRequest(request, policy)` for
   the self-hosted server. Vercel compiles it with the project `tsconfig.json`;
   it references `@types/node` from the file itself so that works from Vercel's
@@ -65,15 +65,21 @@ No emojis.
   server.
 - `src/main.tsx`, `src/App.tsx`: entry and routes (`HashRouter`: `#/` and
   `#/image?ref=...&platform=...`).
-- `src/pages/`: `Home`, `ImagePage` (loads the image, owns the tab and Files
-  view state, creates the layer store shared by the tabs).
+- `src/pages/`: `Home`, `ImagePage` (loads the image, owns the tab, Files,
+  Compare and History view state, creates the layer store shared by the tabs).
 - `src/components/`: `SearchForm`, `LayersTab` (timeline, what each layer
-  adds), `FilesTab` (+ `FilePreview`, `LoadProgress`), `VulnerabilitiesTab`,
-  `ConfigTab`, `TagsTab`, `op.ts` (colour group of a Dockerfile instruction). `ui/`: `SelectMenu`
-  (accessible dropdown, replaces native selects), `ProgressBar`, `CopyButton`,
-  `ThemeMenu`.
+  adds), `FilesTab` (+ `FilePreview`, `LoadProgress`), `CompareTab` (two layers,
+  list of changes, diff dialog), `HistoryTab` (path search, timeline of one
+  path), `FileDiff` (headers and line diff of one path, shared by both),
+  `LayersGate` (loading card, size warning and retry until every layer is read;
+  Files, Compare and History render inside it), `layerOptions` (menu rows for
+  picking a layer), `EnvTab` (variables and how each changed, no layers
+  needed), `VulnerabilitiesTab`, `ConfigTab`, `TagsTab`, `op.ts` (colour group
+  of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
+  dropdown, replaces native selects), `ProgressBar`, `CopyButton`, `ThemeMenu`.
 - `src/hooks/`: `useLayerStore` (one `LayerStore` per image, via
-  `useSyncExternalStore`), `useThroughput` (download speed), `useVulnScan`
+  `useSyncExternalStore`), `useBaseImages` (names the base image of each run of
+  layers, in the background), `useThroughput` (download speed), `useVulnScan`
   (asks for the layers, builds the inventory, runs the OSV scan).
 - `src/lib/`: framework-free logic: `ref` (parse references), `image`
   (manifest and history to steps), `load` (resolve platform and config),
@@ -84,7 +90,13 @@ No emojis.
   layer's tar stream to an `IndexResult`: entries, account files, os-release and
   package lists; the worker calls it), `protocol` (worker messages),
   `layer-store` (shared, prioritised layer queue),
-  `summary` (what one layer writes), `tags` (classify, sort, filter),
+  `env` (ENV steps replayed into variables with their history), `bases`
+  (candidate repositories, prefix search by blob existence, groups of layers,
+  where each step goes),
+  `summary` (what one layer writes), `compare` (filesystem after any layer,
+  changes between two layers, history of one path, path index and search),
+  `diff` (Myers line diff into unified hunks), `contents` (text of a file in a
+  layer, in-memory cache), `tags` (classify, sort, filter),
   `throughput` (speed and time left), `theme` (light, dark, device).
   Vulnerabilities: `packages` (parse dpkg, apk, Python dist-info, npm
   package.json, os-release; pick the OSV ecosystem), `inventory` (join the
@@ -97,6 +109,14 @@ No emojis.
 - `src/styles.css`: all styling, Primer tokens only. `src/theme.css`:
   generated, do not edit. `public/theme.js`: applies the saved theme before
   first paint. `scripts/extract-theme.mjs`: builds `theme.css`.
+- Icon: a cargo container cut into three layers (blue, green, purple, the hues of
+  the instruction chips). `scripts/make-icons.mjs` draws it (a simplified mark
+  for the favicon, the brand and the docs logo; the detailed one for `icon.svg`
+  and the PNGs; full-bleed squares for `apple-touch-icon.png` and the maskable
+  icon) and writes `public/` (favicon.svg, favicon.ico, icon.svg, PNGs,
+  `site.webmanifest`) and `docs/assets/logo.svg`, `favicon.svg`. The results are
+  committed, so the build needs no Playwright. Own design, not a copy of
+  contains.dev. The header brand is an `<img>` of `/favicon.svg` (`img-src 'self'`).
 - `src/links.ts`: the only place that builds app URLs and links to other sites
   (cve.org, vendor trackers, OSV).
 
@@ -129,6 +149,13 @@ No emojis.
   the gateway, never handed to the browser. A bad value stops the server at
   start (`getPolicy()`). Do not widen this without tests in
   `test/server.test.ts`.
+- `kind=has` (is a blob in a repository) sends one HEAD through the same
+  `buildTarget`, token flow and `checkUrl` as every other kind, reads no body,
+  and never follows the redirect (only the status of the first answer counts),
+  so it adds no way to reach a new host. It sends layer digests to the
+  registries of the candidate base images (Docker Hub, mcr, gcr.io), so a
+  self-hosted instance can turn it off with `CARGOPEEK_DISABLE_BASES`
+  (`Policy.bases`, the gateway answers 404 and the page stops asking).
 - The self-hosted server serves GET and HEAD only, no dotfiles, no traversal,
   and sends the same headers as `vercel.json` on every response. Keep it free
   of runtime dependencies (`dist-server/index.js` imports only Node built-ins).
@@ -187,10 +214,58 @@ No emojis.
   the same findings (vulnerability, component, layer); the filters apply before
   grouping, and the "clean components" of the component view come from the whole
   scan so a filter never makes a component look clean.
+- Compare and History: layers carry no content hash, only tar headers, so a path
+  is "modified" when a layer wrote it again (`layer` of the node differs), and
+  `aspects` (size, mode, owner, target, time) say how. A rewrite with identical
+  headers is kept and flagged, never dropped, because the content may differ.
+  Directories only count when their own mode or owner changes (`applyLayer`
+  bumps a directory's `layer` whenever anything inside it is written). The
+  snapshots are the merged tree after layer N (`applyLayer` replayed, files
+  referenced and directories copied, because only directories are mutated in
+  place). A file deleted by a whiteout on a parent directory is not in
+  `Change[]` (only the direct child is), so `fileHistory` replays the layers and
+  looks the path up each time instead of reading `changes`. `indexPaths` leaves
+  directories out: every layer repeats its parents. The diff compares text
+  only (no NUL byte, 1 MB, the limit of `extractFile`), caps Myers at 2000
+  edits and falls back to one block (`coarse`). `FileDiff` loads both versions
+  with `loadText` from the layer that wrote each (`state.layer`), which is the
+  index into `owners`, so a deleted file is read from the layer before the one
+  that deleted it.
+- `LayersGate` mounts its content the first time its tab is shown and keeps it,
+  so the merge or the path index is not computed for a tab nobody opened. Each
+  tab has its own "load files" confirmation state; once layers are queued or
+  loading, the progress card shows in all of them.
 - Layers carry numeric uid and gid, and usually no names. Names come from the
   last `/etc/passwd` and `/etc/group` any layer wrote, read by the worker while
   indexing. In the Layers tab that is best effort: names appear once a layer
   with the account files has loaded.
+- Base images (Layers tab): an image does not record its parents, but a registry
+  keeps every layer of every image under the repository it was pushed to, so
+  `findBases` asks `kind=has` whether each candidate repository holds our layers
+  and the length of the shared prefix gives the chain. Foundations (debian,
+  ubuntu, alpine first, the rest only if none of those holds layer 0) are asked
+  at the first layer; derived repositories (buildpack-deps, python, node, the
+  dotnet images...) at the first layer no foundation covers; then the prefix is
+  found by climbing in growing steps and bisecting. A layer goes to the
+  repository with the shortest prefix that covers it, ties to the more basic
+  (earlier in the list). A repository holding every layer is a descendant (or the
+  same image) and is dropped, which is what keeps `dotnet/sdk` from being
+  reported as a base of `dotnet/aspnet`. Layers under 100 bytes (empty tars) are
+  never asked about. Only the label `org.opencontainers.image.base.name` can add
+  a repository outside the lists, and carries a tag. Metadata steps go to the
+  group whose layer is closer in time (`assignSteps`). Any failure, or no match,
+  leaves the flat timeline. The result is cached in memory per layer list; the
+  gateway also sets `max-age` and `s-maxage` on the answer.
+- Environment: no layer is read, only `config.config.Env` and the `ENV` steps of
+  the history. `buildEnvHistory` replays the steps in order and expands each
+  instruction against the environment from before it (BuildKit records
+  `ENV PATH=$PATH:/x` as written, legacy builders record it expanded and
+  unquoted). The config value always wins, so a replay that falls short
+  (a build `ARG`, odd quoting) still shows the real final value, and a variable
+  the replay made up that the config lacks is dropped. A variable with no `ENV`
+  step is shown as `default` (event with `step: null`). `looksSecret` is a guess
+  from the name only, and ignores names that point at a credential
+  (`*_FILE`, `*_PATH`, `*_CONFIG`...) and empty values.
 - Tags: a registry can hold thousands of machine-made tags (commit ids such as
   `amd64-3f9c...`, cosign `sha256-....sig`). `distroless/static-debian12` has
   18,471 tags, 24 of them real. They are hidden behind a toggle (`classifyTag`
@@ -277,6 +352,62 @@ Vulnerabilities tab (v0.2, first slice, branch after PR #3):
   `details`); (5) Docker Hub and ECR Public gave 429 in the sandbox, so npm and
   pip detection ran only against a synthetic tar, not a real Node or Python image.
 
+Compare and History tabs (v0.2, second slice):
+- What it does: Compare picks two layers (default: the last one against the
+  one before), lists added, modified and deleted paths with filters and a
+  search, and opens a unified diff of each file in a dialog. History searches
+  every path that any layer writes or deletes (not only the final filesystem),
+  and shows a timeline of the layers that add, rewrite or remove one path with a
+  diff of each version against the last. Both have a History button that jumps
+  to a path, also from the Files preview.
+- Verified in the sandbox: typecheck, 106 unit tests (the diff against a minimal
+  LCS on 200 random edits, a 60k-line file in well under a second, comparison in
+  both directions, whiteouts on a parent directory, re-added paths, path
+  index), and in `vite preview` with the production CSP and no console errors,
+  light and dark and a 390 px viewport, on a synthetic 5-layer image served by a
+  fake registry (private host policy) and on real
+  `mcr.microsoft.com/dotnet/aspnet:8.0-alpine` and
+  `gcr.io/kaniko-project/executor` (compare 160 ms, timeline 60 ms).
+- Not done: word-level highlighting inside a changed line, a diff of two images
+  or tags, content hashes in the index (they would make "modified" exact and
+  allow "wasted space", but change the index shape: bump `CACHE_VERSION` and
+  every layer is read again).
+
+Environment tab (v0.2, third slice):
+- What it does: lists the variables of the image with the step that last set
+  each one, a "changes" count, a possible-secret flag, an expandable evolution
+  per variable (added or modified at each `ENV` step, entries added or removed
+  for `:` lists such as `PATH`), an "As of" step menu and a name or value filter.
+  No layer download.
+- Verified in the sandbox: typecheck, 118 unit tests (parsing, expansion,
+  replay, final-value override, listing as of a step), and in `vite preview`
+  with the production CSP and no console errors, light, dark and 390 px, on the
+  fake registry with `ENV` steps (`$PATH` expansion, add then modify, an empty
+  value, a secret-looking name), and on real
+  `mcr.microsoft.com/dotnet/aspnet:8.0-alpine` and
+  `gcr.io/kaniko-project/executor`.
+
+Base images (v0.2, fourth slice):
+- What it does: the Layers timeline is grouped by the base image each layer comes
+  from (`alpine`, `dotnet/runtime-deps`, `dotnet/runtime`, then this image),
+  header rows that fold, metadata steps placed by time, "Looking for base
+  images" while it runs, flat list when nothing is found, it fails or it is off.
+- Verified in the sandbox: typecheck, unit tests for the prefix search against a
+  registry model (chains, ties, descendants left out, the image's own repository
+  left out, label base with tag, empty layers, the less common foundations only
+  when needed, errors) and for step placement; gateway tests for `has` (HEAD
+  only, no redirect followed, not for untrusted registries, the off switch);
+  and in `vite preview` with the production CSP against real registries:
+  `mcr.microsoft.com/dotnet/aspnet:8.0-alpine` (alpine from Docker Hub, then
+  runtime-deps, runtime, this image: 35 lookups, 3.7 s), `dotnet/sdk:8.0`
+  (debian, runtime-deps, runtime, aspnet, this image), `dotnet/runtime:8.0-alpine`,
+  and a flat result for `gcr.io/kaniko-project/executor` and distroless. Light,
+  dark, 390 px, fold and unfold, off switch.
+- Not verified: Docker Hub images as the viewed image (`python`, `node`, `nginx`
+  gave 429 in the sandbox), any image that sets the base.name label, the lookup
+  on Vercel (function invocations: about 35 per image view, cached a day by the
+  CDN), and images with several thousand tags per repository (not relevant here).
+
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
   sandbox proxy only passes HTTPS on port 443 (connection reset on 4567).
@@ -307,6 +438,9 @@ Findings from the real-registry runs:
    WAR/EAR; "introduced by layer N" is done (`Component.layer`, views by layer
    and component), "resolved by a later layer" is not; an off switch or another
    OSV URL for self-hosted instances on closed networks.
-2. Dependencies tab, tag comparison, wasted space.
+2. Dependencies tab, tag comparison (the diff view of Compare can be reused),
+   wasted space.
 3. Local `docker save` tar upload (no gateway needed).
-4. Later: group layers by base image (needs an index of official images).
+4. Later: base images by tag (the layers cannot tell `python:3.11` from
+   `python:3.12`; the manifest list of each candidate tag could), more
+   candidate repositories, a cache in IndexedDB.

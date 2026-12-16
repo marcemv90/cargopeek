@@ -1,0 +1,74 @@
+// Shows the loading card, the retry button or the size warning until every
+// layer is read, then hands the layers to its child. Files, Compare and
+// History all need the whole image, and share the store with the Layers tab, so
+// nothing is downloaded twice.
+import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { OwnerStep } from '../hooks/useLayerStore';
+import { formatSize } from '../lib/image';
+import type { LayerState, LayerStore } from '../lib/layer-store';
+import { LoadProgress } from './LoadProgress';
+
+const CONFIRM_ABOVE = 500e6;
+
+export type ReadyState = Extract<LayerState, { status: 'ready' }>;
+
+interface Props {
+  owners: OwnerStep[];
+  store: LayerStore | null;
+  states: readonly LayerState[];
+  active: boolean;
+  // Completes "... needs to download 1.2 GB of layers.", e.g. "Browsing files".
+  purpose: string;
+  // The layers, base first, once every one of them is read.
+  children: (layers: readonly ReadyState[]) => ReactNode;
+}
+
+export function LayersGate({ owners, store, states, active, purpose, children }: Props) {
+  const [confirmed, setConfirmed] = useState(false);
+  // The content mounts the first time the tab is shown and stays, so its own
+  // work does not run for a tab nobody opened.
+  const [seen, setSeen] = useState(active);
+  const remaining = owners.reduce((sum, s, i) => sum + (states[i]?.status === 'ready' ? 0 : s.layer.size), 0);
+  const needsConfirm = remaining > CONFIRM_ABOVE && !confirmed;
+
+  // Layers are only downloaded once the tab is shown, and only after asking
+  // when they are very large.
+  useEffect(() => {
+    if (!active) return;
+    setSeen(true);
+    if (store && !needsConfirm) store.loadAll();
+  }, [active, store, needsConfirm]);
+
+  const ready = states.length > 0 && states.every((s) => s.status === 'ready');
+  const busy = states.some((s) => s.status === 'queued' || s.status === 'loading');
+  const failed = states.find((s) => s.status === 'error');
+  const layers = useMemo(() => (ready ? states.filter((s): s is ReadyState => s.status === 'ready') : null), [ready, states]);
+
+  if (!owners.length) return <div className="box"><p className="empty">This image has no layers.</p></div>;
+  if (!active && !seen) return null;
+  if (layers) return <>{children(layers)}</>;
+  if (busy) return <LoadProgress owners={owners} states={states} />;
+  if (failed && failed.status === 'error') {
+    return (
+      <div className="error-box">
+        <p>{failed.message}</p>
+        <button className="btn" onClick={() => store?.loadAll()}>Retry</button>
+      </div>
+    );
+  }
+  if (needsConfirm) {
+    return (
+      <div className="box">
+        <div className="box-body">
+          <p>{purpose} needs to download {formatSize(remaining)} of layers.</p>
+          <p className="muted">Every layer is read in your browser and cached for next time.</p>
+          <div className="step-actions">
+            <button className="btn btn-primary" onClick={() => setConfirmed(true)}>Load files</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return <LoadProgress owners={owners} states={states} />;
+}

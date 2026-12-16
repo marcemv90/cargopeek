@@ -21,8 +21,8 @@ validation:
 theme:
   name: material
   language: en
-  icon:
-    logo: octicons/package-24
+  logo: assets/logo.svg
+  favicon: assets/favicon.svg
   palette:
     # Follows the device by default, like the application itself.
     - media: "(prefers-color-scheme)"
@@ -79,6 +79,9 @@ nav:
       - Getting started: usage/getting-started.md
       - Layers: usage/layers.md
       - Files: usage/files.md
+      - Compare: usage/compare.md
+      - History: usage/history.md
+      - Environment: usage/environment.md
       - Vulnerabilities: usage/vulnerabilities.md
       - Config: usage/config.md
       - Tags: usage/tags.md

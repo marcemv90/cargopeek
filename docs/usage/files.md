@@ -75,6 +75,8 @@ layer that wrote it, on demand.
 - The content is shown as plain text only. It is never interpreted as HTML.
 - Files larger than **1 MB** are not previewed.
 - Files that contain null bytes are reported as **Binary file**.
+- **History** in the header opens the [History tab](history.md) on that path,
+  to see every layer that changes it.
 
 ## Whiteouts and the merge
 

@@ -14,15 +14,32 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
 
 - **[Layers](usage/layers.md)**
 
-    Every Dockerfile instruction as a timeline, with the size of its layer and
-    what it writes: files, directories, links, deletions, the biggest paths and
-    the owners of what it creates.
+    Every Dockerfile instruction as a timeline, grouped by the base image each
+    layer comes from, with the size of its layer and what it writes: files,
+    directories, links, deletions, the biggest paths and the owners of what it
+    creates.
 
 - **[Files](usage/files.md)**
 
     The merged filesystem of the image, or the changes of a single layer. Owner
     and group names, permissions, the layer that owns each file and a text
     preview.
+
+- **[Compare](usage/compare.md)**
+
+    Pick two layers and see which files were added, rewritten or deleted between
+    them, with a line-by-line diff of each text file.
+
+- **[History](usage/history.md)**
+
+    Search for a file and follow it through every layer that adds, changes or
+    removes it, with a diff of each version. Finds files that are gone from the
+    final image too.
+
+- **[Environment](usage/environment.md)**
+
+    The environment variables of the image, the step that set each one, and how
+    a variable changed across the build. Flags names that look like secrets.
 
 - **[Vulnerabilities](usage/vulnerabilities.md)**
 

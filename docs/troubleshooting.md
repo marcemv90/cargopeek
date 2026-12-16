@@ -24,6 +24,7 @@ quickest place to look. See [Logs](self-hosting/docker.md#logs).
 | **Could not reach the registry** | Connection refused, DNS failure or a TLS error. A self-hosted instance logs the cause. For a private certificate authority see [Private registries](self-hosting/private-registries.md#certificates-from-a-private-ca). |
 | **Cross-site requests are not allowed** | Something other than the cargopeek page, such as another website, called the gateway from a browser. |
 | **Search is turned off on this server** | The instance has `CARGOPEEK_DISABLE_SEARCH` set. |
+| **Base image detection is turned off on this server** | The instance has `CARGOPEEK_DISABLE_BASES` set. The Layers tab shows the flat list of steps. Never shown to a visitor: the page just skips the lookup. |
 | **Could not reach api.osv.dev** | The vulnerability scan could not connect to OSV.dev from the browser, after three tries. Check the connection, a firewall or proxy that blocks `api.osv.dev`, or a Content Security Policy added by a reverse proxy that does not allow `connect-src https:`. The other tabs are not affected. |
 | **OSV answered NNN** | OSV.dev refused or failed. `429` and `5xx` are tried three times first. Try again later. |
 | **OSV sent an unexpected answer** | The reply of OSV.dev did not have the expected shape, usually a captive portal or a proxy that rewrote it. |

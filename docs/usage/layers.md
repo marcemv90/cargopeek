@@ -25,6 +25,48 @@ metadata. They have no layer, so they show no size, and opening them says so.
     record a history (some builders strip it) show one `LAYER` row per layer
     with the text "no history available". Everything else still works.
 
+## Base images
+
+When the layers of an image come from known base images, the timeline groups
+them under the image they belong to. `mcr.microsoft.com/dotnet/aspnet:8.0-alpine`
+shows `alpine`, then `dotnet/runtime-deps`, then `dotnet/runtime`, then **this
+image** with what its own Dockerfile adds:
+
+![Layers grouped by base image](../assets/screenshots/bases-light.png#only-light)
+![Layers grouped by base image](../assets/screenshots/bases-dark.png#only-dark)
+
+Each group shows how many layers it holds and their size. Click the name to fold
+the group away. Metadata steps (`ENV`, `CMD`, `LABEL`) go with the image that
+recorded them.
+
+### How it works
+
+An image does not record its parents, but a registry keeps every layer of an
+image in the repository it was pushed to. So when a layer of yours is found in
+the `python` repository, an image of that repository put it there. cargopeek
+asks a few popular repositories (`debian`, `ubuntu`, `alpine`, `buildpack-deps`,
+`python`, `node`, `golang`, the .NET images and more) whether they hold your
+layers, and the number of layers each one shares with you gives the chain.
+
+- It runs in the background when the image opens, a few seconds at most, and
+  stays out of the way: if nothing is found, or the lookup fails, the timeline
+  is the flat list it always was.
+- It only sends **layer digests**, never file names or contents, and asks the
+  gateway to do it. The registries consulted are the ones of the candidate base
+  images (Docker Hub, `mcr.microsoft.com`, `gcr.io`), not the one of your image.
+- It only knows the repositories it lists, plus the one named in the
+  `org.opencontainers.image.base.name` label when the image has it. A base
+  image from anywhere else shows as part of **this image**.
+- The name is a repository, not a tag: the layers cannot tell `python:3.11` from
+  `python:3.12`. When the image names its base in the label, the tag is shown and
+  linked.
+- Where two repositories hold exactly the same layers, the more basic one is
+  named. A repository that holds every layer of yours is an image built on top of
+  yours, and is never reported as a base.
+
+A self-hosted instance can turn it off with
+[`CARGOPEEK_DISABLE_BASES`](../self-hosting/configuration.md#cargopeek_disable_bases).
+
 ## What a layer adds
 
 Open a row to see what its layer writes to the filesystem:

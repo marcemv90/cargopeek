@@ -2,9 +2,9 @@
 import type { ImageConfig, Manifest } from './image';
 import type { ImageRef } from './ref';
 
-export type ApiKind = 'search' | 'manifests' | 'blobs' | 'tags';
+export type ApiKind = 'search' | 'manifests' | 'blobs' | 'tags' | 'has';
 
-export function apiUrl(kind: ApiKind, ref: ImageRef | null, extra: Record<string, string> = {}): string {
+export function apiUrl(kind: ApiKind, ref: Pick<ImageRef, 'registry' | 'repo'> | null, extra: Record<string, string> = {}): string {
   const params = new URLSearchParams({ kind, ...(ref ? { registry: ref.registry, repo: ref.repo } : {}), ...extra });
   return `/api/registry?${params}`;
 }
@@ -37,4 +37,10 @@ export async function openBlob(ref: ImageRef, digest: string, signal?: AbortSign
     if (signal?.aborted) throw err;
   }
   return (await apiFetch(apiUrl('blobs', ref, { ref: digest }), { signal })).body!;
+}
+
+// Does this repository hold the blob? One HEAD request on the gateway's side.
+export async function hasBlob(repo: Pick<ImageRef, 'registry' | 'repo'>, digest: string, signal?: AbortSignal): Promise<boolean> {
+  const res = await apiFetch(apiUrl('has', repo, { ref: digest }), { signal });
+  return ((await res.json()) as { exists?: boolean }).exists === true;
 }

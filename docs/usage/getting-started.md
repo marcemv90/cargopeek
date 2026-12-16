@@ -52,9 +52,12 @@ static host does not see which images you look at.
 
 | Tab | Use it to |
 | --- | --- |
-| [Layers](layers.md) | See each build step and what its layer adds. |
+| [Layers](layers.md) | See each build step, which base image each layer comes from, and what it adds. |
 | [Files](files.md) | Browse the filesystem and see who owns each file. |
-| [Config](config.md) | Read entrypoint, user, ports and environment. |
+| [Compare](compare.md) | See which files change between two layers, and diff them. |
+| [History](history.md) | Follow one file through every layer that changes it. |
+| [Environment](environment.md) | See the environment variables and how each one changed across the build. |
+| [Config](config.md) | Read entrypoint, user, ports and the rest of the runtime configuration. |
 | [Tags](tags.md) | Find a tag among thousands. |
 
 ## Theme

@@ -1,7 +1,11 @@
+<img src="public/icon.svg" alt="cargopeek logo" width="96" align="right">
+
 # cargopeek
 
-Explore public container images from any OCI registry in the browser: layers,
-instructions, merged filesystem, per-layer changes, file owners, known
+Explore public container images from any OCI registry in the browser: the layers
+grouped by the base image each comes from, the instructions, the merged
+filesystem, a diff between any two layers, the history of a single file across
+layers, how the environment variables change along the build, file owners, known
 vulnerabilities of the installed packages, configuration and tags.
 
 Vite, React and TypeScript single-page app, plus one stateless function
@@ -39,6 +43,7 @@ docker run --rm -p 8080:8080 \
 | `PORT`, `HOST` | Where to listen. Default `8080` on `0.0.0.0`. |
 | `CARGOPEEK_PRIVATE_HOSTS` | Private registries the gateway may reach, e.g. `registry.corp.example, http://10.0.0.5:5000, *.s3.corp.example`. |
 | `CARGOPEEK_DISABLE_SEARCH` | `true` turns off the Docker Hub suggestions (no internet). |
+| `CARGOPEEK_DISABLE_BASES` | `true` turns off the lookup of base images (no internet). |
 | `NODE_EXTRA_CA_CERTS` | A PEM file with your own certificate authority. |
 | `NODE_USE_ENV_PROXY` | `1` to use `HTTPS_PROXY` and `NO_PROXY` for outgoing requests. |
 

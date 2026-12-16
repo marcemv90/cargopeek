@@ -12,6 +12,7 @@ names the setting, so a typo is never silently ignored.
 | `HOST` | `0.0.0.0` | Address to listen on. Use `127.0.0.1` when a reverse proxy runs on the same machine. |
 | `CARGOPEEK_PRIVATE_HOSTS` | empty | Registries on a private network that the gateway may reach. See [below](#cargopeek_private_hosts) and [Private registries](private-registries.md). |
 | `CARGOPEEK_DISABLE_SEARCH` | `false` | `true` turns off the Docker Hub suggestions. See [below](#cargopeek_disable_search). |
+| `CARGOPEEK_DISABLE_BASES` | `false` | `true` turns off the lookup of base images. See [below](#cargopeek_disable_bases). |
 | `CARGOPEEK_DIST` | `dist/` next to the server | Directory with the built web application. Only needed when you run the server from another layout. |
 | `NODE_EXTRA_CA_CERTS` | unset | Path to a PEM file with extra certificate authorities, for registries that use a private CA. Read by Node.js. |
 | `NODE_USE_ENV_PROXY` | unset | Set to `1` to make outgoing requests use `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. Read by Node.js. |
@@ -63,6 +64,17 @@ access, or where you do not want any lookups to Docker Hub, set it to `true`
 (`1`, `yes` and `on` also work). The box then shows no suggestions, and the
 gateway answers `404 Search is turned off on this server` to search requests.
 
+### `CARGOPEEK_DISABLE_BASES`
+
+The Layers tab names the base images of an image by asking a few public
+repositories (Docker Hub, `mcr.microsoft.com`, `gcr.io`) whether they hold its
+layers. Each question carries one layer digest and nothing else, but it does
+leave the instance: on a network without internet access it only fails, and where
+digests of internal images should not be sent to a third party you may not want
+it. Set it to `true` (`1`, `yes` and `on` also work) to skip the lookup. The
+timeline is then the flat list of steps, and the gateway answers
+`404 Base image detection is turned off on this server`.
+
 ## Examples
 
 A registry behind a corporate CA, with an object store on another host:
@@ -71,6 +83,7 @@ A registry behind a corporate CA, with an object store on another host:
 docker run -d --name cargopeek -p 8080:8080 \
   -e CARGOPEEK_PRIVATE_HOSTS="registry.corp.example, *.s3.corp.example" \
   -e CARGOPEEK_DISABLE_SEARCH=true \
+  -e CARGOPEEK_DISABLE_BASES=true \
   -e NODE_EXTRA_CA_CERTS=/certs/corp-ca.pem \
   -v /etc/ssl/corp-ca.pem:/certs/corp-ca.pem:ro \
   ghcr.io/marcemv90/cargopeek:latest
