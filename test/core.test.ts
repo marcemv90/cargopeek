@@ -39,6 +39,19 @@ test('reads GNU and PAX tar archives, including long names', async () => {
   }
 });
 
+test('reads owners, including names and ids too big for the header field', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tar-'));
+  writeFileSync(join(dir, 'file.txt'), 'x');
+  for (const format of ['gnu', 'posix']) {
+    for (const [owner, group, uid, gid] of [['app:1234', 'staff:5678', 1234, 5678], ['big:3000000', 'big:4000000', 3_000_000, 4_000_000]] as const) {
+      const tar = execFileSync('tar', [`--format=${format}`, `--owner=${owner}`, `--group=${group}`, '-C', dir, '-cf', '-', 'file.txt']);
+      const entries: TarEntry[] = [];
+      await readTar(new Blob([tar]).stream(), (e) => { entries.push(e); });
+      expect(entries[0], `${format} ${owner}`).toMatchObject({ path: 'file.txt', uid, gid, uname: owner.split(':')[0], gname: group.split(':')[0] });
+    }
+  }
+});
+
 test('fails on a truncated archive instead of showing a partial listing', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'tar-'));
   writeFileSync(join(dir, 'file.txt'), 'x'.repeat(5000));
@@ -48,7 +61,19 @@ test('fails on a truncated archive instead of showing a partial listing', async 
   await expect(readTar(cut, () => {})).rejects.toThrow('Truncated layer');
 });
 
-const entry = (path: string, type: TarEntry['type'] = 'file', size = 0): TarEntry => ({ path, type, size, mode: 0o644, mtime: 0, link: '' });
+const entry = (path: string, type: TarEntry['type'] = 'file', size = 0): TarEntry =>
+  ({ path, type, size, mode: 0o644, mtime: 0, uid: 0, gid: 0, uname: '', gname: '', link: '' });
+
+test('tracks owners, updating directories that are repeated with another owner', () => {
+  const owned = (path: string, type: TarEntry['type'], uid: number, gid = uid): TarEntry => ({ ...entry(path, type), mode: 0o755, uid, gid, uname: uid ? '' : 'root' });
+  const tree = createTree();
+  applyLayer(tree, [owned('srv', 'dir', 0), owned('srv/app', 'file', 0)], 0);
+  const changes = applyLayer(tree, [owned('srv', 'dir', 1000), owned('srv/app', 'file', 1000, 2000), owned('srv/new', 'file', 1000)], 1);
+  expect(findNode(tree, 'srv')).toMatchObject({ uid: 1000, gid: 1000, uname: '', layer: 1 });
+  expect(findNode(tree, 'srv/app')).toMatchObject({ uid: 1000, gid: 2000, layer: 1 });
+  expect(changes.map((c) => [c.path, c.change, c.owner?.uid])).toEqual([['srv/app', 'modified', 1000], ['srv/new', 'added', 1000]]);
+  expect(changes[0].owner).toEqual({ uid: 1000, gid: 2000, uname: '', gname: '' });
+});
 
 test('merges layers and applies whiteouts', () => {
   const tree = createTree();

@@ -13,8 +13,9 @@
     "verbatimModuleSyntax": true,
     "esModuleInterop": true,
     "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "api", "test", "vite.config.ts"]
+  "include": ["src", "api", "server", "test", "vite.config.ts"]
 }

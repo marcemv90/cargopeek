@@ -1,0 +1,25 @@
+# Runs cargopeek on http://localhost:8080. See docs/self-hosting/docker.md.
+services:
+  cargopeek:
+    image: ghcr.io/marcemv90/cargopeek:latest
+    # To build it from this repository instead:
+    # build: .
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      PORT: "8080"
+      # Private registries the gateway may reach, comma separated. Needed for
+      # registries on an internal network. See docs/self-hosting/private-registries.md
+      # CARGOPEEK_PRIVATE_HOSTS: "registry.corp.example"
+      #
+      # Turn off the Docker Hub suggestions when there is no internet access.
+      # CARGOPEEK_DISABLE_SEARCH: "true"
+      #
+      # A certificate authority of your own, mounted below.
+      # NODE_EXTRA_CA_CERTS: /certs/ca.pem
+    # volumes:
+    #   - ./ca.pem:/certs/ca.pem:ro

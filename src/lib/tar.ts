@@ -3,7 +3,16 @@ const decoder = new TextDecoder();
 
 export type EntryType = 'file' | 'hardlink' | 'symlink' | 'char' | 'block' | 'dir' | 'fifo';
 
-export interface TarEntry {
+// Who owns an entry. The names are only present when the tar writer set them;
+// layers built by Docker usually carry the numeric ids alone.
+export interface Owner {
+  uid: number;
+  gid: number;
+  uname: string;
+  gname: string;
+}
+
+export interface TarEntry extends Owner {
   path: string;
   type: EntryType;
   size: number;
@@ -88,6 +97,14 @@ export async function readTar(
   onEntry: (entry: TarEntry, readContent: () => Promise<Uint8Array>) => unknown,
 ): Promise<void> {
   const reader = new ByteReader(stream);
+  // A layer repeats the same few names thousands of times.
+  const names = new Map<string, string>();
+  const intern = (name: string): string => {
+    const known = names.get(name);
+    if (known !== undefined) return known;
+    names.set(name, name);
+    return name;
+  };
   let pax: Record<string, string> = {};
   let longName: string | null = null;
   let longLink: string | null = null;
@@ -109,7 +126,8 @@ export async function readTar(
     }
 
     if (pax.size !== undefined) size = Number(pax.size);
-    const prefix = text(header, 257, 5) === 'ustar' ? text(header, 345, 155) : '';
+    const ustar = text(header, 257, 5) === 'ustar';
+    const prefix = ustar ? text(header, 345, 155) : '';
     const name = pax.path ?? longName ?? (prefix ? `${prefix}/${text(header, 0, 100)}` : text(header, 0, 100));
     const entry: TarEntry = {
       path: normalizePath(name),
@@ -117,6 +135,10 @@ export async function readTar(
       size: flag === '5' || flag === '2' || flag === '1' ? 0 : size,
       mode: number(header, 100, 8),
       mtime: number(header, 136, 12),
+      uid: pax.uid !== undefined ? Number(pax.uid) : number(header, 108, 8),
+      gid: pax.gid !== undefined ? Number(pax.gid) : number(header, 116, 8),
+      uname: intern(pax.uname ?? (ustar ? text(header, 265, 32) : '')),
+      gname: intern(pax.gname ?? (ustar ? text(header, 297, 32) : '')),
       link: pax.linkpath ?? longLink ?? text(header, 157, 100),
     };
     pax = {};

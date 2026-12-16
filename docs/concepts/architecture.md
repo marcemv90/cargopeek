@@ -1,0 +1,113 @@
+# Architecture
+
+cargopeek is a static single-page application plus one small stateless
+function, the **gateway**. There is no database and nothing is stored on the
+server.
+
+```text
+ Browser                              Gateway                       Registry
+ -------                              -------                       --------
+ React app  -- /api/registry?... -->  checks the request,   ----->  /v2/<repo>/manifests/<ref>
+                                      gets an anonymous token       /v2/<repo>/blobs/<digest>
+ Web Worker <-- layer bytes --------  streams the answer    <-----  /v2/<repo>/tags/list
+ (gunzip, zstd, tar)
+ IndexedDB: index of every layer read
+```
+
+## Why a gateway
+
+Browsers enforce CORS, and most registries do not send the headers that would
+let a web page call them. Docker Hub and Google Container Registry, for
+example, answer without `Access-Control-Allow-Origin`, so a page cannot read
+their responses. The gateway makes the request on the server side and returns
+the answer to the page, which is on the same origin and so is allowed.
+
+The gateway does only that. It does not parse images, keep state or cache
+anything of its own. It lives in `api/registry.ts` and is the same code whether
+it runs as a Vercel function or inside the self-hosted container.
+
+## What the browser does
+
+Everything else happens in the page:
+
+1. **Manifest and config.** The page asks for the image manifest. For a
+   multi-architecture image it picks the platform (the first one, or the one in
+   the link) and fetches that manifest, then the image config, which holds the
+   history, the entrypoint, the environment and so on.
+2. **Layers.** When a layer is needed, a Web Worker downloads it as a stream,
+   decompresses it (gzip with the browser's `DecompressionStream`, zstd with
+   [fzstd](https://github.com/101arrowz/fzstd)) and reads the tar headers as the
+   bytes arrive. Only the headers and a few well known files are kept in memory.
+   The file contents are not stored.
+3. **Index.** The result for a layer, its list of entries and the account files,
+   is an *index*. Layers are immutable and named by digest, so the index is
+   cached forever in the browser (IndexedDB, database `cargopeek`).
+4. **Merge.** For the Files tab the page applies the indexes in order, honouring
+   whiteouts, to get the final filesystem and the per-layer changes.
+5. **Preview.** Opening a file downloads its layer again and extracts that one
+   file, up to 1 MB.
+
+All of this runs in the browser, so the amount of work scales with the number of
+visitors and not with the server.
+
+## Gateway requests
+
+The page only ever calls one URL, `/api/registry`, with a `kind` parameter:
+
+| `kind` | What it fetches |
+| --- | --- |
+| `manifests` | A manifest, index or config reference. |
+| `blobs` | A layer or the image config. |
+| `tags` | One page of the tag list. |
+| `search` | Repository suggestions from Docker Hub. Can be turned off. |
+
+For each request the gateway:
+
+1. Validates the registry host, repository name, tag and digest against strict
+   patterns, and refuses anything that could point somewhere unintended.
+2. Calls the registry. On `401` it reads the `WWW-Authenticate` challenge and
+   asks the token service for an **anonymous** token, then retries. If the
+   registry wants credentials the answer is "This image does not allow
+   anonymous access".
+3. Follows redirects up to five hops, applying the same checks to each target.
+   Registries usually redirect layer downloads to object storage.
+4. Streams the response back with a fixed content type and
+   `Content-Disposition: attachment`. It never passes through the content type
+   that the registry sent, because registry content is untrusted.
+
+Tokens stay inside the gateway: they are never sent to the browser and never
+forwarded to a different host than the one that issued them.
+
+### Direct downloads
+
+For layers the page first asks the gateway for the **redirect location** instead
+of the bytes. If the object storage allows cross-origin reads the browser
+downloads the layer straight from it, which keeps the traffic off the gateway
+and off your hosting quota. If it does not, or if the request fails, the page
+falls back to the gateway. When this was tested, the storage behind Docker Hub
+and Google Container Registry did not allow it, so those layers go through the
+gateway.
+
+On a [self-hosted instance with private registries](../self-hosting/private-registries.md)
+the gateway follows the redirect itself, so the browser never needs to reach
+the storage.
+
+## What is stored, and where
+
+| Where | What |
+| --- | --- |
+| Server | Nothing. The self-hosted server writes one log line per API call to standard output (kind, registry, repository, reference, status, time). |
+| Browser, IndexedDB `cargopeek` | The layer indexes, by digest. Clear it with the browser's "clear site data". |
+| Browser, localStorage `cargopeek-theme` | `auto`, `light` or `dark`. |
+| The link | The image and platform, after the `#`. A static host never sees that part. |
+
+There are no cookies, no analytics and no third-party requests from the page.
+The security headers, including a strict Content Security Policy, are described
+in [Security](../self-hosting/security.md).
+
+## Data transfer
+
+Because most layers pass through the gateway, exploring an image costs transfer
+equal to the layers you read. Reading every layer of `nginx` moves about 67 MB,
+measured while building the tool. On a hosting plan with a monthly quota that is
+the number to plan around, which is one reason to [self-host](../self-hosting/index.md).

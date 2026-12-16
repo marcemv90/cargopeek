@@ -1,4 +1,6 @@
+import { CalendarIcon, FileDirectoryIcon, GearIcon, PackageIcon, StackIcon, TagIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { ConfigTab } from '../components/ConfigTab';
 import { FilesTab } from '../components/FilesTab';
@@ -6,6 +8,10 @@ import type { FilesView } from '../components/FilesTab';
 import { LayersTab } from '../components/LayersTab';
 import { SearchForm } from '../components/SearchForm';
 import { TagsTab } from '../components/TagsTab';
+import { CopyButton } from '../components/ui/CopyButton';
+import { SelectMenu } from '../components/ui/SelectMenu';
+import { useLayerStore } from '../hooks/useLayerStore';
+import type { OwnerStep } from '../hooks/useLayerStore';
 import { formatSize, platformName } from '../lib/image';
 import { loadImage } from '../lib/load';
 import type { LoadedImage } from '../lib/load';
@@ -14,8 +20,13 @@ import type { ImageRef } from '../lib/ref';
 import { imageLink } from '../links';
 import { Home } from './Home';
 
-const TABS = ['layers', 'files', 'config', 'tags'] as const;
-type Tab = (typeof TABS)[number];
+const TABS = [
+  { id: 'layers', label: 'Layers', icon: <StackIcon /> },
+  { id: 'files', label: 'Files', icon: <FileDirectoryIcon /> },
+  { id: 'config', label: 'Config', icon: <GearIcon /> },
+  { id: 'tags', label: 'Tags', icon: <TagIcon /> },
+] as const;
+type Tab = (typeof TABS)[number]['id'];
 
 type State =
   | { status: 'loading' }
@@ -33,10 +44,7 @@ export function ImagePage() {
 }
 
 function ImageView({ image, wantedPlatform }: { image: ImageRef; wantedPlatform: string | null }) {
-  const navigate = useNavigate();
   const [state, setState] = useState<State>({ status: 'loading' });
-  const [tab, setTab] = useState<Tab>('layers');
-  const [filesView, setFilesView] = useState<FilesView>({ layer: null, query: '', path: '' });
 
   useEffect(() => {
     let stale = false;
@@ -47,70 +55,97 @@ function ImageView({ image, wantedPlatform }: { image: ImageRef; wantedPlatform:
     return () => { stale = true; };
   }, [image, wantedPlatform]);
 
+  let body: ReactNode;
+  if (state.status === 'loading') {
+    body = <p className="status"><span className="spinner" /> Loading {formatRef(image)}...</p>;
+  } else if (state.status === 'error') {
+    body = <div className="error-box"><p>{state.message}</p></div>;
+  } else {
+    body = <ImageContent image={image} loaded={state.loaded} />;
+  }
+
+  return (
+    <>
+      <SearchForm initial={formatRef(image)} compact />
+      {body}
+    </>
+  );
+}
+
+function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage }) {
+  const navigate = useNavigate();
+  const { digest, layers, platforms, platform, config, steps } = loaded;
+  const [tab, setTab] = useState<Tab>('layers');
+  const [filesView, setFilesView] = useState<FilesView>({ layer: null, query: '', path: '' });
+  const owners = useMemo(() => steps.filter((s): s is OwnerStep => s.layer !== null), [steps]);
+  const { store, states } = useLayerStore(image, owners);
+
+  const size = layers.reduce((sum, l) => sum + l.size, 0);
+  const ref = formatRef(image);
+  // Reproducible builds set the date to the epoch, which says nothing.
+  const date = config.created ? new Date(config.created) : null;
+  const created = date && date.getFullYear() >= 1980 ? date : null;
+  const platformOptions = platforms.map((m) => ({ value: platformName(m.platform), label: platformName(m.platform) }));
+
   const openLayer = (index: number) => {
     setFilesView((view) => ({ ...view, layer: index, query: '' }));
     setTab('files');
   };
 
-  let body;
-  if (state.status === 'loading') {
-    body = <p className="muted">Loading {formatRef(image)}...</p>;
-  } else if (state.status === 'error') {
-    body = <p className="error">{state.message}</p>;
-  } else {
-    const { digest, layers, platforms, platform, config, steps } = state.loaded;
-    const size = layers.reduce((sum, l) => sum + l.size, 0);
-    body = (
-      <>
-        <header className="image">
-          <h2>{image.registry === DOCKER_HUB ? '' : `${image.registry}/`}{image.repo}</h2>
-          <p className="meta muted">
-            <span>{image.tag || 'by digest'}</span>
-            <span className="mono" title={digest || ''}>{(digest || '').slice(7, 19)}</span>
-            <span>{formatSize(size)} compressed</span>
-            <span>{layers.length} layers</span>
-            <span>{config.created ? new Date(config.created).toLocaleDateString() : ''}</span>
-            {platforms.length > 1 && platform ? (
-              <select
-                aria-label="Platform"
-                value={platformName(platform.platform)}
-                onChange={(e) => navigate(imageLink(formatRef(image), { platform: e.target.value }))}
-              >
-                {platforms.map((m) => <option key={m.digest}>{platformName(m.platform)}</option>)}
-              </select>
-            ) : (
-              <span>{config.os}/{config.architecture}</span>
-            )}
-          </p>
-          <code className="pull">docker pull {formatRef(image)}</code>
-        </header>
-        <div role="tablist">
-          {TABS.map((name) => (
-            <button key={name} role="tab" aria-selected={tab === name} onClick={() => setTab(name)}>
-              {name[0].toUpperCase() + name.slice(1)}
-            </button>
-          ))}
-        </div>
-        <section role="tabpanel" hidden={tab !== 'layers'}>
-          <LayersTab steps={steps} onOpenLayer={openLayer} />
-        </section>
-        <section role="tabpanel" hidden={tab !== 'files'}>
-          <FilesTab image={image} steps={steps} active={tab === 'files'} view={filesView} onView={setFilesView} />
-        </section>
-        <section role="tabpanel" hidden={tab !== 'config'}>
-          <ConfigTab config={config} />
-        </section>
-        <section role="tabpanel" hidden={tab !== 'tags'}>
-          <TagsTab image={image} active={tab === 'tags'} />
-        </section>
-      </>
-    );
-  }
-
   return (
     <>
-      <SearchForm initial={formatRef(image)} />
-      {body}
+      <div className="image-title">
+        <PackageIcon size={24} className="muted" />
+        <h1>
+          {image.registry !== DOCKER_HUB && <span className="registry">{image.registry}/</span>}
+          <strong>{image.repo}</strong>
+        </h1>
+        {image.tag && <span className="label">{image.tag}</span>}
+      </div>
+      <div className="image-meta">
+        {platforms.length > 1 && platform ? (
+          <SelectMenu
+            ariaLabel="Platform"
+            value={platformName(platform.platform)}
+            options={platformOptions}
+            onChange={(value) => navigate(imageLink(ref, { platform: value }))}
+          />
+        ) : (
+          <span>{config.os}/{config.architecture}</span>
+        )}
+        <span>{formatSize(size)} compressed</span>
+        <span>{layers.length} {layers.length === 1 ? 'layer' : 'layers'}</span>
+        {created && <span><CalendarIcon size={16} />{created.toLocaleDateString()}</span>}
+        {digest && <span className="mono" title={digest}>{digest.slice(7, 19)}</span>}
+      </div>
+      <div className="pull">
+        <span className="prompt mono">$</span>
+        <code>docker pull {ref}</code>
+        <CopyButton text={`docker pull ${ref}`} label="Copy pull command" />
+      </div>
+      <div className="tabs" role="tablist">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`panel-${t.id}`} className="tab" onClick={() => setTab(t.id)}>
+            <span className="tab-inner">
+              {t.icon}
+              {t.label}
+              {t.id === 'layers' && <span className="counter">{owners.length}</span>}
+            </span>
+          </button>
+        ))}
+      </div>
+      <section role="tabpanel" id="panel-layers" aria-labelledby="tab-layers" hidden={tab !== 'layers'}>
+        <LayersTab steps={steps} store={store} states={states} onOpenLayer={openLayer} />
+      </section>
+      <section role="tabpanel" id="panel-files" aria-labelledby="tab-files" hidden={tab !== 'files'}>
+        <FilesTab image={image} owners={owners} store={store} states={states} active={tab === 'files'} view={filesView} onView={setFilesView} />
+      </section>
+      <section role="tabpanel" id="panel-config" aria-labelledby="tab-config" hidden={tab !== 'config'}>
+        <ConfigTab config={config} />
+      </section>
+      <section role="tabpanel" id="panel-tags" aria-labelledby="tab-tags" hidden={tab !== 'tags'}>
+        <TagsTab image={image} active={tab === 'tags'} />
+      </section>
     </>
   );
 }

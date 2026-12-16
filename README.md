@@ -1,10 +1,55 @@
 # cargopeek
 
 Explore public container images from any OCI registry in the browser: layers,
-instructions, merged filesystem, per-layer changes, configuration and tags.
+instructions, merged filesystem, per-layer changes, file owners, configuration
+and tags.
 
 Vite, React and TypeScript single-page app, plus one stateless function
-(`api/registry.ts`) that proxies registry requests.
+(`api/registry.ts`) that proxies registry requests. It runs on Vercel, or as a
+single container on your own network.
+
+Documentation: <https://marcemv90.github.io/cargopeek/>
+
+The interface follows GitHub's look, using the colors of GitHub Primer
+(`@primer/primitives`) and its icons (`@primer/octicons-react`), both MIT. The
+theme is light, dark or the device's, which is the default.
+
+## Self-host with Docker
+
+```bash
+docker run --rm -p 8080:8080 ghcr.io/marcemv90/cargopeek:latest
+```
+
+Open <http://localhost:8080>. The image holds the app and the gateway in one
+Node process, with no database and no runtime dependencies. It works with a
+read-only filesystem and runs as a non-root user. `docker-compose.yml` has the
+same setup.
+
+To explore registries on a private network, list them in
+`CARGOPEEK_PRIVATE_HOSTS`:
+
+```bash
+docker run --rm -p 8080:8080 \
+  -e CARGOPEEK_PRIVATE_HOSTS=registry.corp.example \
+  ghcr.io/marcemv90/cargopeek:latest
+```
+
+| Variable | Purpose |
+| --- | --- |
+| `PORT`, `HOST` | Where to listen. Default `8080` on `0.0.0.0`. |
+| `CARGOPEEK_PRIVATE_HOSTS` | Private registries the gateway may reach, e.g. `registry.corp.example, http://10.0.0.5:5000, *.s3.corp.example`. |
+| `CARGOPEEK_DISABLE_SEARCH` | `true` turns off the Docker Hub suggestions (no internet). |
+| `NODE_EXTRA_CA_CERTS` | A PEM file with your own certificate authority. |
+| `NODE_USE_ENV_PROXY` | `1` to use `HTTPS_PROXY` and `NO_PROXY` for outgoing requests. |
+
+cargopeek only works with images that a registry serves anonymously, and has no
+login of its own. Read the
+[self-hosting guide](https://marcemv90.github.io/cargopeek/self-hosting/) and
+its security page before exposing an instance beyond your own network.
+
+The image is published to `ghcr.io/marcemv90/cargopeek` by the `docker.yml`
+workflow: `latest` follows `main`, and a `v1.2.3` tag publishes `1.2.3`, `1.2`
+and `1`, for `linux/amd64` and `linux/arm64`.
 
 ## Run locally
 
@@ -12,11 +57,17 @@ Vite, React and TypeScript single-page app, plus one stateless function
     npm run dev         # http://localhost:5173, serves the gateway at /api/registry too
     npm test            # unit tests (Vitest)
     npm run typecheck
+    npm run theme       # regenerate src/theme.css after using a new Primer color token
 
 To check the production build, including the production security headers
 (CSP), serve it with:
 
     npm run build && npm run preview   # http://localhost:4173
+
+To run the self-hosted server from source:
+
+    npm run build && npm run build:server
+    npm start           # http://localhost:8080
 
 Node 22 or newer.
 
@@ -29,4 +80,19 @@ deployment. Static files come from `dist/`, the gateway from `api/registry.ts`.
 
 Note: the Vercel Hobby plan is for non-commercial use only, with limited
 monthly transfer. Consider adding a rate limit rule for `/api/registry` in the
-Vercel firewall.
+Vercel firewall. A company that wants to run it should self-host instead.
+
+## Documentation
+
+The documentation is built with MkDocs Material from `docs/` and published to
+GitHub Pages by `.github/workflows/docs.yml`.
+
+    python3 -m venv .venv-docs
+    .venv-docs/bin/pip install -r docs/requirements.txt
+    .venv-docs/bin/mkdocs serve
+
+## CI/CD
+
+- `ci.yml`: type-check, tests, both builds and a smoke test of the Docker image.
+- `docker.yml`: publishes the image to the GitHub Container Registry.
+- `docs.yml`: builds the documentation, and publishes it from `main`.

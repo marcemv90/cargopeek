@@ -2,6 +2,12 @@
 // Stateless gateway to public OCI registries. Needed because most registries
 // do not send CORS headers. Anonymous access only: no credentials are ever
 // accepted from the client.
+//
+// By default only public HTTPS hosts are reachable. The operator of a
+// self-hosted instance can name private registries with CARGOPEEK_PRIVATE_HOSTS
+// (see docs/self-hosting/private-registries.md). Without it the behavior is
+// the same as on the public deployment.
+import http from 'node:http';
 import https from 'node:https';
 import dns from 'node:dns';
 import net from 'node:net';
@@ -19,6 +25,78 @@ const ACCEPT = [
   'application/vnd.docker.distribution.manifest.list.v2+json',
   'application/vnd.docker.distribution.manifest.v2+json',
 ].join(', ');
+
+// A host the operator of a self-hosted instance trusts, for registries on a
+// private network. It may resolve to a private address and, if written with
+// http://, be reached without TLS.
+export interface TrustedHost {
+  // Lowercase name, IPv4 address or [IPv6] literal, as URL.hostname writes it.
+  host: string;
+  // "*.example.com": any subdomain, not example.com itself.
+  wildcard: boolean;
+  port: number;
+  http: boolean;
+}
+
+export interface Policy {
+  trusted: TrustedHost[];
+  // Suggestions from Docker Hub while typing. Off for networks without internet.
+  search: boolean;
+}
+
+// What the public deployment uses: nothing is trusted.
+export const STRICT: Policy = { trusted: [], search: true };
+
+const ENTRY = /^(?:(https?):\/\/)?(\*\.)?(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::(\d{1,5}))?$/i;
+
+// "registry.corp.example, http://10.0.0.5:5000, *.storage.corp.example:9000".
+// Throws on a bad entry, so a typo stops the server at start instead of
+// silently leaving a registry unreachable (or, worse, a pattern too wide).
+export function parseTrusted(value: string | undefined): TrustedHost[] {
+  return (value ?? '').split(/[\s,]+/).filter(Boolean).map((entry) => {
+    const match = ENTRY.exec(entry);
+    if (!match) throw new Error(`Invalid host in CARGOPEEK_PRIVATE_HOSTS: "${entry}"`);
+    const isHttp = match[1]?.toLowerCase() === 'http';
+    const port = match[4] ? Number(match[4]) : isHttp ? 80 : 443;
+    let host: string;
+    try { host = new URL(`${isHttp ? 'http' : 'https'}://${match[3]}`).hostname; } catch { throw new Error(`Invalid host in CARGOPEEK_PRIVATE_HOSTS: "${entry}"`); }
+    if (port < 1 || port > 65535) throw new Error(`Invalid port in CARGOPEEK_PRIVATE_HOSTS: "${entry}"`);
+    if (match[2] && (!host.includes('.') || net.isIP(host.replace(/^\[|\]$/g, '')))) throw new Error(`A wildcard needs a domain name in CARGOPEEK_PRIVATE_HOSTS: "${entry}"`);
+    return { host, wildcard: Boolean(match[2]), port, http: isHttp };
+  });
+}
+
+export function policyFromEnv(env: Record<string, string | undefined> = process.env): Policy {
+  return {
+    trusted: parseTrusted(env.CARGOPEEK_PRIVATE_HOSTS),
+    search: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_SEARCH ?? '').trim()),
+  };
+}
+
+let current: Policy | undefined;
+// Read from the environment on first use, so a bad value is reported by the
+// server at start (it calls this) and costs nothing where nothing is set.
+export const getPolicy = (): Policy => (current ??= policyFromEnv());
+
+function trustedFor(url: URL, policy: Policy): TrustedHost | undefined {
+  const plain = url.protocol === 'http:';
+  if (!plain && url.protocol !== 'https:') return undefined;
+  const port = Number(url.port || (plain ? 80 : 443));
+  return policy.trusted.find((t) => t.http === plain && t.port === port
+    && (t.wildcard ? url.hostname.endsWith(`.${t.host}`) : url.hostname === t.host));
+}
+
+// What one request may reach. Trusted hosts are only reachable when the
+// registry the user asked for is itself trusted: otherwise any public
+// registry could point a token realm or a redirect at an internal service.
+interface Scope {
+  policy: Policy;
+  internal: boolean;
+}
+
+// Whether the private-network rules apply to this URL: it must be a trusted
+// host, and the registry the user asked for must be trusted too.
+export const isTrustedTarget = (url: URL, scope: Scope): boolean => scope.internal && trustedFor(url, scope.policy) !== undefined;
 
 const blocked = new net.BlockList();
 for (const [ip, bits] of <[string, number][]>[['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
@@ -50,18 +128,23 @@ class HttpError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-export function checkUrl(value: string): URL {
+export function checkUrl(value: string, scope: Scope = { policy: STRICT, internal: false }): URL {
   const url = new URL(value);
+  if (url.username || url.password) throw new HttpError(400, 'Only plain HTTPS URLs are allowed');
+  if (scope.internal && trustedFor(url, scope.policy)) return url;
   const port = Number(url.port || 443);
-  if (url.protocol !== 'https:' || url.username || url.password) throw new HttpError(400, 'Only plain HTTPS URLs are allowed');
+  if (url.protocol !== 'https:') throw new HttpError(400, 'Only plain HTTPS URLs are allowed');
   if (!HOST.test(url.host) || /\.(local|internal|localhost)(:|$)/i.test(url.host)) throw new HttpError(400, 'Host not allowed');
   if (port !== 443 && port < 1024) throw new HttpError(400, 'Port not allowed');
   return url;
 }
 
-function send(url: string, headers: Record<string, string>): Promise<IncomingMessage> {
+function send(url: string, headers: Record<string, string>, scope: Scope): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
-    const req = https.get(checkUrl(url), { headers, lookup: safeLookup, timeout: 20000 }, resolve);
+    const target = checkUrl(url, scope);
+    // Trusted hosts may be private, so their addresses are not checked.
+    const lookup = isTrustedTarget(target, scope) ? undefined : safeLookup;
+    const req = (target.protocol === 'http:' ? http : https).get(target, { headers, lookup, timeout: 20000 }, resolve);
     req.on('timeout', () => req.destroy(new HttpError(504, 'Registry timed out')));
     req.on('error', reject);
   });
@@ -78,14 +161,14 @@ async function readText(res: IncomingMessage, limit = 1 << 20): Promise<string> 
   return Buffer.concat(chunks).toString('utf8');
 }
 
-async function anonymousToken(challenge: string | undefined): Promise<string | null> {
+async function anonymousToken(challenge: string | undefined, scope: Scope): Promise<string | null> {
   if (!/^Bearer /i.test(challenge || '')) return null;
   const params: Record<string, string> = Object.fromEntries([...challenge!.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
   if (!params.realm) return null;
-  const url = checkUrl(params.realm);
+  const url = checkUrl(params.realm, scope);
   if (params.service) url.searchParams.set('service', params.service);
   if (params.scope) url.searchParams.set('scope', params.scope);
-  const res = await send(url.href, { 'user-agent': 'cargopeek' });
+  const res = await send(url.href, { 'user-agent': 'cargopeek' }, scope);
   const text = await readText(res);
   if (res.statusCode !== 200) return null;
   const body = JSON.parse(text) as { token?: string; access_token?: string };
@@ -93,25 +176,26 @@ async function anonymousToken(challenge: string | undefined): Promise<string | n
 }
 
 // Returns the first non-redirect response. With stopAtRedirect, returns
-// { location } instead of following it.
-async function registryGet(url: string, headers: Record<string, string>, { stopAtRedirect = false } = {}): Promise<IncomingMessage | { location: string }> {
-  let res = await send(url, headers);
+// { location } instead of following it, unless the target is a trusted host:
+// the browser could not reach it, and it should not see its address.
+async function registryGet(url: string, headers: Record<string, string>, scope: Scope, { stopAtRedirect = false } = {}): Promise<IncomingMessage | { location: string }> {
+  let res = await send(url, headers, scope);
   if (res.statusCode === 401) {
-    const token = await anonymousToken(res.headers['www-authenticate']);
+    const token = await anonymousToken(res.headers['www-authenticate'], scope);
     res.resume();
     if (!token) throw new HttpError(403, 'This image does not allow anonymous access');
     headers = { ...headers, authorization: `Bearer ${token}` };
-    res = await send(url, headers);
+    res = await send(url, headers, scope);
   }
   for (let hops = 0; [301, 302, 303, 307, 308].includes(res.statusCode ?? 0); hops++) {
     res.resume();
     if (hops >= 5) throw new HttpError(502, 'Too many redirects');
-    const next = checkUrl(new URL(res.headers.location!, url).href);
-    if (stopAtRedirect) return { location: next.href };
+    const next = checkUrl(new URL(res.headers.location!, url).href, scope);
+    if (stopAtRedirect && !isTrustedTarget(next, scope)) return { location: next.href };
     // Never forward the token to a different host.
     if (next.host !== new URL(url).host) headers = { 'user-agent': 'cargopeek' };
     url = next.href;
-    res = await send(url, headers);
+    res = await send(url, headers, scope);
   }
   return res;
 }
@@ -120,37 +204,59 @@ const json = (status: number, body: unknown, extra: Record<string, string> = {})
   status, headers: { 'content-type': 'application/json', ...extra },
 });
 
-export function buildTarget(params: URLSearchParams): { kind: string | null; url: string } {
+// Where the registry named by the user lives. A trusted host wins over the
+// public rules, because the same name may also look like a public one.
+function registryOrigin(host: string, policy: Policy): { origin: string; internal: boolean } | null {
+  // Only the characters of a host and port, so nothing can add a path or user.
+  if (/^[a-z0-9.:[\]-]{1,260}$/i.test(host)) {
+    for (const scheme of ['https', 'http']) {
+      let url: URL;
+      try { url = new URL(`${scheme}://${host}`); } catch { continue; }
+      if (trustedFor(url, policy)) return { origin: url.origin, internal: true };
+    }
+  }
+  return HOST.test(host) ? { origin: `https://${host}`, internal: false } : null;
+}
+
+export function buildTarget(params: URLSearchParams, policy: Policy = STRICT): { kind: string | null; url: string; internal: boolean } {
   const kind = params.get('kind');
   if (kind === 'search') {
+    if (!policy.search) throw new HttpError(404, 'Search is turned off on this server');
     const q = (params.get('q') || '').slice(0, 100);
-    return { kind, url: `https://hub.docker.com/v2/search/repositories/?page_size=15&query=${encodeURIComponent(q)}` };
+    return { kind, url: `https://hub.docker.com/v2/search/repositories/?page_size=15&query=${encodeURIComponent(q)}`, internal: false };
   }
-  const host = params.get('registry') || '';
   const repo = params.get('repo') || '';
   const ref = params.get('ref') || '';
-  if (!HOST.test(host) || !REPO.test(repo) || repo.length > 255) throw new HttpError(400, 'Invalid image reference');
-  const base = `https://${host}/v2/${repo}`;
-  if (kind === 'manifests' && (TAG.test(ref) || DIGEST.test(ref))) return { kind, url: `${base}/manifests/${ref}` };
-  if (kind === 'blobs' && DIGEST.test(ref)) return { kind, url: `${base}/blobs/${ref}` };
+  const registry = registryOrigin(params.get('registry') || '', policy);
+  if (!registry || !REPO.test(repo) || repo.length > 255) throw new HttpError(400, 'Invalid image reference');
+  const { internal } = registry;
+  const base = `${registry.origin}/v2/${repo}`;
+  if (kind === 'manifests' && (TAG.test(ref) || DIGEST.test(ref))) return { kind, url: `${base}/manifests/${ref}`, internal };
+  if (kind === 'blobs' && DIGEST.test(ref)) return { kind, url: `${base}/blobs/${ref}`, internal };
   if (kind === 'tags') {
     const last = params.get('last');
-    return { kind, url: `${base}/tags/list?n=200${last && TAG.test(last) ? `&last=${last}` : ''}` };
+    return { kind, url: `${base}/tags/list?n=200${last && TAG.test(last) ? `&last=${last}` : ''}`, internal };
   }
   throw new HttpError(400, 'Invalid request');
 }
 
-export async function GET(request: Request): Promise<Response> {
+// The Vercel entry point: the policy comes from the environment.
+export function GET(request: Request): Promise<Response> {
+  return handleRequest(request, getPolicy());
+}
+
+export async function handleRequest(request: Request, policy: Policy): Promise<Response> {
   try {
     // Discourages other websites from using this deployment as their proxy.
     const site = request.headers.get('sec-fetch-site');
     if (site && site !== 'same-origin') throw new HttpError(403, 'Cross-site requests are not allowed');
 
     const params = new URL(request.url, 'http://localhost').searchParams;
-    const { kind, url } = buildTarget(params);
+    const { kind, url, internal } = buildTarget(params, policy);
+    const scope: Scope = { policy, internal };
     const headers = { 'user-agent': 'cargopeek', accept: kind === 'manifests' ? ACCEPT : '*/*' };
     const direct = kind === 'blobs' && params.get('direct') === '1';
-    const res = await registryGet(url, headers, { stopAtRedirect: direct });
+    const res = await registryGet(url, headers, scope, { stopAtRedirect: direct });
     if ('location' in res) return json(200, { location: res.location }, { 'cache-control': 'no-store' });
 
     if (res.statusCode !== 200) {
@@ -174,6 +280,7 @@ export async function GET(request: Request): Promise<Response> {
     return new Response(Readable.toWeb(res) as unknown as ReadableStream, { status: 200, headers: out });
   } catch (err) {
     const { status, message } = err as Partial<HttpError>;
+    if (!status) console.error('gateway:', err);
     return json(status || 502, { error: status ? message : 'Could not reach the registry' });
   }
 }

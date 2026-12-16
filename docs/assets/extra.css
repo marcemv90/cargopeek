@@ -1,0 +1,24 @@
+/* The colours of the application's header and links, so the documentation
+   looks like part of it. */
+:root > * {
+  --md-primary-fg-color: #25292e;
+  --md-primary-fg-color--light: #3b4046;
+  --md-primary-fg-color--dark: #1b1f23;
+  --md-primary-bg-color: #ffffff;
+  --md-accent-fg-color: #0969da;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-accent-fg-color: #4493f8;
+  --md-typeset-a-color: #4493f8;
+}
+
+[data-md-color-scheme="default"] {
+  --md-typeset-a-color: #0969da;
+}
+
+/* Screenshots: a thin border, like the application's own boxes. */
+.md-typeset img[src*="screenshots/"] {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 6px;
+}

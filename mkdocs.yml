@@ -1,0 +1,98 @@
+site_name: cargopeek
+site_description: Explore the layers, files and configuration of public container images, in the browser or on your own network.
+site_url: https://marcemv90.github.io/cargopeek/
+repo_url: https://github.com/marcemv90/cargopeek
+repo_name: marcemv90/cargopeek
+edit_uri: edit/main/docs/
+
+# The requirements file lives next to the pages so Dependabot finds it, but it is
+# not a page.
+exclude_docs: |
+  requirements.txt
+
+# Warnings fail the build (also with `mkdocs build --strict`), so a broken link
+# or a page missing from the navigation is caught in the pull request.
+strict: true
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+
+theme:
+  name: material
+  language: en
+  icon:
+    logo: octicons/package-24
+  palette:
+    # Follows the device by default, like the application itself.
+    - media: "(prefers-color-scheme)"
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-auto
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-4
+        name: Switch to device setting
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+    - toc.follow
+
+extra_css:
+  - assets/extra.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Using cargopeek:
+      - Getting started: usage/getting-started.md
+      - Layers: usage/layers.md
+      - Files: usage/files.md
+      - Config: usage/config.md
+      - Tags: usage/tags.md
+  - How it works:
+      - Architecture: concepts/architecture.md
+      - Registries and limits: concepts/registries.md
+  - Self-hosting:
+      - Overview: self-hosting/index.md
+      - Run with Docker: self-hosting/docker.md
+      - Configuration: self-hosting/configuration.md
+      - Private registries: self-hosting/private-registries.md
+      - Reverse proxy and TLS: self-hosting/reverse-proxy.md
+      - Security: self-hosting/security.md
+      - Kubernetes: self-hosting/kubernetes.md
+  - Deploy on Vercel: deploy-vercel.md
+  - Troubleshooting: troubleshooting.md
+  - Development: development.md
+  - Roadmap: roadmap.md

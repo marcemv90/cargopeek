@@ -1,0 +1,78 @@
+# cargopeek
+
+cargopeek is a web explorer for public container images. Type an image name
+and see what is inside it: every build step and what each layer adds, the final
+filesystem with file owners and permissions, the image configuration and the
+tags of the repository. Nothing to install, no account, no Docker daemon.
+
+![The cargopeek home page](assets/screenshots/home-light.png#only-light)
+![The cargopeek home page](assets/screenshots/home-dark.png#only-dark)
+
+## What it shows
+
+<div class="grid cards" markdown>
+
+- **[Layers](usage/layers.md)**
+
+    Every Dockerfile instruction as a timeline, with the size of its layer and
+    what it writes: files, directories, links, deletions, the biggest paths and
+    the owners of what it creates.
+
+- **[Files](usage/files.md)**
+
+    The merged filesystem of the image, or the changes of a single layer. Owner
+    and group names, permissions, the layer that owns each file and a text
+    preview.
+
+- **[Config](usage/config.md)**
+
+    Entrypoint, command, user, working directory, ports, volumes, environment
+    and labels.
+
+- **[Tags](usage/tags.md)**
+
+    Thousands of tags sorted by version, filtered by variant, with machine-made
+    tags (commit ids, signatures) out of the way.
+
+</div>
+
+## Why it exists
+
+`docker history` tells you the instructions and `docker save` gives you a pile
+of tar files. Neither tells you which step added that 300 MB directory, who owns
+`/app` after the build, or whether a later layer deleted a secret that an
+earlier layer still carries. cargopeek answers those questions from the
+registry, without pulling the image.
+
+## How it works, in one paragraph
+
+The page runs in your browser. It asks the registry for the manifest and the
+config, downloads the layers you ask about, and reads them in a Web Worker
+that decompresses and parses the tar. A small stateless gateway sits between
+the browser and the registry because most registries do not allow cross-origin
+requests. Nothing is stored on the server. See [Architecture](concepts/architecture.md).
+
+## Two ways to use it
+
+- **Hosted by someone else.** Open the address of a running instance. Works for
+  any registry that serves images anonymously, such as Docker Hub, GHCR or
+  Google Container Registry.
+- **Self-hosted.** One container, no database, no runtime dependencies. This is
+  the way to explore images in a registry on a private network, because the
+  gateway then runs inside that network. Start with the
+  [self-hosting overview](self-hosting/index.md).
+
+```bash
+docker run --rm -p 8080:8080 ghcr.io/marcemv90/cargopeek:latest
+```
+
+Then open `http://localhost:8080`.
+
+## What it does not do
+
+- It does not log in. Only images that a registry serves anonymously can be
+  opened. See [Security](self-hosting/security.md) for what that means for a
+  company registry.
+- It does not run the image or scan it for vulnerabilities. Vulnerability
+  scanning is the next item on the [roadmap](roadmap.md).
+- It does not store anything about the images you look at.

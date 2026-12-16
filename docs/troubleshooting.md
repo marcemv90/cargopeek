@@ -1,0 +1,65 @@
+# Troubleshooting
+
+Messages come from the gateway or from the registry. In a self-hosted instance,
+the server log has one line per request with the same message, which is the
+quickest place to look. See [Logs](self-hosting/docker.md#logs).
+
+## Messages
+
+| Message | Meaning and what to do |
+| --- | --- |
+| **Invalid image reference** | The name could not be understood or is not allowed. Check the spelling. Registry names must be dotted host names; for a single-word or IP registry on a private network, see [Private registries](self-hosting/private-registries.md). |
+| **This image does not allow anonymous access** | The registry asked for credentials. cargopeek only works with images that anyone can pull. |
+| **Access denied by the registry** | The registry answered `403` to an anonymous request. |
+| **Image, tag or blob not found** | The registry has no such repository or tag. Check the tag with the Tags tab of a similar image, and the case: repository names are lower case. |
+| **The registry rate limit was reached, try again later** | The registry answered `429`. Docker Hub limits anonymous pulls per address, and the address is the gateway's. Wait, or self-host to have your own. See [Registries and limits](concepts/registries.md#rate-limits). |
+| **Registry answered NNN** | Any other status from the registry, shown as is. |
+| **Registry resolves to a non-public address** | The registry name points at a private address. On a self-hosted instance, add it to `CARGOPEEK_PRIVATE_HOSTS`. The public deployment never allows this. |
+| **Host not allowed** | The host name looks private (`.local`, `.internal`, `.localhost`) or is malformed. |
+| **Port not allowed** | A public registry on a port below 1024 other than 443. |
+| **Only plain HTTPS URLs are allowed** | A registry, token service or redirect used `http://` or embedded credentials in the URL. For an internal registry without TLS, list it as `http://host:port`. |
+| **Too many redirects** | The registry sent the gateway around in circles, or more than five hops. |
+| **Upstream response too large** | A manifest, config or token response over 1 MB. |
+| **Registry timed out** | No answer within 20 seconds. |
+| **Could not reach the registry** | Connection refused, DNS failure or a TLS error. A self-hosted instance logs the cause. For a private certificate authority see [Private registries](self-hosting/private-registries.md#certificates-from-a-private-ca). |
+| **Cross-site requests are not allowed** | Something other than the cargopeek page, such as another website, called the gateway from a browser. |
+| **Search is turned off on this server** | The instance has `CARGOPEEK_DISABLE_SEARCH` set. |
+| **Layer worker failed** | The browser could not start or run the worker that reads layers. Reload; check that the browser is current and that no extension blocks workers. |
+
+## Problems without a message
+
+**The Files tab stays on "Reading layers" for a long time.** Big layers take
+time on a slow link, and Docker Hub and gcr.io layers go through the gateway.
+The card shows speed and time left. If one layer fails, the tab shows its error
+and a **Retry** button; the layers already read are kept.
+
+**Owner names show as numbers.** Names come from `/etc/passwd` and `/etc/group`
+in the image. Images without those files, such as `scratch`-based ones, have
+only numeric ids. In the Layers tab names also appear only after a layer that
+contains those files has been read; the Files tab always has them.
+
+**A file preview says "Binary file" or "File is larger than 1 MB".** Previews
+are plain text up to 1 MB.
+
+**The page is blank, with errors about the Content Security Policy.** Something
+changed the security headers, usually a reverse proxy that adds its own policy.
+Remove it, or make it allow the same sources as the one the server sends. See
+[Reverse proxy and TLS](self-hosting/reverse-proxy.md).
+
+**Copy buttons do nothing.** The page is served over plain HTTP from a host
+other than `localhost`, and browsers hide the clipboard from such pages. Serve
+it over HTTPS.
+
+**The page loads, but every request fails behind a reverse proxy.** Check that
+it serves from the root of the host name, passes the `Sec-Fetch-Site` header and
+does not rewrite paths. See [Reverse proxy and TLS](self-hosting/reverse-proxy.md).
+
+**Reset the browser cache.** The layer cache lives in the browser's IndexedDB
+database `cargopeek`. Clear the site's data in the browser to remove it. It is
+safe to do so: the next view just reads the layers again.
+
+## Reporting a bug
+
+Open an issue in the repository with the image reference (or a similar public
+one), the platform, the message shown and, for a self-hosted instance, the
+related lines of the log. Do not include anything private.
