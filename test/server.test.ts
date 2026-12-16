@@ -29,13 +29,15 @@ describe('private host settings', () => {
   });
 
   test('reads the environment', () => {
-    expect(policyFromEnv({})).toEqual({ trusted: [], search: true });
+    expect(policyFromEnv({})).toEqual({ trusted: [], search: true, bases: true });
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: 'true', CARGOPEEK_PRIVATE_HOSTS: 'a.example' })).toMatchObject({ search: false, trusted: [{ host: 'a.example' }] });
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: '' }).search).toBe(true);
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: 'no' }).search).toBe(true);
+    expect(policyFromEnv({ CARGOPEEK_DISABLE_BASES: '1' })).toMatchObject({ bases: false, search: true });
+    expect(policyFromEnv({ CARGOPEEK_DISABLE_BASES: 'false' }).bases).toBe(true);
   });
 
-  const policy: Policy = { trusted: parseTrusted('registry.corp.example, http://10.0.0.5:5000, *.storage.corp.example'), search: false };
+  const policy: Policy = { trusted: parseTrusted('registry.corp.example, http://10.0.0.5:5000, *.storage.corp.example'), search: false, bases: true };
   const params = (registry: string, kind = 'tags') => new URLSearchParams({ kind, registry, repo: 'team/app', ref: 'latest' });
 
   test('builds targets for trusted hosts, with their scheme', () => {
@@ -82,6 +84,9 @@ describe('private host settings', () => {
 // A registry on a private address (here 127.0.0.1), with the token flow and a
 // blob that redirects to a second "storage" server, like Harbor or Nexus would.
 const DIGEST = `sha256:${'a'.repeat(64)}`;
+const MISSING = `sha256:${'b'.repeat(64)}`;
+// Every authorised request the registry saw, as "METHOD path".
+const seen: string[] = [];
 function fakeRegistry(storagePort: () => number) {
   return (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://x');
@@ -91,6 +96,7 @@ function fakeRegistry(storagePort: () => number) {
       res.writeHead(401, { 'www-authenticate': `Bearer realm="http://127.0.0.1:${port}/token",service="fake"` });
       return void res.end();
     }
+    seen.push(`${req.method} ${url.pathname}`);
     if (url.pathname === '/v2/team/app/manifests/1.0') return void res.end(JSON.stringify({ layers: [], marker: 'manifest' }));
     if (url.pathname === '/v2/team/app/tags/list') {
       res.writeHead(200, { link: '</v2/team/app/tags/list?last=1.0>; rel="next"' });
@@ -133,7 +139,7 @@ describe('self-hosted server', () => {
     storagePort = await listen(storage);
     registry = createServer(fakeRegistry(() => storagePort));
     registryPort = await listen(registry);
-    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}, http://127.0.0.1:${storagePort}`), search: true };
+    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}, http://127.0.0.1:${storagePort}`), search: true, bases: true };
     appServer = createApp({ dist, headers, policy, log: (line) => lines.push(line) });
     strictServer = createApp({ dist, headers, policy: STRICT });
     app = `http://127.0.0.1:${await listen(appServer)}`;
@@ -201,6 +207,46 @@ describe('self-hosted server', () => {
     expect(await res.text()).toBe('blob-bytes');
   });
 
+  test('tells whether a repository holds a blob with one HEAD, without following the redirect', async () => {
+    seen.length = 0;
+    const present = await api(app, 'has', { ref: DIGEST });
+    expect(present.status).toBe(200);
+    expect(await present.json()).toEqual({ exists: true });
+    expect(present.headers.get('x-test-header')).toBe('yes');
+    expect(present.headers.get('cache-control')).toContain('s-maxage');
+    expect(await (await api(app, 'has', { ref: MISSING })).json()).toEqual({ exists: false });
+    // The storage behind the redirect was never asked, and no body was requested.
+    expect(seen).toEqual([`HEAD /v2/team/app/blobs/${DIGEST}`, `HEAD /v2/team/app/blobs/${MISSING}`]);
+    // Only a digest names a blob.
+    expect((await api(app, 'has', { ref: 'latest' })).status).toBe(400);
+  });
+
+  test('checking a blob works even when the redirect target is not trusted', async () => {
+    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: true };
+    const narrow = createApp({ dist, headers, policy });
+    const base = `http://127.0.0.1:${await listen(narrow)}`;
+    const res = await api(base, 'has', { ref: DIGEST });
+    await close(narrow);
+    expect(await res.json()).toEqual({ exists: true });
+  });
+
+  test('the blob check can be turned off', async () => {
+    const off = createApp({ dist, headers, policy: { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: false } });
+    const base = `http://127.0.0.1:${await listen(off)}`;
+    const res = await api(base, 'has', { ref: DIGEST });
+    const other = await api(base, 'manifests', { ref: '1.0' });
+    await close(off);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'Base image detection is turned off on this server' });
+    expect(other.status).toBe(200);
+  });
+
+  test('refuses a blob check for a registry that is not trusted', async () => {
+    const res = await api(strict, 'has', { ref: DIGEST });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Invalid image reference' });
+  });
+
   test('refuses the same registry when it is not trusted', async () => {
     const res = await api(strict, 'manifests', { ref: '1.0' });
     expect(res.status).toBe(400);
@@ -208,7 +254,7 @@ describe('self-hosted server', () => {
   });
 
   test('refuses a redirect to a host that is not trusted', async () => {
-    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true };
+    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: true };
     const narrow = createApp({ dist, headers, policy });
     const base = `http://127.0.0.1:${await listen(narrow)}`;
     const res = await api(base, 'blobs', { ref: DIGEST });

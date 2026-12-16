@@ -315,6 +315,19 @@ main { padding-top: 24px; padding-bottom: 64px; }
 
 /* Layers timeline */
 
+/* Layers grouped by the image they come from. */
+.base-groups { margin: 0; padding: 0; list-style: none; }
+.base-group + .base-group { margin-top: 16px; }
+.base-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 6px 12px; border: 1px solid var(--borderColor-default); border-left: 4px solid var(--fgColor-accent); border-radius: var(--cp-radius); background: var(--bgColor-muted); }
+.base-group.is-own .base-head { border-left-color: var(--borderColor-emphasis); }
+.base-toggle { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 0; background: none; border: 0; color: var(--fgColor-default); font-weight: 600; cursor: pointer; }
+.base-toggle code { overflow-wrap: anywhere; font-size: 13px; }
+.base-toggle .chev { flex: none; color: var(--fgColor-muted); }
+.base-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.base-meta { font-size: 12px; font-variant-numeric: tabular-nums; }
+.base-link { margin-left: auto; font-size: 12px; }
+.base-group > .timeline { margin-top: 4px; }
+
 .timeline { margin: 0; padding: 0; list-style: none; }
 
 .step { position: relative; padding-left: 40px; }

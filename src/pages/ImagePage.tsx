@@ -16,6 +16,7 @@ import { TagsTab } from '../components/TagsTab';
 import { VulnerabilitiesTab } from '../components/VulnerabilitiesTab';
 import { CopyButton } from '../components/ui/CopyButton';
 import { SelectMenu } from '../components/ui/SelectMenu';
+import { BASE_LABEL, useBaseImages } from '../hooks/useBaseImages';
 import { useLayerStore } from '../hooks/useLayerStore';
 import { useVulnScan } from '../hooks/useVulnScan';
 import type { OwnerStep } from '../hooks/useLayerStore';
@@ -95,6 +96,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
   const [historyView, setHistoryView] = useState<HistoryView>({ query: '', path: null });
   const envVars = useMemo(() => buildEnvHistory(steps, config.config?.Env), [steps, config]);
   const { store, states } = useLayerStore(image, owners);
+  const bases = useBaseImages(image, layers, config.config?.Labels?.[BASE_LABEL]);
   const { scan, start: startScan } = useVulnScan(store, states);
 
   const size = layers.reduce((sum, l) => sum + l.size, 0);
@@ -159,7 +161,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
         ))}
       </div>
       <section role="tabpanel" id="panel-layers" aria-labelledby="tab-layers" hidden={tab !== 'layers'}>
-        <LayersTab steps={steps} store={store} states={states} onOpenLayer={openLayer} />
+        <LayersTab steps={steps} store={store} states={states} bases={bases} image={image} onOpenLayer={openLayer} />
       </section>
       <section role="tabpanel" id="panel-files" aria-labelledby="tab-files" hidden={tab !== 'files'}>
         <FilesTab image={image} owners={owners} store={store} states={states} active={tab === 'files'} view={filesView} onView={setFilesView} onHistory={openHistory} />

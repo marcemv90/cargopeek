@@ -144,6 +144,9 @@ An air-gapped instance works as long as:
 
 - The image is available on the host (see [mirror the image](docker.md#mirror-the-image-into-your-own-registry)).
 - `CARGOPEEK_DISABLE_SEARCH=true`, because the suggestions need Docker Hub.
+- `CARGOPEEK_DISABLE_BASES=true`, because the base image lookup asks Docker Hub,
+  `mcr.microsoft.com` and `gcr.io`. It stays out of the way when they cannot be
+  reached, but each image view would still try.
 - Image references use your internal registries.
 
 The web page itself loads nothing from outside: its policy allows only its own

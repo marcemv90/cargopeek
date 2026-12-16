@@ -38,7 +38,7 @@ No emojis.
 
 ## Layout
 - `api/registry.ts`: stateless gateway (token flow, redirects, SSRF checks,
-  trusted-host policy). Exports a web-standard `GET(request)` for Vercel (the
+  trusted-host policy, `kind=has` blob existence by HEAD). Exports a web-standard `GET(request)` for Vercel (the
   policy comes from the environment) and `handleRequest(request, policy)` for
   the self-hosted server. Vercel compiles it with the project `tsconfig.json`;
   it references `@types/node` from the file itself so that works from Vercel's
@@ -78,7 +78,8 @@ No emojis.
   of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
   dropdown, replaces native selects), `ProgressBar`, `CopyButton`, `ThemeMenu`.
 - `src/hooks/`: `useLayerStore` (one `LayerStore` per image, via
-  `useSyncExternalStore`), `useThroughput` (download speed), `useVulnScan`
+  `useSyncExternalStore`), `useBaseImages` (names the base image of each run of
+  layers, in the background), `useThroughput` (download speed), `useVulnScan`
   (asks for the layers, builds the inventory, runs the OSV scan).
 - `src/lib/`: framework-free logic: `ref` (parse references), `image`
   (manifest and history to steps), `load` (resolve platform and config),
@@ -89,7 +90,9 @@ No emojis.
   layer's tar stream to an `IndexResult`: entries, account files, os-release and
   package lists; the worker calls it), `protocol` (worker messages),
   `layer-store` (shared, prioritised layer queue),
-  `env` (ENV steps replayed into variables with their history),
+  `env` (ENV steps replayed into variables with their history), `bases`
+  (candidate repositories, prefix search by blob existence, groups of layers,
+  where each step goes),
   `summary` (what one layer writes), `compare` (filesystem after any layer,
   changes between two layers, history of one path, path index and search),
   `diff` (Myers line diff into unified hunks), `contents` (text of a file in a
@@ -138,6 +141,13 @@ No emojis.
   the gateway, never handed to the browser. A bad value stops the server at
   start (`getPolicy()`). Do not widen this without tests in
   `test/server.test.ts`.
+- `kind=has` (is a blob in a repository) sends one HEAD through the same
+  `buildTarget`, token flow and `checkUrl` as every other kind, reads no body,
+  and never follows the redirect (only the status of the first answer counts),
+  so it adds no way to reach a new host. It sends layer digests to the
+  registries of the candidate base images (Docker Hub, mcr, gcr.io), so a
+  self-hosted instance can turn it off with `CARGOPEEK_DISABLE_BASES`
+  (`Policy.bases`, the gateway answers 404 and the page stops asking).
 - The self-hosted server serves GET and HEAD only, no dotfiles, no traversal,
   and sends the same headers as `vercel.json` on every response. Keep it free
   of runtime dependencies (`dist-server/index.js` imports only Node built-ins).
@@ -221,6 +231,23 @@ No emojis.
   last `/etc/passwd` and `/etc/group` any layer wrote, read by the worker while
   indexing. In the Layers tab that is best effort: names appear once a layer
   with the account files has loaded.
+- Base images (Layers tab): an image does not record its parents, but a registry
+  keeps every layer of every image under the repository it was pushed to, so
+  `findBases` asks `kind=has` whether each candidate repository holds our layers
+  and the length of the shared prefix gives the chain. Foundations (debian,
+  ubuntu, alpine first, the rest only if none of those holds layer 0) are asked
+  at the first layer; derived repositories (buildpack-deps, python, node, the
+  dotnet images...) at the first layer no foundation covers; then the prefix is
+  found by climbing in growing steps and bisecting. A layer goes to the
+  repository with the shortest prefix that covers it, ties to the more basic
+  (earlier in the list). A repository holding every layer is a descendant (or the
+  same image) and is dropped, which is what keeps `dotnet/sdk` from being
+  reported as a base of `dotnet/aspnet`. Layers under 100 bytes (empty tars) are
+  never asked about. Only the label `org.opencontainers.image.base.name` can add
+  a repository outside the lists, and carries a tag. Metadata steps go to the
+  group whose layer is closer in time (`assignSteps`). Any failure, or no match,
+  leaves the flat timeline. The result is cached in memory per layer list; the
+  gateway also sets `max-age` and `s-maxage` on the answer.
 - Environment: no layer is read, only `config.config.Env` and the `ENV` steps of
   the history. `buildEnvHistory` replays the steps in order and expands each
   instruction against the environment from before it (BuildKit records
@@ -352,6 +379,27 @@ Environment tab (v0.2, third slice):
   `mcr.microsoft.com/dotnet/aspnet:8.0-alpine` and
   `gcr.io/kaniko-project/executor`.
 
+Base images (v0.2, fourth slice):
+- What it does: the Layers timeline is grouped by the base image each layer comes
+  from (`alpine`, `dotnet/runtime-deps`, `dotnet/runtime`, then this image),
+  header rows that fold, metadata steps placed by time, "Looking for base
+  images" while it runs, flat list when nothing is found, it fails or it is off.
+- Verified in the sandbox: typecheck, unit tests for the prefix search against a
+  registry model (chains, ties, descendants left out, the image's own repository
+  left out, label base with tag, empty layers, the less common foundations only
+  when needed, errors) and for step placement; gateway tests for `has` (HEAD
+  only, no redirect followed, not for untrusted registries, the off switch);
+  and in `vite preview` with the production CSP against real registries:
+  `mcr.microsoft.com/dotnet/aspnet:8.0-alpine` (alpine from Docker Hub, then
+  runtime-deps, runtime, this image: 35 lookups, 3.7 s), `dotnet/sdk:8.0`
+  (debian, runtime-deps, runtime, aspnet, this image), `dotnet/runtime:8.0-alpine`,
+  and a flat result for `gcr.io/kaniko-project/executor` and distroless. Light,
+  dark, 390 px, fold and unfold, off switch.
+- Not verified: Docker Hub images as the viewed image (`python`, `node`, `nginx`
+  gave 429 in the sandbox), any image that sets the base.name label, the lookup
+  on Vercel (function invocations: about 35 per image view, cached a day by the
+  CDN), and images with several thousand tags per repository (not relevant here).
+
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
   sandbox proxy only passes HTTPS on port 443 (connection reset on 4567).
@@ -385,4 +433,6 @@ Findings from the real-registry runs:
 2. Dependencies tab, tag comparison (the diff view of Compare can be reused),
    wasted space.
 3. Local `docker save` tar upload (no gateway needed).
-4. Later: group layers by base image (needs an index of official images).
+4. Later: base images by tag (the layers cannot tell `python:3.11` from
+   `python:3.12`; the manifest list of each candidate tag could), more
+   candidate repositories, a cache in IndexedDB.

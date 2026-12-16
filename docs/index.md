@@ -14,9 +14,10 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
 
 - **[Layers](usage/layers.md)**
 
-    Every Dockerfile instruction as a timeline, with the size of its layer and
-    what it writes: files, directories, links, deletions, the biggest paths and
-    the owners of what it creates.
+    Every Dockerfile instruction as a timeline, grouped by the base image each
+    layer comes from, with the size of its layer and what it writes: files,
+    directories, links, deletions, the biggest paths and the owners of what it
+    creates.
 
 - **[Files](usage/files.md)**
 

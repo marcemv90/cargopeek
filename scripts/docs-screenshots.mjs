@@ -51,6 +51,10 @@ for (const scheme of ['light', 'dark']) {
   // Compare and History read every layer, so use a small image with several.
   await page.goto(open('mcr.microsoft.com/dotnet/aspnet:8.0-alpine'));
   await page.waitForSelector('.step');
+  // The layers are grouped by base image once the lookup answers.
+  await page.waitForSelector('.base-head', { timeout: 60000 });
+  await page.mouse.move(1000, 700);
+  await shot('bases');
   await page.getByRole('tab', { name: /Compare/ }).click();
   await page.waitForSelector('.compare-stats', { timeout: 120000 });
   await page.locator('#panel-compare').getByRole('button', { name: 'From layer' }).click();

@@ -1,12 +1,18 @@
-import { ChevronRightIcon, FileDirectoryIcon } from '@primer/octicons-react';
+import { ChevronRightIcon, FileDirectoryIcon, PackageIcon } from '@primer/octicons-react';
 import { useMemo, useState } from 'react';
 import { ownerIds, ownerLabel } from '../lib/accounts';
 import type { Accounts } from '../lib/accounts';
+import type { BasesState } from '../hooks/useBaseImages';
+import { assignSteps, baseName } from '../lib/bases';
+import type { BaseGroup } from '../lib/bases';
 import { accountsOf } from '../lib/fs';
 import { formatSize } from '../lib/image';
 import type { Step } from '../lib/image';
 import type { LayerState, LayerStore } from '../lib/layer-store';
+import { formatRef } from '../lib/ref';
+import type { ImageRef } from '../lib/ref';
 import { summarizeLayer } from '../lib/summary';
+import { imageLink } from '../links';
 import { opKind } from './op';
 import { CopyButton } from './ui/CopyButton';
 import { ProgressBar } from './ui/ProgressBar';
@@ -19,11 +25,17 @@ interface Props {
   steps: Step[];
   store: LayerStore | null;
   states: readonly LayerState[];
+  bases: BasesState;
+  image: ImageRef;
   onOpenLayer: (index: number) => void;
 }
 
-export function LayersTab({ steps, store, states, onOpenLayer }: Props) {
+export function LayersTab({ steps, store, states, bases, image, onOpenLayer }: Props) {
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
+  // Groups of the timeline that are folded away, by position.
+  const [folded, setFolded] = useState<ReadonlySet<number>>(new Set());
+  const groups = bases.status === 'done' ? bases.groups : null;
+  const placement = useMemo(() => (groups ? assignSteps(steps, groups) : null), [steps, groups]);
   const max = Math.max(1, ...steps.map((s) => s.layer?.size || 0));
   // Names for owners come from whichever layers are loaded, so they can fill in as more load.
   const accounts = useMemo(() => accountsOf(states.map((s) => (s.status === 'ready' ? s : undefined))), [states]);
@@ -45,6 +57,20 @@ export function LayersTab({ steps, store, states, onOpenLayer }: Props) {
     setOpen(next);
   };
 
+  const renderStep = (step: Step) => (
+    <StepCard
+      key={step.number}
+      step={step}
+      max={max}
+      isOpen={open.has(step.number)}
+      state={step.layer ? states[step.layer.index] : undefined}
+      accounts={accounts}
+      store={store}
+      onToggle={() => toggle(step)}
+      onOpenLayer={onOpenLayer}
+    />
+  );
+
   return (
     <div>
       <div className="toolbar">
@@ -57,21 +83,49 @@ export function LayersTab({ steps, store, states, onOpenLayer }: Props) {
           </button>
         )}
       </div>
-      <ol className="timeline">
-        {steps.map((step) => (
-          <StepCard
-            key={step.number}
-            step={step}
-            max={max}
-            isOpen={open.has(step.number)}
-            state={step.layer ? states[step.layer.index] : undefined}
-            accounts={accounts}
-            store={store}
-            onToggle={() => toggle(step)}
-            onOpenLayer={onOpenLayer}
-          />
-        ))}
-      </ol>
+      {bases.status === 'working' && <p className="status muted"><span className="spinner" /> Looking for base images...</p>}
+      {groups && placement ? (
+        <ol className="base-groups">
+          {groups.map((group, gi) => {
+            const members = steps.filter((_, i) => placement[i] === gi);
+            const isFolded = folded.has(gi);
+            return (
+              <li key={gi} className={`base-group${group.base ? '' : ' is-own'}`}>
+                <BaseHeader
+                  group={group}
+                  image={image}
+                  steps={members}
+                  isFolded={isFolded}
+                  onToggle={() => setFolded((prev) => { const next = new Set(prev); if (!next.delete(gi)) next.add(gi); return next; })}
+                />
+                {!isFolded && <ol className="timeline">{members.map(renderStep)}</ol>}
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <ol className="timeline">{steps.map(renderStep)}</ol>
+      )}
+    </div>
+  );
+}
+
+// The title of a run of layers that come from one image: a base image, or
+// what the image adds on top of them.
+function BaseHeader({ group, image, steps, isFolded, onToggle }: { group: BaseGroup; image: ImageRef; steps: Step[]; isFolded: boolean; onToggle: () => void }) {
+  const layers = steps.filter((s) => s.layer);
+  const size = layers.reduce((sum, s) => sum + s.layer!.size, 0);
+  const name = group.base ? baseName(group.base) : formatRef({ ...image, tag: null, digest: null });
+  return (
+    <div className="base-head">
+      <button className="base-toggle" aria-expanded={!isFolded} onClick={onToggle}>
+        <ChevronRightIcon className="chev" />
+        <PackageIcon />
+        <code>{name}</code>
+      </button>
+      <span className={`label ${group.base ? 'label-accent' : ''}`}>{group.base ? 'base image' : 'this image'}</span>
+      <span className="muted base-meta">{layers.length} {layers.length === 1 ? 'layer' : 'layers'}, {formatSize(size)}</span>
+      {group.base?.tag && <a className="base-link" href={`#${imageLink(baseName(group.base))}`}>Explore</a>}
     </div>
   );
 }

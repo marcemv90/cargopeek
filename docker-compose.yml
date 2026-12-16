@@ -19,6 +19,10 @@ services:
       # Turn off the Docker Hub suggestions when there is no internet access.
       # CARGOPEEK_DISABLE_SEARCH: "true"
       #
+      # Turn off the lookup of base images, which asks Docker Hub, mcr.microsoft.com
+      # and gcr.io. Useful on a network without internet access.
+      # CARGOPEEK_DISABLE_BASES: "true"
+      #
       # A certificate authority of your own, mounted below.
       # NODE_EXTRA_CA_CERTS: /certs/ca.pem
     # volumes:

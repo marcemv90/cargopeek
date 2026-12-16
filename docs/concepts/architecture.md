@@ -70,6 +70,7 @@ The page only ever calls one URL, `/api/registry`, with a `kind` parameter:
 | `manifests` | A manifest, index or config reference. |
 | `blobs` | A layer or the image config. |
 | `tags` | One page of the tag list. |
+| `has` | Whether a repository holds a blob: one `HEAD` request, answered as `{"exists": true}` or `false`, with no redirect followed and no body read. Used to name the [base images](../usage/layers.md#base-images). Can be turned off. |
 | `search` | Repository suggestions from Docker Hub. Can be turned off. |
 
 For each request the gateway:

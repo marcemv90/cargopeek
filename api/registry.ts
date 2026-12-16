@@ -42,10 +42,13 @@ export interface Policy {
   trusted: TrustedHost[];
   // Suggestions from Docker Hub while typing. Off for networks without internet.
   search: boolean;
+  // Looks up which public repositories hold the layers of an image, to name
+  // its base images. Sends layer digests to those registries.
+  bases: boolean;
 }
 
 // What the public deployment uses: nothing is trusted.
-export const STRICT: Policy = { trusted: [], search: true };
+export const STRICT: Policy = { trusted: [], search: true, bases: true };
 
 const ENTRY = /^(?:(https?):\/\/)?(\*\.)?(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::(\d{1,5}))?$/i;
 
@@ -70,6 +73,7 @@ export function policyFromEnv(env: Record<string, string | undefined> = process.
   return {
     trusted: parseTrusted(env.CARGOPEEK_PRIVATE_HOSTS),
     search: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_SEARCH ?? '').trim()),
+    bases: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_BASES ?? '').trim()),
   };
 }
 
@@ -139,14 +143,15 @@ export function checkUrl(value: string, scope: Scope = { policy: STRICT, interna
   return url;
 }
 
-function send(url: string, headers: Record<string, string>, scope: Scope): Promise<IncomingMessage> {
+function send(url: string, headers: Record<string, string>, scope: Scope, method: 'GET' | 'HEAD' = 'GET'): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     const target = checkUrl(url, scope);
     // Trusted hosts may be private, so their addresses are not checked.
     const lookup = isTrustedTarget(target, scope) ? undefined : safeLookup;
-    const req = (target.protocol === 'http:' ? http : https).get(target, { headers, lookup, timeout: 20000 }, resolve);
+    const req = (target.protocol === 'http:' ? http : https).request(target, { method, headers, lookup, timeout: 20000 }, resolve);
     req.on('timeout', () => req.destroy(new HttpError(504, 'Registry timed out')));
     req.on('error', reject);
+    req.end();
   });
 }
 
@@ -178,15 +183,17 @@ async function anonymousToken(challenge: string | undefined, scope: Scope): Prom
 // Returns the first non-redirect response. With stopAtRedirect, returns
 // { location } instead of following it, unless the target is a trusted host:
 // the browser could not reach it, and it should not see its address.
-async function registryGet(url: string, headers: Record<string, string>, scope: Scope, { stopAtRedirect = false } = {}): Promise<IncomingMessage | { location: string }> {
-  let res = await send(url, headers, scope);
+async function registryGet(url: string, headers: Record<string, string>, scope: Scope, { stopAtRedirect = false, method = 'GET' as 'GET' | 'HEAD', follow = true } = {}): Promise<IncomingMessage | { location: string }> {
+  let res = await send(url, headers, scope, method);
   if (res.statusCode === 401) {
     const token = await anonymousToken(res.headers['www-authenticate'], scope);
     res.resume();
     if (!token) throw new HttpError(403, 'This image does not allow anonymous access');
     headers = { ...headers, authorization: `Bearer ${token}` };
-    res = await send(url, headers, scope);
+    res = await send(url, headers, scope, method);
   }
+  // The caller only wants the status of the first answer, redirect included.
+  if (!follow) return res;
   for (let hops = 0; [301, 302, 303, 307, 308].includes(res.statusCode ?? 0); hops++) {
     res.resume();
     if (hops >= 5) throw new HttpError(502, 'Too many redirects');
@@ -195,7 +202,7 @@ async function registryGet(url: string, headers: Record<string, string>, scope: 
     // Never forward the token to a different host.
     if (next.host !== new URL(url).host) headers = { 'user-agent': 'cargopeek' };
     url = next.href;
-    res = await send(url, headers, scope);
+    res = await send(url, headers, scope, method);
   }
   return res;
 }
@@ -225,6 +232,7 @@ export function buildTarget(params: URLSearchParams, policy: Policy = STRICT): {
     const q = (params.get('q') || '').slice(0, 100);
     return { kind, url: `https://hub.docker.com/v2/search/repositories/?page_size=15&query=${encodeURIComponent(q)}`, internal: false };
   }
+  if (kind === 'has' && !policy.bases) throw new HttpError(404, 'Base image detection is turned off on this server');
   const repo = params.get('repo') || '';
   const ref = params.get('ref') || '';
   const registry = registryOrigin(params.get('registry') || '', policy);
@@ -232,7 +240,7 @@ export function buildTarget(params: URLSearchParams, policy: Policy = STRICT): {
   const { internal } = registry;
   const base = `${registry.origin}/v2/${repo}`;
   if (kind === 'manifests' && (TAG.test(ref) || DIGEST.test(ref))) return { kind, url: `${base}/manifests/${ref}`, internal };
-  if (kind === 'blobs' && DIGEST.test(ref)) return { kind, url: `${base}/blobs/${ref}`, internal };
+  if ((kind === 'blobs' || kind === 'has') && DIGEST.test(ref)) return { kind, url: `${base}/blobs/${ref}`, internal };
   if (kind === 'tags') {
     const last = params.get('last');
     return { kind, url: `${base}/tags/list?n=200${last && TAG.test(last) ? `&last=${last}` : ''}`, internal };
@@ -245,6 +253,31 @@ export function GET(request: Request): Promise<Response> {
   return handleRequest(request, getPolicy());
 }
 
+// Does this repository hold the blob? One HEAD request and nothing more is
+// read: a registry answers 200 (or a redirect to its storage, which is not
+// followed) for a blob it has under that repository, and 404 for one it does not.
+// Used to tell which public repositories a layer already lives in, which is how
+// the layers of an image are attributed to its base images.
+async function hasBlob(url: string, headers: Record<string, string>, scope: Scope): Promise<Response> {
+  // The browser keeps the answer too, so reloading an image asks nothing again.
+  const cache = (seconds: number) => ({ 'cache-control': `public, max-age=${seconds}, s-maxage=${seconds}` });
+  let res: IncomingMessage;
+  try {
+    res = await registryGet(url, headers, scope, { method: 'HEAD', follow: false }) as IncomingMessage;
+  } catch (err) {
+    // A repository that wants credentials (or a name that does not exist) does
+    // not hold the blob for an anonymous reader.
+    if ((err as Partial<HttpError>).status === 403) return json(200, { exists: false }, cache(300));
+    throw err;
+  }
+  res.resume();
+  const code = res.statusCode ?? 0;
+  if (code >= 200 && code < 400) return json(200, { exists: true }, cache(86400));
+  if (code === 401 || code === 403 || code === 404) return json(200, { exists: false }, cache(300));
+  if (code === 429) throw new HttpError(429, 'The registry rate limit was reached, try again later');
+  throw new HttpError(502, `Registry answered ${code}`);
+}
+
 export async function handleRequest(request: Request, policy: Policy): Promise<Response> {
   try {
     // Discourages other websites from using this deployment as their proxy.
@@ -255,6 +288,7 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
     const { kind, url, internal } = buildTarget(params, policy);
     const scope: Scope = { policy, internal };
     const headers = { 'user-agent': 'cargopeek', accept: kind === 'manifests' ? ACCEPT : '*/*' };
+    if (kind === 'has') return await hasBlob(url, headers, scope);
     const direct = kind === 'blobs' && params.get('direct') === '1';
     const res = await registryGet(url, headers, scope, { stopAtRedirect: direct });
     if ('location' in res) return json(200, { location: res.location }, { 'cache-control': 'no-store' });
