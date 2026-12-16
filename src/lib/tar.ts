@@ -1,18 +1,31 @@
 // Streaming tar reader (ustar, PAX and GNU long names).
 const decoder = new TextDecoder();
 
+export type EntryType = 'file' | 'hardlink' | 'symlink' | 'char' | 'block' | 'dir' | 'fifo';
+
+export interface TarEntry {
+  path: string;
+  type: EntryType;
+  size: number;
+  mode: number;
+  mtime: number;
+  link: string;
+}
+
 class ByteReader {
-  constructor(stream) {
+  reader: ReadableStreamDefaultReader<Uint8Array>;
+  buffer: Uint8Array = new Uint8Array(0);
+
+  constructor(stream: ReadableStream<Uint8Array>) {
     this.reader = stream.getReader();
-    this.buffer = new Uint8Array(0);
   }
-  async fill() {
+  async fill(): Promise<boolean> {
     const { value, done } = await this.reader.read();
     if (done) return false;
     this.buffer = value;
     return true;
   }
-  async read(length) {
+  async read(length: number): Promise<Uint8Array | null> {
     const out = new Uint8Array(length);
     let offset = 0;
     while (offset < length) {
@@ -24,7 +37,7 @@ class ByteReader {
     }
     return out;
   }
-  async skip(length) {
+  async skip(length: number): Promise<void> {
     while (length > 0) {
       if (!this.buffer.length && !(await this.fill())) throw new Error('Truncated layer');
       const take = Math.min(length, this.buffer.length);
@@ -34,13 +47,13 @@ class ByteReader {
   }
 }
 
-function text(block, start, length) {
+function text(block: Uint8Array, start: number, length: number): string {
   const slice = block.subarray(start, start + length);
   const end = slice.indexOf(0);
   return decoder.decode(end === -1 ? slice : slice.subarray(0, end));
 }
 
-function number(block, start, length) {
+function number(block: Uint8Array, start: number, length: number): number {
   if (block[start] & 0x80) {
     let value = block[start] & 0x7f;
     for (let i = start + 1; i < start + length; i++) value = value * 256 + block[i];
@@ -49,8 +62,8 @@ function number(block, start, length) {
   return parseInt(text(block, start, length).trim() || '0', 8);
 }
 
-export function parsePax(bytes) {
-  const out = {};
+export function parsePax(bytes: Uint8Array): Record<string, string> {
+  const out: Record<string, string> = {};
   let offset = 0;
   while (offset < bytes.length) {
     const space = bytes.indexOf(32, offset);
@@ -65,25 +78,29 @@ export function parsePax(bytes) {
   return out;
 }
 
-const TYPES = { '0': 'file', '\0': 'file', '7': 'file', '1': 'hardlink', '2': 'symlink', '3': 'char', '4': 'block', '5': 'dir', '6': 'fifo' };
+const TYPES: Record<string, EntryType> = { '0': 'file', '\0': 'file', '7': 'file', '1': 'hardlink', '2': 'symlink', '3': 'char', '4': 'block', '5': 'dir', '6': 'fifo' };
 
-export const normalizePath = (path) => path.split('/').filter((p) => p && p !== '.' && p !== '..').join('/');
+export const normalizePath = (path: string): string => path.split('/').filter((p) => p && p !== '.' && p !== '..').join('/');
 
 // Calls onEntry(entry, readContent). Returning false from onEntry stops early.
-export async function readTar(stream, onEntry) {
+export async function readTar(
+  stream: ReadableStream<Uint8Array>,
+  onEntry: (entry: TarEntry, readContent: () => Promise<Uint8Array>) => unknown,
+): Promise<void> {
   const reader = new ByteReader(stream);
-  let pax = {};
-  let longName = null;
-  let longLink = null;
+  let pax: Record<string, string> = {};
+  let longName: string | null = null;
+  let longLink: string | null = null;
   for (;;) {
     const header = await reader.read(512);
     if (!header || header.length < 512 || header.every((b) => b === 0)) break;
     const flag = String.fromCharCode(header[156]);
     let size = number(header, 124, 12);
-    const padding = (n) => (512 - (n % 512)) % 512;
+    const padding = (n: number) => (512 - (n % 512)) % 512;
 
     if (flag === 'x' || flag === 'g' || flag === 'L' || flag === 'K') {
       const data = await reader.read(size);
+      if (!data) throw new Error('Truncated layer');
       await reader.skip(padding(size));
       if (flag === 'x') pax = parsePax(data);
       else if (flag === 'L') longName = text(data, 0, data.length);
@@ -94,7 +111,7 @@ export async function readTar(stream, onEntry) {
     if (pax.size !== undefined) size = Number(pax.size);
     const prefix = text(header, 257, 5) === 'ustar' ? text(header, 345, 155) : '';
     const name = pax.path ?? longName ?? (prefix ? `${prefix}/${text(header, 0, 100)}` : text(header, 0, 100));
-    const entry = {
+    const entry: TarEntry = {
       path: normalizePath(name),
       type: TYPES[flag] || 'file',
       size: flag === '5' || flag === '2' || flag === '1' ? 0 : size,

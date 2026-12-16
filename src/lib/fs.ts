@@ -1,11 +1,37 @@
 // Merges per-layer tar indexes into one filesystem, applying whiteouts.
-const newDir = (layer) => ({ type: 'dir', mode: 0o755, mtime: 0, size: 0, layer, children: new Map() });
+import type { EntryType, TarEntry } from './tar';
 
-export function createTree() {
+export interface FsNode {
+  type: EntryType;
+  mode: number;
+  mtime: number;
+  size: number;
+  // 0-based index of the layer that last changed this node.
+  layer: number;
+  link?: string;
+  // Only directories have children.
+  children?: Map<string, FsNode>;
+}
+
+export interface DirNode extends FsNode {
+  type: 'dir';
+  children: Map<string, FsNode>;
+}
+
+export interface Change {
+  path: string;
+  change: 'added' | 'modified' | 'deleted';
+  size: number;
+  type?: EntryType;
+}
+
+const newDir = (layer: number): DirNode => ({ type: 'dir', mode: 0o755, mtime: 0, size: 0, layer, children: new Map() });
+
+export function createTree(): DirNode {
   return newDir(0);
 }
 
-function walk(root, parts, layer) {
+function walk(root: DirNode, parts: string[], layer: number): DirNode {
   let node = root;
   for (const part of parts) {
     let child = node.children.get(part);
@@ -13,20 +39,20 @@ function walk(root, parts, layer) {
       child = newDir(layer);
       node.children.set(part, child);
     }
-    node = child;
+    node = child as DirNode;
   }
   return node;
 }
 
 // layer is the 0-based layer index. Returns the changes made by that layer.
-export function applyLayer(root, entries, layer) {
-  const changes = [];
-  const touched = [];
+export function applyLayer(root: DirNode, entries: TarEntry[], layer: number): Change[] {
+  const changes: Change[] = [];
+  const touched: string[][] = [];
 
   // Whiteouts hide content from lower layers only, so they go first.
   for (const entry of entries) {
     const parts = entry.path.split('/');
-    const name = parts.pop();
+    const name = parts.pop()!;
     if (!name.startsWith('.wh.')) continue;
     const parent = walk(root, parts, layer);
     if (name === '.wh..wh..opq') {
@@ -40,7 +66,7 @@ export function applyLayer(root, entries, layer) {
 
   for (const entry of entries) {
     const parts = entry.path.split('/');
-    const name = parts.pop();
+    const name = parts.pop()!;
     if (name.startsWith('.wh.')) continue;
     const parent = walk(root, parts, layer);
     const old = parent.children.get(name);
@@ -49,7 +75,7 @@ export function applyLayer(root, entries, layer) {
       if (old.mode !== entry.mode) Object.assign(old, { mode: entry.mode, layer });
       continue;
     }
-    const node = { type: entry.type, mode: entry.mode, mtime: entry.mtime, size: entry.size, link: entry.link, layer };
+    const node: FsNode = { type: entry.type, mode: entry.mode, mtime: entry.mtime, size: entry.size, link: entry.link, layer };
     if (entry.type === 'dir') node.children = new Map();
     parent.children.set(name, node);
     changes.push({ path: entry.path, change: old ? 'modified' : 'added', size: entry.size, type: entry.type });
@@ -58,9 +84,9 @@ export function applyLayer(root, entries, layer) {
 
   // A directory shows the latest layer that changed anything inside it.
   for (const parts of touched) {
-    let node = root;
+    let node: FsNode | undefined = root;
     for (const part of parts) {
-      node = node.children.get(part);
+      node = node.children?.get(part);
       if (!node) break;
       node.layer = Math.max(node.layer, layer);
     }
@@ -68,26 +94,26 @@ export function applyLayer(root, entries, layer) {
   return changes;
 }
 
-export function computeSizes(node) {
-  if (node.type !== 'dir') return node.size;
+export function computeSizes(node: FsNode): number {
+  if (node.type !== 'dir' || !node.children) return node.size;
   node.size = 0;
   for (const child of node.children.values()) node.size += computeSizes(child);
   return node.size;
 }
 
-export function findNode(root, path) {
-  let node = root;
+export function findNode(root: FsNode, path: string): FsNode | null {
+  let node: FsNode | undefined = root;
   for (const part of path.split('/').filter(Boolean)) {
     node = node?.children?.get(part);
   }
   return node || null;
 }
 
-export function search(root, query, limit = 500) {
+export function search(root: FsNode, query: string, limit = 500): { path: string; node: FsNode }[] {
   const needle = query.toLowerCase();
-  const found = [];
-  const visit = (node, prefix) => {
-    for (const [name, child] of node.children) {
+  const found: { path: string; node: FsNode }[] = [];
+  const visit = (node: FsNode, prefix: string) => {
+    for (const [name, child] of node.children ?? []) {
       if (found.length >= limit) return;
       const path = prefix ? `${prefix}/${name}` : name;
       if (path.toLowerCase().includes(needle)) found.push({ path, node: child });
@@ -98,8 +124,8 @@ export function search(root, query, limit = 500) {
   return found;
 }
 
-export function formatMode(type, mode) {
-  const lead = { dir: 'd', symlink: 'l', char: 'c', block: 'b', fifo: 'p' }[type] || '-';
+export function formatMode(type: EntryType, mode: number): string {
+  const lead = ({ dir: 'd', symlink: 'l', char: 'c', block: 'b', fifo: 'p' } as Partial<Record<EntryType, string>>)[type] || '-';
   const bits = 'rwxrwxrwx'.split('').map((c, i) => (mode & (0o400 >> i) ? c : '-'));
   if (mode & 0o4000) bits[2] = bits[2] === 'x' ? 's' : 'S';
   if (mode & 0o2000) bits[5] = bits[5] === 'x' ? 's' : 'S';
