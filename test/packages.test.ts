@@ -117,7 +117,7 @@ test('maps os-release to an OSV ecosystem', () => {
 const entry = (path: string, type: TarEntry['type'] = 'file'): TarEntry =>
   ({ path, type, size: 1, mode: 0o644, mtime: 0, uid: 0, gid: 0, uname: '', gname: '', link: '' });
 const layer = (entries: string[], packages: PackageSource[] = [], osRelease: string | null = null): IndexResult =>
-  ({ entries: entries.map((p) => entry(p)), passwd: null, group: null, osRelease, packages });
+  ({ entries: entries.map((p) => entry(p)), passwd: null, group: null, osRelease, packages, secrets: [] });
 const deb = (name: string, version: string, source?: string, sourceVersion?: string) => ({ kind: 'deb' as const, name, version, source, sourceVersion });
 const DEBIAN_12 = 'ID=debian\nVERSION_ID="12"\nPRETTY_NAME="Debian GNU/Linux 12 (bookworm)"';
 

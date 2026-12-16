@@ -85,6 +85,22 @@ for (const scheme of ['light', 'dark']) {
   await shot('environment-step');
   await page.keyboard.press('Escape');
 
+  // The Secrets tab needs an image that has some. Public images rarely do, so it
+  // takes one from `node scripts/demo-registry.mjs` (see that file), and is
+  // skipped without SECRETS_REF.
+  if (process.env.SECRETS_REF) {
+    await page.goto(open(process.env.SECRETS_REF));
+    await page.waitForSelector('.step');
+    await page.getByRole('tab', { name: /Secrets/ }).click();
+    await page.waitForFunction(() => /\/opt\/app\/application\.properties/.test(document.querySelector('#panel-secrets')?.textContent ?? ''), null, { timeout: 120000 });
+    await page.waitForFunction(() => !document.querySelector('#panel-secrets .spinner'));
+    await page.mouse.move(1000, 700);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot('secrets');
+    await page.goto(open('mcr.microsoft.com/dotnet/aspnet:8.0-alpine'));
+    await page.waitForSelector('.step');
+  }
+
   await page.getByRole('tab', { name: /Config/ }).click();
   await shot('config');
 

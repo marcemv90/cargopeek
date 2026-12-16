@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { assignSteps, baseName, findBases, groupLayers, labelBase } from '../src/lib/bases';
+import { assignSteps, baseName, findBases, groupLayers, groupOfLayer, labelBase } from '../src/lib/bases';
 import type { BaseRepo, HasBlob } from '../src/lib/bases';
 
 const sha = (name: string) => `sha256:${name.padEnd(64, '0')}`;
@@ -127,6 +127,14 @@ describe('groups', () => {
     expect(labelBase('scratch')).toBeNull();
     expect(labelBase('')).toBeNull();
     expect(labelBase(undefined)).toBeNull();
+  });
+});
+
+describe('layers and groups', () => {
+  test('finds the group of a layer, or -1 without groups', () => {
+    const groups = groupLayers([{ base: { registry: HUB, repo: 'library/debian', tag: null }, layers: 2 }], 5);
+    expect([0, 1, 2, 4].map((i) => groupOfLayer(groups, i))).toEqual([0, 0, 1, 1]);
+    expect(groupOfLayer([], 0)).toBe(-1);
   });
 });
 

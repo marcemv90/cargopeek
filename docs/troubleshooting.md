@@ -46,6 +46,12 @@ An image built `FROM scratch` with a single static binary has no package
 database, so there is nothing to look up. See
 [What is read](usage/vulnerabilities.md#what-is-read).
 
+**The Secrets tab finds nothing, or something harmless.** It matches known
+token formats, private keys and settings whose name says password or secret, so
+it misses what it cannot recognise (secrets inside archives, an odd name) and it
+can flag a sample value. Test and example paths are shown as *Low*, and the
+documentation lists what is skipped. See [What it skips](usage/secrets.md#what-it-skips).
+
 **Owner names show as numbers.** Names come from `/etc/passwd` and `/etc/group`
 in the image. Images without those files, such as `scratch`-based ones, have
 only numeric ids. In the Layers tab names also appear only after a layer that

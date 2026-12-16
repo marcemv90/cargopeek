@@ -83,6 +83,7 @@ nav:
       - History: usage/history.md
       - Environment: usage/environment.md
       - Vulnerabilities: usage/vulnerabilities.md
+      - Secrets: usage/secrets.md
       - Config: usage/config.md
       - Tags: usage/tags.md
   - How it works:

@@ -29,8 +29,8 @@ function runWorker<T>(message: Request, onProgress?: ((received: number) => void
 
 // Bump when the stored index changes shape. Older records are read again and
 // overwritten (version 1 was a bare list of entries without owners, version 2
-// had no package lists).
-const CACHE_VERSION = 3;
+// had no package lists, version 3 no secrets).
+const CACHE_VERSION = 4;
 interface Cached {
   version: number;
   index: IndexResult;

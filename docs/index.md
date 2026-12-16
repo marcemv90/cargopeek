@@ -47,6 +47,12 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
     link to the official record, the page that explains the fix and the version
     that fixes it.
 
+- **[Secrets](usage/secrets.md)**
+
+    Credentials the image carries: tokens and passwords in environment
+    variables and build commands, private keys, and passwords in configuration
+    files, with a masked sample and whether a later layer removed them.
+
 - **[Config](usage/config.md)**
 
     Entrypoint, command, user, working directory, ports, volumes, environment

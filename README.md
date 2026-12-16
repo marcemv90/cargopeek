@@ -6,7 +6,8 @@ Explore public container images from any OCI registry in the browser: the layers
 grouped by the base image each comes from, the instructions, the merged
 filesystem, a diff between any two layers, the history of a single file across
 layers, how the environment variables change along the build, file owners, known
-vulnerabilities of the installed packages, configuration and tags.
+vulnerabilities of the installed packages, secrets left in the environment, the
+build commands and the files, configuration and tags.
 
 Vite, React and TypeScript single-page app, plus one stateless function
 (`api/registry.ts`) that proxies registry requests. It runs on Vercel, or as a

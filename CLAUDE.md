@@ -59,7 +59,10 @@ No emojis.
   `docs/requirements.txt`). `scripts/docs-screenshots.mjs` regenerates
   `docs/assets/screenshots/` with Playwright against a running instance
   (`BASE=http://localhost:8081`), then quantize them with Pillow to keep the
-  repo small.
+  repo small. `scripts/demo-registry.mjs` serves a made-up image full of fake
+  secrets (`demo/leaky`) for the Secrets screenshot (`SECRETS_REF`); it builds
+  every token from pieces so no line of the repo looks like a credential to a
+  scanner. Do the same in tests.
 - `vite.config.ts`: React plugin, gateway mounted in dev and preview, security
   headers in preview. It imports the gateway, so editing it restarts the dev
   server.
@@ -74,8 +77,10 @@ No emojis.
   `LayersGate` (loading card, size warning and retry until every layer is read;
   Files, Compare and History render inside it), `layerOptions` (menu rows for
   picking a layer), `EnvTab` (variables and how each changed, no layers
-  needed), `VulnerabilitiesTab`, `ConfigTab`, `TagsTab`, `op.ts` (colour group
-  of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
+  needed), `VulnerabilitiesTab`, `SecretsTab` (environment and history findings
+  at once, file findings once `LayersGate` has every layer, through its
+  `partial` prop), `LayerLink` (the button that opens a layer in Files),
+  `ConfigTab`, `TagsTab`, `op.ts` (colour group of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
   dropdown, replaces native selects), `ProgressBar`, `CopyButton`, `ThemeMenu`.
 - `src/hooks/`: `useLayerStore` (one `LayerStore` per image, via
   `useSyncExternalStore`), `useBaseImages` (names the base image of each run of
@@ -105,7 +110,9 @@ No emojis.
   parsing, record loader), `findings` (records to findings, fixed version, CVE
   merge), `scan` (inventory to findings), `groups` (findings by component or by
   layer, the upgrade that settles a component), `cache` (IndexedDB: `layers` and
-  `vulns` stores).
+  `vulns` stores). Secrets: `secrets` (content rules, path rules, scanners for
+  text, files, environment and history, findings, presence; the indexer calls
+  `scanFile`).
 - `src/styles.css`: all styling, Primer tokens only. `src/theme.css`:
   generated, do not edit. `public/theme.js`: applies the saved theme before
   first paint. `scripts/extract-theme.mjs`: builds `theme.css`.
@@ -156,6 +163,15 @@ No emojis.
   registries of the candidate base images (Docker Hub, mcr, gcr.io), so a
   self-hosted instance can turn it off with `CARGOPEEK_DISABLE_BASES`
   (`Policy.bases`, the gateway answers 404 and the page stops asking).
+- Secrets: the scan runs in the browser and sends nothing anywhere. What is kept
+  in the IndexedDB index is a `SecretHit` (rule, path, line, masked snippet):
+  never the value of a secret. `snippetOf` masks the match and any other
+  candidate in the same window, and `maskInstruction` masks the instruction text
+  that the tab shows next to a finding (a `RUN` with `curl -u user:pass`, an
+  `ENV` with a token), so the tab itself does not display what it reports. The
+  one place that shows a value is `FilePreview`, opened on purpose by the user.
+  Test fixtures build every token from pieces (`j('gh', 'p_', ...)`), or the
+  push is flagged by secret scanning.
 - The self-hosted server serves GET and HEAD only, no dotfiles, no traversal,
   and sends the same headers as `vercel.json` on every response. Keep it free
   of runtime dependencies (`dist-server/index.js` imports only Node built-ins).
@@ -193,8 +209,8 @@ No emojis.
   were added); older records are then read again.
 - The IndexedDB database is at version 2 (`src/lib/cache.ts`, stores `layers` and
   `vulns`); an old tab holding version 1 blocks the upgrade, which then runs
-  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 3 (the
-  index gained `osRelease` and `packages`).
+  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 4 (the
+  index gained `osRelease` and `packages`, then `secrets`).
 - Vulnerabilities: the scan is never automatic, because it reads every layer and
   sends package names to a third party. Package lists are per file (`path`): a
   later layer that writes the same path replaces it, a whiteout or an opaque
@@ -214,6 +230,40 @@ No emojis.
   the same findings (vulnerability, component, layer); the filters apply before
   grouping, and the "clean components" of the component view come from the whole
   scan so a filter never makes a component look clean.
+- Secrets: three sources of findings, one list. The environment (`scanEnv`, every
+  `ENV` event so a secret replaced later is still reported, `presence`
+  final or replaced) and the build history (`scanHistory`, reads the raw
+  `created_by` because BuildKit's `RUN |2 A=1 B=2 /bin/sh -c` build arguments
+  are cleaned out of `Step.args`; skips `ENV`, the env scan has it) need no layer.
+  The files are scanned by `indexLayerStream` while it reads the layer: a file is
+  read once and shared with the account and package parsers (`readContent` is
+  single use). The index keeps `secrets: SecretHit[]` (cap 2,000 per layer, 20
+  per file). Rules: token formats with a fixed prefix and a keyword prefilter
+  (lowercased text, `includes`, optional `requires`), private keys (a header
+  needs a body of 64+ base64 characters, or it is a manual), URL credentials,
+  Authorization headers, and `name = value` settings only in configuration-like files (`isConfigLike`:
+  extensions, dotfile names, anything under `etc/`), where the name is
+  normalised (`spring.datasource.password`, `clientSecret` to `UPPER_SNAKE`) and
+  tested with `looksSecret` from `env.ts` (shared with the Environment tab; its
+  pointer suffixes `_FILE`, `_TTL`, `_POLICY`... say it is not the credential).
+  Password hashes (`etc/shadow`, `.htpasswd`) are deliberately not reported: a
+  hash is not a credential anyone can use as it is, and a shadow file in a base
+  image is normal.
+  Settings run only on lines with a secret-like word, skip comments (`#` after a
+  space, `;`, `//`), bare values assigned to `$variables`, placeholders, templates
+  and references (`isPlaceholder`, `isReference`). Path rules (`id_rsa`, `.netrc`,
+  `.env`...) apply only when the content scan found nothing in that file. Noise
+  is skipped by path (`isNoise`: `usr/share`, `usr/lib`, `node_modules`...) and
+  by name (`nsswitch.conf`, `openssl.cnf`: they ship samples that looked like
+  passwords on every real image tried). A finding under a test, example, doc or
+  `snakeoil` path is `low` (`isSamplePath`). Overlapping candidates keep the
+  most severe. The presence of a file finding (`withPresence`) is `final`,
+  `replaced` or `deleted` from `findNode` and `FsNode.layer`, and is only
+  computed when some file has a finding. The tab builds both branches of
+  `LayersGate` (`partial` and `children`) with the same component so its filters
+  survive the layers arriving. Scan speed: about 80 to 100 MB/s of scannable text
+  (35 MB/s on property files that all mention a secret word), 1.8 s for a
+  83 MB layer of 9,000 text files in Node.
 - Compare and History: layers carry no content hash, only tar headers, so a path
   is "modified" when a layer wrote it again (`layer` of the node differs), and
   `aspects` (size, mode, owner, target, time) say how. A rewrite with identical
@@ -255,7 +305,9 @@ No emojis.
   a repository outside the lists, and carries a tag. Metadata steps go to the
   group whose layer is closer in time (`assignSteps`). Any failure, or no match,
   leaves the flat timeline. The result is cached in memory per layer list; the
-  gateway also sets `max-age` and `s-maxage` on the answer.
+  gateway also sets `max-age` and `s-maxage` on the answer. The History tab groups
+  the events of a path with the same groups (`groupOfLayer`), leaving out the
+  images that do not touch it.
 - Environment: no layer is read, only `config.config.Env` and the `ENV` steps of
   the history. `buildEnvHistory` replays the steps in order and expands each
   instruction against the environment from before it (BuildKit records
@@ -408,6 +460,39 @@ Base images (v0.2, fourth slice):
   on Vercel (function invocations: about 35 per image view, cached a day by the
   CDN), and images with several thousand tags per repository (not relevant here).
 
+History by image (v0.2, with the fifth slice): the History timeline of a path is
+grouped by the base image that made each change, like the Layers tab, with the
+number of images in the summary. Checked on `dotnet/aspnet:8.0-alpine`
+(`/lib/apk/db/installed`: `alpine` and `dotnet/runtime-deps`), light, dark, 390 px.
+
+Secrets tab (v0.2, fifth slice):
+- What it does: lists credentials in the environment (every `ENV` step), in the
+  build history (build arguments, `ARG` defaults, commands) and in the files of
+  every layer, with severity, source, the step or layer, a masked sample, whether
+  a later step or layer deleted or replaced it, and View file and History on file
+  findings. Filters by severity, source, text and "only what is in the final
+  image". Docs: `docs/usage/secrets.md`.
+- Verified in the sandbox: typecheck, 199 unit and integration tests (each rule
+  with a positive and a negative case, no secret value in any snippet or in the
+  JSON of the findings, placeholders, comments, script variables, path and noise
+  rules, environment and history scans including build arguments and replaced
+  `ENV`, presence through whiteouts and rewrites, a real `tar` through the
+  indexer), a throughput measurement (see the Secrets gotcha), and in
+  `vite preview` with the production CSP, no console errors, light, dark and 390
+  px, on `scripts/demo-registry.mjs` (15 findings, 3 critical; filters, View
+  file, History, layer link, no value anywhere in the panel's HTML or tooltips).
+  Real images, no finding left after fixing three false positives it found
+  (`nsswitch.conf`, the `openssl.cnf` sample, a PowerShell `$token`):
+  `dotnet/aspnet:8.0-alpine`, `dotnet/runtime-deps:8.0`, `dotnet/sdk:8.0-alpine`,
+  `powershell`, `azurelinux/base/core:3.0`, `kaniko-project/executor`,
+  `distroless/static-debian12`.
+- Not verified: an image with real, known leaks (the sandbox reaches no public
+  intentionally leaky image: Docker Hub gives 429), Node and Python images
+  (same), the false positive rate on large application images, and how slow it
+  is on a layer of several hundred MB of text in a real browser.
+- Not done: entropy based detection, secrets inside archives and databases,
+  custom rules and an allow list, more provider formats.
+
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
   sandbox proxy only passes HTTPS on port 443 (connection reset on 4567).
@@ -438,7 +523,8 @@ Findings from the real-registry runs:
    WAR/EAR; "introduced by layer N" is done (`Component.layer`, views by layer
    and component), "resolved by a later layer" is not; an off switch or another
    OSV URL for self-hosted instances on closed networks.
-2. Dependencies tab, tag comparison (the diff view of Compare can be reused),
+2. Secrets: entropy next to a name that hints at one, archives (`.jar`, `.zip`),
+   custom rules and an allow list. Dependencies tab, tag comparison (the diff view of Compare can be reused),
    wasted space.
 3. Local `docker save` tar upload (no gateway needed).
 4. Later: base images by tag (the layers cannot tell `python:3.11` from

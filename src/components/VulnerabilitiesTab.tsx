@@ -11,6 +11,7 @@ import type { FindingGroup, GroupBy } from '../lib/groups';
 import { formatSize } from '../lib/image';
 import type { LayerState } from '../lib/layer-store';
 import { recordLink, remediationLink } from '../links';
+import { LayerLink } from './LayerLink';
 import { LoadProgress } from './LoadProgress';
 import { opKind } from './op';
 import { ProgressBar } from './ui/ProgressBar';
@@ -216,18 +217,6 @@ const searchable = (f: Finding): string =>
 // Links to other sites open in a new tab, without telling them where from.
 function External({ href, children }: { href: string; children: ReactNode }) {
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}<LinkExternalIcon size={12} /></a>;
-}
-
-// The layer and the Dockerfile instruction that brought a component in. It opens
-// what that layer changes, in the Files tab.
-function LayerLink({ step, onOpen }: { step: OwnerStep; onOpen: () => void }) {
-  return (
-    <button type="button" className="layer-link" onClick={onOpen} title={`Layer ${step.number}: ${step.op} ${step.args}. Open the files it changes.`}>
-      <span className="badge">{step.number}</span>
-      <span className={`op op-${opKind(step.op)}`}>{step.op}</span>
-      <code>{step.args}</code>
-    </button>
-  );
 }
 
 function GroupHead({ group, by, step, open, onToggle, onOpenLayer }: {
