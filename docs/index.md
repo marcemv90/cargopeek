@@ -24,6 +24,12 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
     and group names, permissions, the layer that owns each file and a text
     preview.
 
+- **[Vulnerabilities](usage/vulnerabilities.md)**
+
+    The known CVEs of the system, Python and npm packages in the image, with a
+    link to the official record, the page that explains the fix and the version
+    that fixes it.
+
 - **[Config](usage/config.md)**
 
     Entrypoint, command, user, working directory, ports, volumes, environment
@@ -73,6 +79,7 @@ Then open `http://localhost:8080`.
 - It does not log in. Only images that a registry serves anonymously can be
   opened. See [Security](self-hosting/security.md) for what that means for a
   company registry.
-- It does not run the image or scan it for vulnerabilities. Vulnerability
-  scanning is the next item on the [roadmap](roadmap.md).
+- It does not run the image. The [vulnerability list](usage/vulnerabilities.md)
+  is built from the packages installed in the layers, so it only covers what
+  can be read there.
 - It does not store anything about the images you look at.

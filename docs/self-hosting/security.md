@@ -18,6 +18,7 @@ Everything below is about keeping that choice safe.
 | Another website uses your instance as its proxy. | The gateway refuses browser requests whose `Sec-Fetch-Site` header says they come from another site, and accepts `GET` only. This stops web pages, not command-line clients, which is why authentication belongs in front of an exposed instance. |
 | A malicious image attacks the viewer. | Registry content is untrusted. It is rendered only as React text, never as HTML. No `href` or `src` is built from registry data except through one function that encodes it as a query value. Responses carry a fixed content type, `nosniff` and `Content-Disposition: attachment`. File previews are plain text. |
 | Script injection. | A strict Content Security Policy: scripts, styles and workers only from the page's own origin, no inline code, no `eval`, no framing. |
+| Advisory data attacks the viewer. | What OSV.dev sends is untrusted too. Records are copied field by field into a fixed shape and rendered as text. A link is built from a CVE id that passed a strict pattern, or from a URL that is plain `http(s)` without a login, and opens with `noopener noreferrer`. |
 | Oversized responses and hangs. | JSON responses are capped at 1 MB, upstream requests time out after 20 seconds. |
 
 ## What private hosts change
@@ -39,6 +40,20 @@ list to registries, and think about what else answers on those hosts: a name
 that serves a registry on `/v2/` and an admin console on `/` exposes only `/v2/`
 paths through cargopeek, but a wildcard that covers many internal services is a
 wider opening than a single name.
+
+## The vulnerability scan
+
+The [Vulnerabilities tab](../usage/vulnerabilities.md) is the one place where
+the browser calls a third party: `https://api.osv.dev`. It does so only when a
+user presses the scan button, and sends package names and versions, nothing
+else. The gateway is not involved, so the gateway's address checks do not apply
+to it, and `CARGOPEEK_PRIVATE_HOSTS` has no effect on it.
+
+For an instance in front of private registries this decides what leaves your
+network: the package list of an internal image. If that is not acceptable, block
+`api.osv.dev` for the browsers that use the instance (the scan then fails with a
+message and nothing else changes). There is no setting yet to hide the tab or to
+use another OSV server.
 
 ## Authentication
 

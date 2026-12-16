@@ -79,6 +79,7 @@ nav:
       - Getting started: usage/getting-started.md
       - Layers: usage/layers.md
       - Files: usage/files.md
+      - Vulnerabilities: usage/vulnerabilities.md
       - Config: usage/config.md
       - Tags: usage/tags.md
   - How it works:

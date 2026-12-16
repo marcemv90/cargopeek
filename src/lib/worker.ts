@@ -2,13 +2,12 @@
 import { Decompress } from 'fzstd';
 import { openBlob } from './api';
 import type { Descriptor } from './image';
-import type { ExtractResult, IndexResult, WorkerMessage, WorkerRequest } from './protocol';
+import type { ExtractResult, WorkerMessage, WorkerRequest } from './protocol';
 import type { ImageRef } from './ref';
+import { indexLayerStream } from './indexer';
 import { readTar } from './tar';
 
 const MAX_PREVIEW = 1 << 20;
-// /etc/passwd and /etc/group are small. Anything bigger is not read.
-const MAX_ACCOUNTS = 256 << 10;
 
 function zstdStream(): TransformStream<Uint8Array, Uint8Array> {
   let inner: Decompress;
@@ -47,13 +46,7 @@ self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
     };
     const stream = await layerStream(ref, layer, progress);
     if (data.action === 'index') {
-      const result: IndexResult = { entries: [], passwd: null, group: null };
-      await readTar(stream, async (entry, readContent) => {
-        result.entries.push(entry);
-        if (entry.type !== 'file' || entry.size > MAX_ACCOUNTS) return;
-        if (entry.path === 'etc/passwd') result.passwd = new TextDecoder().decode(await readContent());
-        else if (entry.path === 'etc/group') result.group = new TextDecoder().decode(await readContent());
-      });
+      const result = await indexLayerStream(stream);
       post({ id, result });
     } else {
       let result: ExtractResult = null;

@@ -1,8 +1,8 @@
 # cargopeek
 
 Explore public container images from any OCI registry in the browser: layers,
-instructions, merged filesystem, per-layer changes, file owners, configuration
-and tags.
+instructions, merged filesystem, per-layer changes, file owners, known
+vulnerabilities of the installed packages, configuration and tags.
 
 Vite, React and TypeScript single-page app, plus one stateless function
 (`api/registry.ts`) that proxies registry requests. It runs on Vercel, or as a

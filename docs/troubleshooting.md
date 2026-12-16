@@ -24,6 +24,10 @@ quickest place to look. See [Logs](self-hosting/docker.md#logs).
 | **Could not reach the registry** | Connection refused, DNS failure or a TLS error. A self-hosted instance logs the cause. For a private certificate authority see [Private registries](self-hosting/private-registries.md#certificates-from-a-private-ca). |
 | **Cross-site requests are not allowed** | Something other than the cargopeek page, such as another website, called the gateway from a browser. |
 | **Search is turned off on this server** | The instance has `CARGOPEEK_DISABLE_SEARCH` set. |
+| **Could not reach api.osv.dev** | The vulnerability scan could not connect to OSV.dev from the browser, after three tries. Check the connection, a firewall or proxy that blocks `api.osv.dev`, or a Content Security Policy added by a reverse proxy that does not allow `connect-src https:`. The other tabs are not affected. |
+| **OSV answered NNN** | OSV.dev refused or failed. `429` and `5xx` are tried three times first. Try again later. |
+| **OSV sent an unexpected answer** | The reply of OSV.dev did not have the expected shape, usually a captive portal or a proxy that rewrote it. |
+| **OSV did not return the vulnerability records** | OSV listed vulnerabilities but none of their records could be read. Retry. |
 | **Layer worker failed** | The browser could not start or run the worker that reads layers. Reload; check that the browser is current and that no extension blocks workers. |
 
 ## Problems without a message
@@ -32,6 +36,14 @@ quickest place to look. See [Logs](self-hosting/docker.md#logs).
 time on a slow link, and Docker Hub and gcr.io layers go through the gateway.
 The card shows speed and time left. If one layer fails, the tab shows its error
 and a **Retry** button; the layers already read are kept.
+
+**The Vulnerabilities tab finds nothing, or fewer than expected.** It only
+checks what it can read from the layers: Debian, Ubuntu and Alpine system
+packages, Python and npm packages. The line above the list says how many
+components were checked and what was skipped, for example an `rpm` based image.
+An image built `FROM scratch` with a single static binary has no package
+database, so there is nothing to look up. See
+[What is read](usage/vulnerabilities.md#what-is-read).
 
 **Owner names show as numbers.** Names come from `/etc/passwd` and `/etc/group`
 in the image. Images without those files, such as `scratch`-based ones, have

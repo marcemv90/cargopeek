@@ -13,6 +13,12 @@ how.
     the documentation of yours. See [Security](security.md) for what this means for
     who can see what.
 
+!!! warning "The vulnerability scan talks to the Internet"
+    Reading an image from a private registry stays inside your network. The
+    [Vulnerabilities tab](../usage/vulnerabilities.md) does not: when someone
+    presses **Scan**, their browser sends the package names and versions of the
+    image to `api.osv.dev`. See [Security](security.md#the-vulnerability-scan).
+
 ## The shortest path
 
 1. Run cargopeek on a host or cluster that can reach the registry.

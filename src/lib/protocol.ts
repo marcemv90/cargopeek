@@ -1,5 +1,6 @@
 // Messages between the page and the layer worker.
 import type { Descriptor } from './image';
+import type { PackageSource } from './packages';
 import type { ImageRef } from './ref';
 import type { TarEntry } from './tar';
 
@@ -14,10 +15,14 @@ export type WorkerMessage =
   | { id: number; error: string };
 
 // What reading a layer gives: every entry, plus the text of the account files
-// when the layer writes them, so ids can be shown as names later.
+// when the layer writes them, so ids can be shown as names later, and what the
+// package databases it writes list.
 export interface IndexResult {
   entries: TarEntry[];
   passwd: string | null;
   group: string | null;
+  // Text of /etc/os-release (or /usr/lib/os-release) when the layer writes it.
+  osRelease: string | null;
+  packages: PackageSource[];
 }
 export type ExtractResult = { tooLarge: true } | { bytes: Uint8Array } | null;
