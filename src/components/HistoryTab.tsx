@@ -1,14 +1,18 @@
 // "History" tab: find a file by path and follow it through every layer that
 // adds, rewrites or removes it, with a diff of each version against the last.
-import { ArrowLeftIcon, ChevronRightIcon, FileIcon, SearchIcon } from '@primer/octicons-react';
+import { ArrowLeftIcon, ChevronRightIcon, FileIcon, PackageIcon, SearchIcon } from '@primer/octicons-react';
 import { useMemo, useState } from 'react';
+import type { BasesState } from '../hooks/useBaseImages';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import type { Accounts } from '../lib/accounts';
+import { baseName, groupOfLayer } from '../lib/bases';
+import type { BaseGroup } from '../lib/bases';
 import { describeChange, fileHistory, formatDelta, indexPaths, searchPaths, sizeDeltaOf } from '../lib/compare';
 import type { HistoryEvent } from '../lib/compare';
 import { accountsOf } from '../lib/fs';
 import { formatSize } from '../lib/image';
 import type { LayerState, LayerStore } from '../lib/layer-store';
+import { formatRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import { FileDiff } from './FileDiff';
 import { LayersGate } from './LayersGate';
@@ -29,23 +33,25 @@ interface Props {
   store: LayerStore | null;
   states: readonly LayerState[];
   active: boolean;
+  // Which image each layer comes from, to say where a change was made.
+  bases: BasesState;
   view: HistoryView;
   onView: (view: HistoryView) => void;
 }
 
-export function HistoryTab({ image, owners, store, states, active, view, onView }: Props) {
+export function HistoryTab({ image, owners, store, states, active, bases, view, onView }: Props) {
   return (
     <LayersGate owners={owners} store={store} states={states} active={active} purpose="Following a file through the layers">
-      {(layers) => <Historian image={image} owners={owners} layers={layers} view={view} onView={onView} />}
+      {(layers) => <Historian image={image} owners={owners} layers={layers} groups={bases.status === 'done' ? bases.groups : null} view={view} onView={onView} />}
     </LayersGate>
   );
 }
 
-function Historian({ image, owners, layers, view, onView }: { image: ImageRef; owners: OwnerStep[]; layers: readonly ReadyState[]; view: HistoryView; onView: (view: HistoryView) => void }) {
+function Historian({ image, owners, layers, groups, view, onView }: { image: ImageRef; owners: OwnerStep[]; layers: readonly ReadyState[]; groups: readonly BaseGroup[] | null; view: HistoryView; onView: (view: HistoryView) => void }) {
   const index = useMemo(() => indexPaths(layers), [layers]);
   const accounts = useMemo(() => accountsOf(layers), [layers]);
   if (view.path === null) return <Finder index={index} view={view} onView={onView} />;
-  return <Timeline key={view.path} image={image} owners={owners} layers={layers} accounts={accounts} path={view.path} onBack={() => onView({ ...view, path: null })} />;
+  return <Timeline key={view.path} image={image} owners={owners} layers={layers} groups={groups} accounts={accounts} path={view.path} onBack={() => onView({ ...view, path: null })} />;
 }
 
 const FEATURED = 50;
@@ -97,10 +103,11 @@ function Finder({ index, view, onView }: { index: ReadonlyMap<string, number>; v
   );
 }
 
-function Timeline({ image, owners, layers, accounts, path, onBack }: {
+function Timeline({ image, owners, layers, groups, accounts, path, onBack }: {
   image: ImageRef;
   owners: OwnerStep[];
   layers: readonly ReadyState[];
+  groups: readonly BaseGroup[] | null;
   accounts: Accounts;
   path: string;
   onBack: () => void;
@@ -115,11 +122,33 @@ function Timeline({ image, owners, layers, accounts, path, onBack }: {
     setOpen(next);
   };
   const last = events[events.length - 1];
+  // The events of each image, in order, when the layers are grouped by base image.
+  const sections = useMemo(() => {
+    if (!groups) return null;
+    return groups
+      .map((group, i) => ({ group, events: events.filter((e) => groupOfLayer(groups, e.layer) === i) }))
+      .filter((section) => section.events.length > 0);
+  }, [groups, events]);
+  const where = sections ? ` in ${sections.length} ${sections.length === 1 ? 'image' : 'images'}` : '';
   const summary = !last
     ? 'No layer writes this path.'
-    : `${events.length} ${events.length === 1 ? 'layer changes' : 'layers change'} this path. ${final
+    : `${events.length} ${events.length === 1 ? 'layer changes' : 'layers change'} this path${where}. ${final
       ? `It is in the final filesystem, last written by layer ${owners[final.layer].number}${final.type === 'file' ? ` (${formatSize(final.size)})` : ''}.`
       : `It is not in the final filesystem: layer ${owners[last.layer].number} removed it.`}`;
+
+  const renderEvent = (event: HistoryEvent) => (
+    <EventCard
+      key={event.layer}
+      event={event}
+      owner={owners[event.layer]}
+      isOpen={open.has(event.layer)}
+      onToggle={() => toggle(event.layer)}
+      image={image}
+      owners={owners}
+      accounts={accounts}
+      path={path}
+    />
+  );
 
   return (
     <div>
@@ -134,21 +163,25 @@ function Timeline({ image, owners, layers, accounts, path, onBack }: {
         )}
       </div>
       <p className="muted list-note">{summary}</p>
-      <ol className="timeline">
-        {events.map((event) => (
-          <EventCard
-            key={event.layer}
-            event={event}
-            owner={owners[event.layer]}
-            isOpen={open.has(event.layer)}
-            onToggle={() => toggle(event.layer)}
-            image={image}
-            owners={owners}
-            accounts={accounts}
-            path={path}
-          />
-        ))}
-      </ol>
+      {sections ? (
+        <ol className="base-groups">
+          {sections.map(({ group, events: inGroup }) => (
+            <li key={group.from} className={`base-group${group.base ? '' : ' is-own'}`}>
+              <div className="base-head">
+                <span className="base-title">
+                  <PackageIcon />
+                  <code>{group.base ? baseName(group.base) : formatRef({ ...image, tag: null, digest: null })}</code>
+                </span>
+                <span className={`label ${group.base ? 'label-accent' : ''}`}>{group.base ? 'base image' : 'this image'}</span>
+                <span className="muted base-meta">{inGroup.length} {inGroup.length === 1 ? 'change' : 'changes'}</span>
+              </div>
+              <ol className="timeline">{inGroup.map(renderEvent)}</ol>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <ol className="timeline">{events.map(renderEvent)}</ol>
+      )}
     </div>
   );
 }

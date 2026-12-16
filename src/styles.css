@@ -325,6 +325,8 @@ main { padding-top: 24px; padding-bottom: 64px; }
 .base-toggle code { overflow-wrap: anywhere; font-size: 13px; }
 .base-toggle .chev { flex: none; color: var(--fgColor-muted); }
 .base-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.base-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.base-title code { overflow-wrap: anywhere; font-size: 13px; }
 .base-meta { font-size: 12px; font-variant-numeric: tabular-nums; }
 .base-link { margin-left: auto; font-size: 12px; }
 .base-group > .timeline { margin-top: 4px; }

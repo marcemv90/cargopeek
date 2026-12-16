@@ -30,6 +30,15 @@ With the box empty, the list shows the files that **more than one layer**
 changes, which are usually the ones worth following: package databases,
 `/etc/passwd`, configuration files that a later step overrides.
 
+## Which image made the change
+
+When the layers come from known [base images](layers.md#base-images), the
+timeline is grouped the same way as the Layers tab: each group is an image (a
+base image, or **this image**) with the changes it makes to the path. It answers
+"was this file changed by the base image or by us?". Images that do not touch the
+path are left out, and the summary says how many images changed it. When no base
+image is found, the timeline is the flat list of layers.
+
 ## The timeline
 
 Picking a path shows one row per layer that changes it, oldest first:

@@ -255,7 +255,9 @@ No emojis.
   a repository outside the lists, and carries a tag. Metadata steps go to the
   group whose layer is closer in time (`assignSteps`). Any failure, or no match,
   leaves the flat timeline. The result is cached in memory per layer list; the
-  gateway also sets `max-age` and `s-maxage` on the answer.
+  gateway also sets `max-age` and `s-maxage` on the answer. The History tab groups
+  the events of a path with the same groups (`groupOfLayer`), leaving out the
+  images that do not touch it.
 - Environment: no layer is read, only `config.config.Env` and the `ENV` steps of
   the history. `buildEnvHistory` replays the steps in order and expands each
   instruction against the environment from before it (BuildKit records

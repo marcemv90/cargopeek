@@ -170,7 +170,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
         <CompareTab image={image} owners={owners} store={store} states={states} active={tab === 'compare'} view={compareView} onView={setCompareView} onHistory={openHistory} />
       </section>
       <section role="tabpanel" id="panel-history" aria-labelledby="tab-history" hidden={tab !== 'history'}>
-        <HistoryTab image={image} owners={owners} store={store} states={states} active={tab === 'history'} view={historyView} onView={setHistoryView} />
+        <HistoryTab image={image} owners={owners} store={store} states={states} active={tab === 'history'} bases={bases} view={historyView} onView={setHistoryView} />
       </section>
       <section role="tabpanel" id="panel-environment" aria-labelledby="tab-environment" hidden={tab !== 'environment'}>
         <EnvTab vars={envVars} />

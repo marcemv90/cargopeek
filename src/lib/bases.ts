@@ -98,6 +98,9 @@ export function groupLayers(matches: readonly Match[], total: number): BaseGroup
   return groups;
 }
 
+// The group a layer (by index) belongs to, or -1 when there are no groups.
+export const groupOfLayer = (groups: readonly BaseGroup[], layer: number): number => groups.findIndex((g) => layer >= g.from && layer < g.to);
+
 // Which group each step belongs to. A step that owns a layer goes with that
 // layer. A metadata step (ENV, CMD, LABEL...) has none, and sits between two
 // layers that may belong to different images, so it goes to the one whose layer
