@@ -255,6 +255,24 @@ function commentAt(line: string): number {
   return line.length;
 }
 
+// `${NAME:?message}`, `${NAME:-default}`, `${NAME:0:4}`: a shell parameter
+// expansion, where what follows the name is an operator and not an assignment.
+// The message of `:?`, the alternative of `:+` and the offset of `:0:4` are text
+// for a person or for the script, never a credential, but the default of `:-`
+// and `:=` is a literal the script falls back on. Gives the span of what to
+// judge (the default, without the operator and the closing brace), or null.
+function expansionValue(line: string, name: [number, number], group: number, start: number, end: number): [number, number] | null {
+  if (line.slice(name[0] - 2, name[0]) !== '${') return [start, end];
+  // A quoted value after the name is not a form the shell reads.
+  if (group !== 4) return null;
+  if (line[name[1]] === ':') {
+    if (line[start] !== '-' && line[start] !== '=') return null;
+    start++;
+  }
+  const close = line.indexOf('}', start);
+  return [start, close >= 0 && close < end ? close : end];
+}
+
 function settings(text: string): Candidate[] {
   const found: Candidate[] = [];
   const take = (pattern: RegExp, valueGroups: number[], line: string, offset: number, limit: number) => {
@@ -262,11 +280,18 @@ function settings(text: string): Candidate[] {
     for (let m: RegExpExecArray | null, tries = 0; (m = pattern.exec(line)) && m.index < limit && tries < MAX_TRIES; tries++) {
       const group = valueGroups.find((g) => m![g] !== undefined);
       if (group === undefined) continue;
-      if (!isSettingSecret(m[1], m[group], group === 4)) continue;
-      // `$token = $next` in a script is a variable, only a quoted value is a literal.
-      if (group === 4 && line[(m.indices![1]?.[0] ?? 1) - 1] === '$') continue;
-      const [start, end] = m.indices![group] ?? [-1, -1];
+      let [start, end] = m.indices![group] ?? [-1, -1];
       if (start < 0) continue;
+      const name = m.indices![1];
+      if (!name) continue;
+      if (pattern === ASSIGNMENT) {
+        const span = expansionValue(line, name, group, start, end);
+        if (!span) continue;
+        [start, end] = span;
+      }
+      if (!isSettingSecret(m[1], line.slice(start, end), group === 4)) continue;
+      // `$token = $next` in a script is a variable, only a quoted value is a literal.
+      if (group === 4 && line[name[0] - 1] === '$') continue;
       found.push({ rule: 'config-secret', severity: 'high', start: offset + start, end: offset + end, masked: MASK });
     }
   };

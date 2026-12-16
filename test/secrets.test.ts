@@ -207,6 +207,35 @@ describe('settings in configuration files', () => {
     expect(rules('app/run.sh', 'PASSWORD=Sup3rS3cret\n')).toEqual(['config-secret']);
   });
 
+  // `${NAME:?message}` makes a script stop when the variable is empty, the
+  // message is text for a person. Entrypoints of database images are full of them.
+  test('a shell parameter expansion is not an assignment', () => {
+    const quiet = [
+      ': "${MYSQL_PASSWORD:?Need to set MYSQL_PASSWORD non-empty}"',
+      ': "${MYSQL_ROOT_PASSWORD:?Need to set MYSQL_ROOT_PASSWORD non-empty}"',
+      '${DB_PASSWORD?Need a password}',
+      'echo "${API_TOKEN:0:4}"',
+      'ARGS="${DB_PASSWORD:+--password $DB_PASSWORD}"',
+      'x="${DB_PASSWORD:-$OTHER_PASSWORD}"',
+      'x="${DB_PASSWORD:=$OTHER_PASSWORD}"',
+      'x="${DB_PASSWORD:-}"',
+      'x="${DB_PASSWORD:-changeme}"',
+    ];
+    for (const line of quiet) expect(rules('usr/local/bin/entrypoint.sh', `${line}\n`), line).toEqual([]);
+    expect(rules('usr/local/bin/entrypoint.sh', quiet.join('\n') + '\n')).toEqual([]);
+  });
+
+  test('the default of an expansion is a literal, and is reported without its operator', () => {
+    for (const [line, snippet] of [
+      ['x="${DB_PASSWORD:-Sup3rS3cret}"', 'x="${DB_PASSWORD:-****}"'],
+      [': "${DB_PASSWORD:=Sup3rS3cret}"', ': "${DB_PASSWORD:=****}"'],
+      ['x="${DB_PASSWORD=Sup3rS3cret}"', 'x="${DB_PASSWORD=****}"'],
+    ]) {
+      const hits = scanText('usr/local/bin/entrypoint.sh', `${line}\n`);
+      expect(hits.map((h) => [h.rule, h.snippet]), line).toEqual([['config-secret', snippet]]);
+    }
+  });
+
   test('files that every distribution ships with samples are skipped', () => {
     expect(scanFile('etc/nsswitch.conf', new TextEncoder().encode('passwd: files\ngroup: files\n'))).toEqual([]);
     expect(scanFile('etc/ssl/openssl.cnf', new TextEncoder().encode('secret = pass:insta\n'))).toEqual([]);

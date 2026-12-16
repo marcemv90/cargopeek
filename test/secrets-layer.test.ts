@@ -47,6 +47,21 @@ test('a layer reports the secrets its files hold, and only a masked sample', asy
   expect(result.passwd).toContain('root:x:0:0');
 });
 
+test('the checks at the top of an entrypoint are not passwords', async () => {
+  // What the entrypoints of database images start with: `:` runs nothing, the
+  // expansion stops the script with its message when the variable is empty.
+  const check = (name: string) => `: "\${${name}:?Need to set ${name} non-empty}"`;
+  const result = await index({
+    'usr/local/bin/entrypoint.sh': ['#!/usr/bin/env bash', 'set -e', check('MYSQL_USER'), check('MYSQL_PASSWORD'), check('MYSQL_ROOT_PASSWORD'), 'exec "$@"', ''].join('\n'),
+    // A literal default is still a password in the image.
+    'usr/local/bin/backup.sh': `#!/bin/sh\n${check('MYSQL_ROOT_PASSWORD')}\n: "\${DB_PASSWORD:=Sup3rS3cret}"\n`,
+  });
+  expect(result.secrets.map((h) => [h.path, h.rule, h.line, h.snippet])).toEqual([
+    ['usr/local/bin/backup.sh', 'config-secret', 3, ': "${DB_PASSWORD:=****}"'],
+  ]);
+  expect(JSON.stringify(result.secrets)).not.toContain('Sup3rS3cret');
+});
+
 test('a large or binary file is not read, but its name still counts', async () => {
   const result = await index({
     'home/app/.ssh/id_ed25519': Buffer.alloc(300 << 10, 'a'),
