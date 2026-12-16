@@ -91,7 +91,8 @@ No emojis.
   package lists of the layers with whiteouts, group by source package),
   `versions` (deb, apk, semver, PEP 440 comparison), `osv` (API client, record
   parsing, record loader), `findings` (records to findings, fixed version, CVE
-  merge), `scan` (inventory to findings), `cache` (IndexedDB: `layers` and
+  merge), `scan` (inventory to findings), `groups` (findings by component or by
+  layer, the upgrade that settles a component), `cache` (IndexedDB: `layers` and
   `vulns` stores).
 - `src/styles.css`: all styling, Primer tokens only. `src/theme.css`:
   generated, do not edit. `public/theme.js`: applies the saved theme before
@@ -177,7 +178,15 @@ No emojis.
   `querybatch` only returns ids, so every id is fetched (`/v1/vulns/{id}`) and
   cached by id and `modified`. A fix is the nearest `fixed` event above the
   installed version (`fixedVersion`), which needs the per-ecosystem comparison in
-  `versions.ts`. Findings are merged by CVE across records (GHSA, DSA, USN...).
+  `versions.ts`. Findings are merged by CVE across records (GHSA, DSA, USN...); a
+  record that bundles several CVEs (DSA-1819-1 lists 8) counts for each, and the
+  title comes from the record about that CVE alone (`DEBIAN-CVE-*`), not from the
+  bundle. The layer that "introduces" a finding is `Component.layer`, the first
+  layer with the exact name and version, not the layer of the package database
+  file (dpkg `status` is rewritten by every layer). The tab has three views over
+  the same findings (vulnerability, component, layer); the filters apply before
+  grouping, and the "clean components" of the component view come from the whole
+  scan so a filter never makes a component look clean.
 - Layers carry numeric uid and gid, and usually no names. Names come from the
   last `/etc/passwd` and `/etc/group` any layer wrote, read by the worker while
   indexing. In the Layers tab that is best effort: names appear once a layer
@@ -242,15 +251,19 @@ Vulnerabilities tab (v0.2, first slice, branch after PR #3):
   inventory (dpkg, apk, Python, npm, os-release), asks `api.osv.dev` from the
   browser, lists CVEs with title, link to cve.org, a "How to fix" link (distro
   tracker, GHSA or the record's advisory) and the version that fixes it.
-  Not yet: severity, filters by layer or package type, rpm, Java, Go, "resolved
-  in a later layer", an off switch for self-hosted instances.
-- Verified in the sandbox: typecheck, 80 unit tests (parsers, whiteouts, version
-  comparison, OSV client with a fake `fetch`, findings, links), a real `tar`
+  Group by vulnerability, component or layer, and a link on each finding to the
+  layer that introduces it (opens it in the Files tab).
+  Not yet: severity, filter by package type, rpm, Java, Go, "resolved in a later
+  layer", an off switch for self-hosted instances.
+- Verified in the sandbox: typecheck, 85 unit tests (parsers, whiteouts, version
+  comparison, OSV client with a fake `fetch`, findings, grouping, links), a real `tar`
   through the layer indexer, the tab in `vite preview` with the production CSP
   and no violations (real layers of `gcr.io/distroless/static-debian12`,
   `mcr.microsoft.com/dotnet/runtime-deps:8.0-alpine` and
   `mcr.microsoft.com/azurelinux/base/core:3.0` for the rpm notice; OSV answers
-  faked in the browser), and `parseVuln` plus `fixedVersion` over 32 real OSV
+  faked in the browser; the three views, the layer link into the Files tab and
+  the filters were driven the same way on distroless), and `parseVuln` plus
+  `fixedVersion` over 32 real OSV
   records taken from osv-scanner's test data (Debian DSA/DLA, Alpine, PyPI, npm).
 - NOT verified: any call to the real `api.osv.dev`, because the sandbox network
   does not allow it. Check these first: (1) browser CORS on `POST /v1/querybatch`
@@ -290,9 +303,9 @@ Findings from the real-registry runs:
 ## Roadmap
 1. v0.2: vulnerabilities (priority for Marcelo). First slice done (see Status).
    Next: verify against the real OSV API; severity (CVSS or `database_specific`)
-   and filters by severity, layer and package type; rpm sqlite and JARs nested
-   in WAR/EAR; "introduced by layer N" is partly there (first layer with the
-   exact version), "resolved by a later layer" is not; an off switch or another
+   and filters by severity and package type; rpm sqlite and JARs nested in
+   WAR/EAR; "introduced by layer N" is done (`Component.layer`, views by layer
+   and component), "resolved by a later layer" is not; an off switch or another
    OSV URL for self-hosted instances on closed networks.
 2. Dependencies tab, tag comparison, wasted space.
 3. Local `docker save` tar upload (no gateway needed).

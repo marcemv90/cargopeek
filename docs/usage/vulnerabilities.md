@@ -63,10 +63,15 @@ Newest CVE first. Each row has:
 
 - **The id and title.** The CVE when the advisory has one, otherwise the id of
   the advisory (for example a GitHub advisory `GHSA-...`). Distribution and
-  project advisories for the same CVE are merged into one row. The title is the
-  summary of the advisory, or the first sentence of its description.
-- **The component** and its installed version, the packages it comes from, and
-  the layer badge.
+  project advisories for the same CVE are merged into one row, and an advisory
+  that bundles several CVEs (a Debian DSA, an Ubuntu USN) counts for each of them.
+  The title is the summary of the advisory, or the first sentence of its
+  description.
+- **The component** and its installed version, and the packages it comes from.
+- **The layer that introduces it.** *Introduced in* shows the layer number and
+  the Dockerfile instruction of the layer that first brought in that exact
+  version of the component. Click it to open the files that layer changes in the
+  [Files tab](files.md).
 - **The fix.** *Upgrade to X* when an advisory names a version that fixes it,
   chosen as the nearest one above the installed version (projects that fix older
   branches list several). *No fix available* when no such version is known.
@@ -82,6 +87,39 @@ Newest CVE first. Each row has:
 
 Use the filter to search by CVE, package or title, and **Only with a fix** to hide
 what cannot be fixed by upgrading.
+
+### Three views
+
+**Group by** changes how the same findings are arranged:
+
+| View | One entry per | What it answers |
+| --- | --- | --- |
+| **Vulnerability** | CVE and component | The whole image at a glance, newest CVE first. |
+| **Component** | Component with vulnerabilities | How exposed is this package, and what single upgrade settles it. |
+| **Layer** | Layer that introduces a vulnerable component | Which build step to change. |
+
+In the **Component** view, the most affected components come first. Each shows
+how many vulnerabilities it has and, when fixes exist, **Upgrade to X fixes all**
+or **fixes N of M**: the highest of the fixed versions, which also includes the
+lower ones. Click a component to list its CVEs. Tick **Components without
+vulnerabilities** to include the ones that came out clean, so a package you look
+for is there either way.
+
+In the **Layer** view, layers are in build order, with their instruction and a
+**Browse files** button. Click a layer to list the vulnerabilities it brings in
+and the component each belongs to.
+
+Typing in the filter opens every group, so a match is never hidden in a closed
+one.
+
+### What "introduces" means
+
+A vulnerability is attributed to the first layer where the installed version of
+the component appears. That is the layer to change to get rid of it: a base image
+layer if the package comes with the base, a later `RUN apt-get install` if you
+added it. It says nothing about when the CVE was published or found. It also
+reflects the final image only: a vulnerable version that a later layer replaced
+or removed is not listed.
 
 ## Privacy
 

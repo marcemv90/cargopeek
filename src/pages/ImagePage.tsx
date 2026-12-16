@@ -146,7 +146,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
         <FilesTab image={image} owners={owners} store={store} states={states} active={tab === 'files'} view={filesView} onView={setFilesView} />
       </section>
       <section role="tabpanel" id="panel-vulnerabilities" aria-labelledby="tab-vulnerabilities" hidden={tab !== 'vulnerabilities'}>
-        <VulnerabilitiesTab owners={owners} states={states} scan={scan} onScan={startScan} />
+        <VulnerabilitiesTab owners={owners} states={states} scan={scan} onScan={startScan} onOpenLayer={openLayer} />
       </section>
       <section role="tabpanel" id="panel-config" aria-labelledby="tab-config" hidden={tab !== 'config'}>
         <ConfigTab config={config} />

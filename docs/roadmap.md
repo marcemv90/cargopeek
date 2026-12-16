@@ -10,10 +10,10 @@ each one. What comes next:
 
 - **More package sources:** `rpm` (including the SQLite database), Java archives
   (including JARs nested in WAR and EAR files), Go and Rust binaries.
-- **Severity,** and **filters** by severity, by layer and by package type.
-- **Where it came from.** A vulnerability is introduced by the first layer that
-  carries the affected version, and is marked resolved if a later layer upgrades
-  or removes the package.
+- **Severity,** and **filters** by severity and by package type.
+- **Resolved vulnerabilities.** The tab already shows the layer that introduces
+  each vulnerability. Marking one as resolved when a later layer upgrades or
+  removes the package is still to do.
 - **A way to turn it off,** or to point it at another OSV server, for a
   self-hosted instance in a closed network.
 
