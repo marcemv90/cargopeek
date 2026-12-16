@@ -1,4 +1,4 @@
-import { CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
+import { CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, LockIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -12,6 +12,7 @@ import { HistoryTab } from '../components/HistoryTab';
 import type { HistoryView } from '../components/HistoryTab';
 import { LayersTab } from '../components/LayersTab';
 import { SearchForm } from '../components/SearchForm';
+import { SecretsTab } from '../components/SecretsTab';
 import { TagsTab } from '../components/TagsTab';
 import { VulnerabilitiesTab } from '../components/VulnerabilitiesTab';
 import { CopyButton } from '../components/ui/CopyButton';
@@ -26,6 +27,7 @@ import { loadImage } from '../lib/load';
 import type { LoadedImage } from '../lib/load';
 import { DOCKER_HUB, formatRef, parseRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
+import { fileFindings, scanEnv, scanHistory } from '../lib/secrets';
 import { imageLink } from '../links';
 import { Home } from './Home';
 
@@ -36,6 +38,7 @@ const TABS = [
   { id: 'history', label: 'History', icon: <HistoryIcon /> },
   { id: 'environment', label: 'Environment', icon: <TerminalIcon /> },
   { id: 'vulnerabilities', label: 'Vulnerabilities', icon: <ShieldIcon /> },
+  { id: 'secrets', label: 'Secrets', icon: <LockIcon /> },
   { id: 'config', label: 'Config', icon: <GearIcon /> },
   { id: 'tags', label: 'Tags', icon: <TagIcon /> },
 ] as const;
@@ -96,6 +99,12 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
   const [historyView, setHistoryView] = useState<HistoryView>({ query: '', path: null });
   const envVars = useMemo(() => buildEnvHistory(steps, config.config?.Env), [steps, config]);
   const { store, states } = useLayerStore(image, owners);
+  // What the config alone shows. The files add theirs once every layer is read.
+  const baseSecrets = useMemo(() => [...scanEnv(envVars), ...scanHistory(config.history ?? [], steps)], [envVars, config, steps]);
+  const fileSecrets = useMemo(() => {
+    const ready = states.filter((s) => s.status === 'ready');
+    return states.length > 0 && ready.length === states.length ? fileFindings(ready).length : null;
+  }, [states]);
   const bases = useBaseImages(image, layers, config.config?.Labels?.[BASE_LABEL]);
   const { scan, start: startScan } = useVulnScan(store, states);
 
@@ -156,6 +165,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
               {t.id === 'layers' && <span className="counter">{owners.length}</span>}
               {t.id === 'environment' && <span className="counter">{envVars.length}</span>}
               {t.id === 'vulnerabilities' && scan.status === 'done' && <span className="counter">{scan.result.findings.length.toLocaleString()}</span>}
+              {t.id === 'secrets' && fileSecrets !== null && <span className="counter">{(baseSecrets.length + fileSecrets).toLocaleString()}</span>}
             </span>
           </button>
         ))}
@@ -177,6 +187,9 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
       </section>
       <section role="tabpanel" id="panel-vulnerabilities" aria-labelledby="tab-vulnerabilities" hidden={tab !== 'vulnerabilities'}>
         <VulnerabilitiesTab owners={owners} states={states} scan={scan} onScan={startScan} onOpenLayer={openLayer} />
+      </section>
+      <section role="tabpanel" id="panel-secrets" aria-labelledby="tab-secrets" hidden={tab !== 'secrets'}>
+        <SecretsTab image={image} owners={owners} steps={steps} base={baseSecrets} store={store} states={states} active={tab === 'secrets'} onOpenLayer={openLayer} onHistory={openHistory} />
       </section>
       <section role="tabpanel" id="panel-config" aria-labelledby="tab-config" hidden={tab !== 'config'}>
         <ConfigTab config={config} />

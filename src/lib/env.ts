@@ -181,10 +181,19 @@ export function listDelta(before: string, after: string, separator = ':'): { add
   return added.length || removed.length ? { added, removed } : null;
 }
 
-const SECRET_NAME = /(^|_)(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIALS?)(_|$)/i;
-// A name that ends like this points at the credential (a file, a URL) or
-// switches something, it is not the credential itself.
-const POINTER_NAME = /_(FILE|FILES|PATH|DIR|DIRECTORY|CONFIG|URL|URI|HOST|PORT|ENABLED|MODE)$/i;
+const SECRET_NAME = /(^|_)(PASSWORD|PASSWD|PASS|SECRET|TOKEN|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|SIGNING_?KEY|ENCRYPTION_?KEY|MASTER_?KEY|CREDENTIALS?)(_|$)/i;
+// A name that ends like this points at the credential (a file, a URL), says
+// what kind or how long it is, or switches something: it is not the credential
+// itself. "ID" is not here on purpose, a client secret id is still a secret.
+const POINTER_NAME = new RegExp(
+  `_(${[
+    'FILE', 'FILES', 'PATH', 'DIR', 'DIRECTORY', 'CONFIG', 'URL', 'URI', 'HOST', 'PORT', 'ENABLED', 'MODE', 'TYPE', 'NAME', 'TTL', 'EXPIRY',
+    'EXPIRES', 'EXPIRATION', 'LIFETIME', 'ENDPOINT', 'LENGTH', 'PREFIX', 'HEADER', 'FIELD', 'PARAM', 'PARAMETER', 'CLAIM', 'REF', 'POLICY',
+    'PROMPT', 'LABEL', 'MIN', 'MAX', 'SIZE', 'STORE', 'MANAGER', 'ENCODER', 'ALGORITHM', 'ALGO', 'ATTEMPTS', 'COUNT', 'DAYS', 'AGE',
+    'INTERVAL', 'TIMEOUT', 'RETRIES', 'ITERATIONS', 'REQUIRED', 'REGEX', 'PATTERN', 'FORMAT', 'PROVIDER', 'VALIDATOR', 'SOURCE', 'LOCATION',
+  ].join('|')})$`,
+  'i',
+);
 
 // Names that usually hold a credential. A variable in an image is readable by
 // anyone who can pull it. A guess from the name: it flags, it does not prove.

@@ -22,9 +22,14 @@ interface Props {
   purpose: string;
   // The layers, base first, once every one of them is read.
   children: (layers: readonly ReadyState[]) => ReactNode;
+  // What to show while they are not: gets the loading card (or the retry, or the
+  // size warning) to place where it wants. A tab with something to say before
+  // the layers are read uses it. Return the same component as `children` does
+  // and its state survives the moment the layers arrive.
+  partial?: (status: ReactNode) => ReactNode;
 }
 
-export function LayersGate({ owners, store, states, active, purpose, children }: Props) {
+export function LayersGate({ owners, store, states, active, purpose, children, partial }: Props) {
   const [confirmed, setConfirmed] = useState(false);
   // The content mounts the first time the tab is shown and stays, so its own
   // work does not run for a tab nobody opened.
@@ -48,27 +53,25 @@ export function LayersGate({ owners, store, states, active, purpose, children }:
   if (!owners.length) return <div className="box"><p className="empty">This image has no layers.</p></div>;
   if (!active && !seen) return null;
   if (layers) return <>{children(layers)}</>;
-  if (busy) return <LoadProgress owners={owners} states={states} />;
-  if (failed && failed.status === 'error') {
-    return (
-      <div className="error-box">
-        <p>{failed.message}</p>
-        <button className="btn" onClick={() => store?.loadAll()}>Retry</button>
-      </div>
-    );
-  }
-  if (needsConfirm) {
-    return (
-      <div className="box">
-        <div className="box-body">
-          <p>{purpose} needs to download {formatSize(remaining)} of layers.</p>
-          <p className="muted">Every layer is read in your browser and cached for next time.</p>
-          <div className="step-actions">
-            <button className="btn btn-primary" onClick={() => setConfirmed(true)}>Load files</button>
-          </div>
+  const status = busy ? (
+    <LoadProgress owners={owners} states={states} />
+  ) : failed && failed.status === 'error' ? (
+    <div className="error-box">
+      <p>{failed.message}</p>
+      <button className="btn" onClick={() => store?.loadAll()}>Retry</button>
+    </div>
+  ) : needsConfirm ? (
+    <div className="box">
+      <div className="box-body">
+        <p>{purpose} needs to download {formatSize(remaining)} of layers.</p>
+        <p className="muted">Every layer is read in your browser and cached for next time.</p>
+        <div className="step-actions">
+          <button className="btn btn-primary" onClick={() => setConfirmed(true)}>Load files</button>
         </div>
       </div>
-    );
-  }
-  return <LoadProgress owners={owners} states={states} />;
+    </div>
+  ) : (
+    <LoadProgress owners={owners} states={states} />
+  );
+  return partial ? <>{partial(status)}</> : status;
 }

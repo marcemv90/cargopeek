@@ -3,6 +3,7 @@
 import { parseApkInstalled, parseDpkgStatus, parseNpmManifest, parsePythonInfo, pythonSource, sourceKind } from './packages';
 import type { PackageSource } from './packages';
 import type { IndexResult } from './protocol';
+import { isNoise, scanFile, shouldScanContent } from './secrets';
 import { readTar } from './tar';
 
 // /etc/passwd and /etc/group are small. Anything bigger is not read.
@@ -12,11 +13,13 @@ const MAX_OS_RELEASE = 64 << 10;
 const MAX_MANIFEST = 1 << 20;
 // The dpkg database of a large image is a few megabytes.
 const MAX_DATABASE = 64 << 20;
+// Hits kept for one layer. A layer that is a pile of keys is not worth more.
+const MAX_SECRETS = 2000;
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 export async function indexLayerStream(stream: ReadableStream<Uint8Array>): Promise<IndexResult> {
-  const result: IndexResult = { entries: [], passwd: null, group: null, osRelease: null, packages: [] };
+  const result: IndexResult = { entries: [], passwd: null, group: null, osRelease: null, packages: [], secrets: [] };
   const python = new Set<string>();
   // /etc/os-release is usually a link to /usr/lib/os-release. When both are
   // regular files, /etc wins.
@@ -34,15 +37,28 @@ export async function indexLayerStream(stream: ReadableStream<Uint8Array>): Prom
     }
 
     if (entry.type !== 'file') return;
-    if (entry.size <= MAX_ACCOUNTS) {
-      if (entry.path === 'etc/passwd') result.passwd = text(await readContent());
-      else if (entry.path === 'etc/group') result.group = text(await readContent());
-    }
+    const accounts = entry.size <= MAX_ACCOUNTS && (entry.path === 'etc/passwd' || entry.path === 'etc/group');
     const kind = sourceKind(entry.path);
-    if (!kind) return;
     const limit = kind === 'os-release' ? MAX_OS_RELEASE : kind === 'npm' ? MAX_MANIFEST : MAX_DATABASE;
-    if (entry.size > limit) return;
-    const content = text(await readContent());
+    const packages = kind !== null && entry.size <= limit;
+    const secrets = result.secrets.length < MAX_SECRETS && shouldScanContent(entry.path, entry.size);
+    if (!accounts && !packages && !secrets) {
+      // A file read by nobody still tells by its name (an `id_rsa`).
+      if (!isNoise(entry.path)) result.secrets.push(...scanFile(entry.path, null));
+      return;
+    }
+
+    // A file is read once and used by everyone who wants it.
+    const bytes = await readContent();
+    if (secrets) result.secrets.push(...scanFile(entry.path, bytes));
+    else if (!isNoise(entry.path)) result.secrets.push(...scanFile(entry.path, null));
+    if (accounts) {
+      const content = text(bytes);
+      if (entry.path === 'etc/passwd') result.passwd = content;
+      else result.group = content;
+    }
+    if (!packages) return;
+    const content = text(bytes);
     if (kind === 'os-release') {
       if (entry.path.startsWith('etc/')) osEtc = content;
       else osUsr = content;

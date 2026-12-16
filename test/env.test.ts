@@ -101,7 +101,8 @@ test('shows what a change added to a list', () => {
 });
 
 test('flags names that usually hold a credential', () => {
-  for (const name of ['API_KEY', 'APIKEY', 'DB_PASSWORD', 'GITHUB_TOKEN', 'secret', 'AWS_ACCESS_KEY_ID', 'PRIVATE_KEY']) expect(looksSecret(name), name).toBe(true);
-  for (const name of ['PATH', 'KEYBOARD', 'TOKENIZER_MODE', 'PYTHON_VERSION', 'SECRETARY', 'DOCKER_CREDENTIAL_GCR_CONFIG', 'DB_PASSWORD_FILE', 'VAULT_TOKEN_PATH']) expect(looksSecret(name), name).toBe(false);
+  for (const name of ['API_KEY', 'APIKEY', 'DB_PASSWORD', 'GITHUB_TOKEN', 'secret', 'AWS_ACCESS_KEY_ID', 'PRIVATE_KEY', 'DB_PASS', 'SMTP_PASS', 'JWT_SIGNING_KEY', 'MASTER_KEY', 'SECRET_KEY_BASE', 'CLIENT_SECRET_ID']) expect(looksSecret(name), name).toBe(true);
+  for (const name of ['PATH', 'KEYBOARD', 'TOKENIZER_MODE', 'PYTHON_VERSION', 'SECRETARY', 'DOCKER_CREDENTIAL_GCR_CONFIG', 'DB_PASSWORD_FILE', 'VAULT_TOKEN_PATH',
+    'PASSWORD_MIN_LENGTH', 'TOKEN_TTL', 'TOKEN_TYPE', 'SECRET_NAME', 'PASSWORD_ENCODER', 'MAX_PASSWORD_ATTEMPTS', 'PASSWORD_POLICY', 'COMPASS', 'BYPASS_CACHE']) expect(looksSecret(name), name).toBe(false);
   expect(looksSecret('DB_PASSWORD', '')).toBe(false);
 });
