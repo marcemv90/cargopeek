@@ -53,7 +53,11 @@ No emojis.
   on `$BUILDPLATFORM`, runtime `node:22-alpine`, non-root, read-only capable.
 - `.github/workflows/`: `ci.yml` (typecheck, tests, builds, Docker smoke
   test), `docker.yml` (multi-arch push to GHCR from `main` and `v*.*.*` tags),
-  `docs.yml` (mkdocs strict build, GitHub Pages deploy from `main`).
+  `docs.yml` (mkdocs strict build, GitHub Pages deploy from `main`). `ci.yml`
+  and `docker.yml` log in to Docker Hub when the secrets `DOCKERHUB_USERNAME` and
+  `DOCKERHUB_TOKEN` exist (Docker Hub answers 429 to anonymous pulls from the
+  shared runner IPs: BuildKit, QEMU and the `node` image); without them they run
+  anonymous. Dependabot PRs need the same two as Dependabot secrets.
   `.github/dependabot.yml` bumps actions, npm, Docker and the docs pins.
 - `docs/`, `mkdocs.yml`: product documentation (MkDocs Material, pinned in
   `docs/requirements.txt`). `scripts/docs-screenshots.mjs` regenerates
