@@ -3,3 +3,6 @@ dist/
 .vercel/
 .env*
 *.tsbuildinfo
+dist-server/
+site/
+.venv-docs/
