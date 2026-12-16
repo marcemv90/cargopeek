@@ -34,6 +34,8 @@ interface Props {
 }
 
 export function SecretsTab({ image, owners, steps, base, store, states, active, onOpenLayer, onHistory }: Props) {
+  // An image with no layers (a config only image) still has an environment.
+  if (!owners.length) return <Report image={image} owners={owners} steps={steps} base={base} layers={[]} status={null} onOpenLayer={onOpenLayer} onHistory={onHistory} />;
   // The same component in both branches, so what the person chose stays when
   // the layers arrive and the findings in the files join the list.
   return (
