@@ -1,10 +1,11 @@
-import { CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon } from '@primer/octicons-react';
+import { CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { CompareTab } from '../components/CompareTab';
 import type { CompareView } from '../components/CompareTab';
 import { ConfigTab } from '../components/ConfigTab';
+import { EnvTab } from '../components/EnvTab';
 import { FilesTab } from '../components/FilesTab';
 import type { FilesView } from '../components/FilesTab';
 import { HistoryTab } from '../components/HistoryTab';
@@ -18,6 +19,7 @@ import { SelectMenu } from '../components/ui/SelectMenu';
 import { useLayerStore } from '../hooks/useLayerStore';
 import { useVulnScan } from '../hooks/useVulnScan';
 import type { OwnerStep } from '../hooks/useLayerStore';
+import { buildEnvHistory } from '../lib/env';
 import { formatSize, platformName } from '../lib/image';
 import { loadImage } from '../lib/load';
 import type { LoadedImage } from '../lib/load';
@@ -31,6 +33,7 @@ const TABS = [
   { id: 'files', label: 'Files', icon: <FileDirectoryIcon /> },
   { id: 'compare', label: 'Compare', icon: <DiffIcon /> },
   { id: 'history', label: 'History', icon: <HistoryIcon /> },
+  { id: 'environment', label: 'Environment', icon: <TerminalIcon /> },
   { id: 'vulnerabilities', label: 'Vulnerabilities', icon: <ShieldIcon /> },
   { id: 'config', label: 'Config', icon: <GearIcon /> },
   { id: 'tags', label: 'Tags', icon: <TagIcon /> },
@@ -90,6 +93,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
   // Starts on the last layer against the one before it.
   const [compareView, setCompareView] = useState<CompareView>(() => ({ from: Math.max(0, owners.length - 2), to: Math.max(0, owners.length - 1), status: 'all', query: '', open: null }));
   const [historyView, setHistoryView] = useState<HistoryView>({ query: '', path: null });
+  const envVars = useMemo(() => buildEnvHistory(steps, config.config?.Env), [steps, config]);
   const { store, states } = useLayerStore(image, owners);
   const { scan, start: startScan } = useVulnScan(store, states);
 
@@ -148,6 +152,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
               {t.icon}
               {t.label}
               {t.id === 'layers' && <span className="counter">{owners.length}</span>}
+              {t.id === 'environment' && <span className="counter">{envVars.length}</span>}
               {t.id === 'vulnerabilities' && scan.status === 'done' && <span className="counter">{scan.result.findings.length.toLocaleString()}</span>}
             </span>
           </button>
@@ -164,6 +169,9 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
       </section>
       <section role="tabpanel" id="panel-history" aria-labelledby="tab-history" hidden={tab !== 'history'}>
         <HistoryTab image={image} owners={owners} store={store} states={states} active={tab === 'history'} view={historyView} onView={setHistoryView} />
+      </section>
+      <section role="tabpanel" id="panel-environment" aria-labelledby="tab-environment" hidden={tab !== 'environment'}>
+        <EnvTab vars={envVars} />
       </section>
       <section role="tabpanel" id="panel-vulnerabilities" aria-labelledby="tab-vulnerabilities" hidden={tab !== 'vulnerabilities'}>
         <VulnerabilitiesTab owners={owners} states={states} scan={scan} onScan={startScan} onOpenLayer={openLayer} />

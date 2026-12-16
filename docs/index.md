@@ -35,6 +35,11 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
     removes it, with a diff of each version. Finds files that are gone from the
     final image too.
 
+- **[Environment](usage/environment.md)**
+
+    The environment variables of the image, the step that set each one, and how
+    a variable changed across the build. Flags names that look like secrets.
+
 - **[Vulnerabilities](usage/vulnerabilities.md)**
 
     The known CVEs of the system, Python and npm packages in the image, with a

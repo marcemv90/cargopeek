@@ -73,8 +73,9 @@ No emojis.
   path), `FileDiff` (headers and line diff of one path, shared by both),
   `LayersGate` (loading card, size warning and retry until every layer is read;
   Files, Compare and History render inside it), `layerOptions` (menu rows for
-  picking a layer), `VulnerabilitiesTab`, `ConfigTab`, `TagsTab`, `op.ts`
-  (colour group of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
+  picking a layer), `EnvTab` (variables and how each changed, no layers
+  needed), `VulnerabilitiesTab`, `ConfigTab`, `TagsTab`, `op.ts` (colour group
+  of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
   dropdown, replaces native selects), `ProgressBar`, `CopyButton`, `ThemeMenu`.
 - `src/hooks/`: `useLayerStore` (one `LayerStore` per image, via
   `useSyncExternalStore`), `useThroughput` (download speed), `useVulnScan`
@@ -88,6 +89,7 @@ No emojis.
   layer's tar stream to an `IndexResult`: entries, account files, os-release and
   package lists; the worker calls it), `protocol` (worker messages),
   `layer-store` (shared, prioritised layer queue),
+  `env` (ENV steps replayed into variables with their history),
   `summary` (what one layer writes), `compare` (filesystem after any layer,
   changes between two layers, history of one path, path index and search),
   `diff` (Myers line diff into unified hunks), `contents` (text of a file in a
@@ -219,6 +221,16 @@ No emojis.
   last `/etc/passwd` and `/etc/group` any layer wrote, read by the worker while
   indexing. In the Layers tab that is best effort: names appear once a layer
   with the account files has loaded.
+- Environment: no layer is read, only `config.config.Env` and the `ENV` steps of
+  the history. `buildEnvHistory` replays the steps in order and expands each
+  instruction against the environment from before it (BuildKit records
+  `ENV PATH=$PATH:/x` as written, legacy builders record it expanded and
+  unquoted). The config value always wins, so a replay that falls short
+  (a build `ARG`, odd quoting) still shows the real final value, and a variable
+  the replay made up that the config lacks is dropped. A variable with no `ENV`
+  step is shown as `default` (event with `step: null`). `looksSecret` is a guess
+  from the name only, and ignores names that point at a credential
+  (`*_FILE`, `*_PATH`, `*_CONFIG`...) and empty values.
 - Tags: a registry can hold thousands of machine-made tags (commit ids such as
   `amd64-3f9c...`, cosign `sha256-....sig`). `distroless/static-debian12` has
   18,471 tags, 24 of them real. They are hidden behind a toggle (`classifyTag`
@@ -325,6 +337,20 @@ Compare and History tabs (v0.2, second slice):
   or tags, content hashes in the index (they would make "modified" exact and
   allow "wasted space", but change the index shape: bump `CACHE_VERSION` and
   every layer is read again).
+
+Environment tab (v0.2, third slice):
+- What it does: lists the variables of the image with the step that last set
+  each one, a "changes" count, a possible-secret flag, an expandable evolution
+  per variable (added or modified at each `ENV` step, entries added or removed
+  for `:` lists such as `PATH`), an "As of" step menu and a name or value filter.
+  No layer download.
+- Verified in the sandbox: typecheck, 118 unit tests (parsing, expansion,
+  replay, final-value override, listing as of a step), and in `vite preview`
+  with the production CSP and no console errors, light, dark and 390 px, on the
+  fake registry with `ENV` steps (`$PATH` expansion, add then modify, an empty
+  value, a secret-looking name), and on real
+  `mcr.microsoft.com/dotnet/aspnet:8.0-alpine` and
+  `gcr.io/kaniko-project/executor`.
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test

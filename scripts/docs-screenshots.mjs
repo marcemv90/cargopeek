@@ -70,6 +70,15 @@ for (const scheme of ['light', 'dark']) {
   await page.getByLabel('Find a file').fill('apk/db');
   await shot('history-search');
 
+  // The Environment tab only needs the image config, no layers.
+  await page.getByRole('tab', { name: /Environment/ }).click();
+  await page.locator('#panel-environment .env-toggle', { hasText: 'ASPNET_VERSION' }).click();
+  await page.mouse.move(1000, 700);
+  await shot('environment');
+  await page.locator('#panel-environment').getByRole('button', { name: 'Step' }).click();
+  await shot('environment-step');
+  await page.keyboard.press('Escape');
+
   await page.getByRole('tab', { name: /Config/ }).click();
   await shot('config');
 

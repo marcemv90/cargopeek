@@ -343,7 +343,7 @@ main { padding-top: 24px; padding-bottom: 64px; }
 }
 .step-head:hover { background: var(--bgColor-muted); }
 .step-head > code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.step-head .chev { color: var(--fgColor-muted); transition: transform 0.15s; }
+.step-head .chev { color: var(--fgColor-muted); }
 .step-card.is-open .chev { transform: rotate(90deg); }
 .step-size { color: var(--fgColor-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 /* One version of a file in the History tab: the change takes the place of the size bar. */
@@ -480,6 +480,28 @@ td.detail { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-s
 .is-del .diff-code { background: var(--diffBlob-deletionLine-bgColor); }
 .is-del .diff-num { background: var(--diffBlob-deletionNum-bgColor); color: var(--diffBlob-deletionNum-fgColor); }
 
+/* Environment variables */
+
+.env-list { margin: 0; padding: 0; list-style: none; }
+.env-item { border-top: 1px solid var(--borderColor-muted); }
+.env-item:first-child { border-top: 0; }
+.env-item.is-here { background: var(--bgColor-accent-muted); }
+.env-head { display: grid; grid-template-columns: minmax(160px, 340px) minmax(0, 1fr) auto; align-items: start; gap: 4px 16px; padding: 8px 16px; }
+.env-head:hover { background: var(--bgColor-muted); }
+.env-toggle { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0; background: none; border: 0; text-align: left; cursor: pointer; }
+.env-toggle .chev { flex: none; color: var(--fgColor-muted); }
+.env-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.env-name { min-width: 0; overflow-wrap: anywhere; font: 600 12px/20px var(--cp-mono); }
+.env-value { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 20px; }
+.env-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.env-events { margin: 0; padding: 4px 16px 12px 40px; list-style: none; }
+.env-events > li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-top: 1px solid var(--borderColor-muted); }
+.env-events > li:first-child { border-top: 0; }
+.env-event-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.env-event-body > code { overflow-wrap: anywhere; white-space: pre-wrap; }
+.env-delta { margin: 0; padding: 0; list-style: none; }
+.env-delta code { overflow-wrap: anywhere; }
+
 /* Preview dialog */
 
 dialog {
@@ -565,7 +587,7 @@ dl { margin: 0; }
   background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .group-toggle.is-static { cursor: default; }
-.group-toggle .chev { flex: none; color: var(--fgColor-muted); transition: transform 0.15s; }
+.group-toggle .chev { flex: none; color: var(--fgColor-muted); }
 .group-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .group-toggle .name { font-weight: 600; }
 .group-toggle .args { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -601,6 +623,9 @@ dl { margin: 0; }
   .step-head.is-event { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
   .step-head.is-event .op { display: none; }
   .meta-row { grid-template-columns: 1fr; gap: 0; }
+  .env-head { grid-template-columns: minmax(0, 1fr); }
+  .env-side { justify-content: flex-start; }
+  .env-events { padding-left: 16px; }
   td.owner { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
   .search-field .btn { padding: 0 14px; }
   .tabs { gap: 0; }

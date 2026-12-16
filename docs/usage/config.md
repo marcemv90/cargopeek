@@ -15,7 +15,7 @@ downloads no layers.
 | User | The user the container runs as. "root (not set)" means the image does not change it. |
 | Exposed ports | Ports the image declares with `EXPOSE`. Declared, not published. |
 | Volumes | Paths declared with `VOLUME`. |
-| Environment | Variables set with `ENV`, in `NAME=value` form. |
+| Environment | Variables set with `ENV`, in `NAME=value` form. The [Environment tab](environment.md) shows the same list with the step that set each one. |
 | Labels | Image labels, in `key=value` form. OCI labels such as `org.opencontainers.image.source` usually tell you where an image is built from. |
 
 !!! warning "Environment values are shown in full"

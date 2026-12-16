@@ -81,6 +81,7 @@ nav:
       - Files: usage/files.md
       - Compare: usage/compare.md
       - History: usage/history.md
+      - Environment: usage/environment.md
       - Vulnerabilities: usage/vulnerabilities.md
       - Config: usage/config.md
       - Tags: usage/tags.md

@@ -56,7 +56,8 @@ static host does not see which images you look at.
 | [Files](files.md) | Browse the filesystem and see who owns each file. |
 | [Compare](compare.md) | See which files change between two layers, and diff them. |
 | [History](history.md) | Follow one file through every layer that changes it. |
-| [Config](config.md) | Read entrypoint, user, ports and environment. |
+| [Environment](environment.md) | See the environment variables and how each one changed across the build. |
+| [Config](config.md) | Read entrypoint, user, ports and the rest of the runtime configuration. |
 | [Tags](tags.md) | Find a tag among thousands. |
 
 ## Theme
