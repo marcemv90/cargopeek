@@ -132,3 +132,11 @@ git push origin v1.2.3
 - **Container image visibility:** the first push creates the package as private.
   In the package settings, make it public so people can pull it without logging
   in, and connect it to the repository.
+- **Docker Hub login (recommended):** the image build pulls BuildKit, QEMU and the
+  `node` base image from Docker Hub, which limits anonymous pulls per address, and
+  GitHub's runners share addresses, so `ci.yml` and `docker.yml` can fail with
+  `429 Too Many Requests`. Create a read-only access token in Docker Hub and save
+  it with your user name as the repository secrets `DOCKERHUB_USERNAME` and
+  `DOCKERHUB_TOKEN`. Both workflows log in when the secrets exist and run as
+  before when they do not. Pull requests from Dependabot do not receive the
+  repository secrets: add the same two under **Dependabot** secrets to cover them.
