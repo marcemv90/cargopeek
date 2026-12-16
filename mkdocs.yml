@@ -79,6 +79,8 @@ nav:
       - Getting started: usage/getting-started.md
       - Layers: usage/layers.md
       - Files: usage/files.md
+      - Compare: usage/compare.md
+      - History: usage/history.md
       - Vulnerabilities: usage/vulnerabilities.md
       - Config: usage/config.md
       - Tags: usage/tags.md

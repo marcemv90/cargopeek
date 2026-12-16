@@ -1,10 +1,14 @@
-import { CalendarIcon, FileDirectoryIcon, GearIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon } from '@primer/octicons-react';
+import { CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { CompareTab } from '../components/CompareTab';
+import type { CompareView } from '../components/CompareTab';
 import { ConfigTab } from '../components/ConfigTab';
 import { FilesTab } from '../components/FilesTab';
 import type { FilesView } from '../components/FilesTab';
+import { HistoryTab } from '../components/HistoryTab';
+import type { HistoryView } from '../components/HistoryTab';
 import { LayersTab } from '../components/LayersTab';
 import { SearchForm } from '../components/SearchForm';
 import { TagsTab } from '../components/TagsTab';
@@ -25,6 +29,8 @@ import { Home } from './Home';
 const TABS = [
   { id: 'layers', label: 'Layers', icon: <StackIcon /> },
   { id: 'files', label: 'Files', icon: <FileDirectoryIcon /> },
+  { id: 'compare', label: 'Compare', icon: <DiffIcon /> },
+  { id: 'history', label: 'History', icon: <HistoryIcon /> },
   { id: 'vulnerabilities', label: 'Vulnerabilities', icon: <ShieldIcon /> },
   { id: 'config', label: 'Config', icon: <GearIcon /> },
   { id: 'tags', label: 'Tags', icon: <TagIcon /> },
@@ -81,6 +87,9 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
   const [tab, setTab] = useState<Tab>('layers');
   const [filesView, setFilesView] = useState<FilesView>({ layer: null, query: '', path: '' });
   const owners = useMemo(() => steps.filter((s): s is OwnerStep => s.layer !== null), [steps]);
+  // Starts on the last layer against the one before it.
+  const [compareView, setCompareView] = useState<CompareView>(() => ({ from: Math.max(0, owners.length - 2), to: Math.max(0, owners.length - 1), status: 'all', query: '', open: null }));
+  const [historyView, setHistoryView] = useState<HistoryView>({ query: '', path: null });
   const { store, states } = useLayerStore(image, owners);
   const { scan, start: startScan } = useVulnScan(store, states);
 
@@ -94,6 +103,11 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
   const openLayer = (index: number) => {
     setFilesView((view) => ({ ...view, layer: index, query: '' }));
     setTab('files');
+  };
+
+  const openHistory = (path: string) => {
+    setHistoryView((view) => ({ ...view, path }));
+    setTab('history');
   };
 
   return (
@@ -143,7 +157,13 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
         <LayersTab steps={steps} store={store} states={states} onOpenLayer={openLayer} />
       </section>
       <section role="tabpanel" id="panel-files" aria-labelledby="tab-files" hidden={tab !== 'files'}>
-        <FilesTab image={image} owners={owners} store={store} states={states} active={tab === 'files'} view={filesView} onView={setFilesView} />
+        <FilesTab image={image} owners={owners} store={store} states={states} active={tab === 'files'} view={filesView} onView={setFilesView} onHistory={openHistory} />
+      </section>
+      <section role="tabpanel" id="panel-compare" aria-labelledby="tab-compare" hidden={tab !== 'compare'}>
+        <CompareTab image={image} owners={owners} store={store} states={states} active={tab === 'compare'} view={compareView} onView={setCompareView} onHistory={openHistory} />
+      </section>
+      <section role="tabpanel" id="panel-history" aria-labelledby="tab-history" hidden={tab !== 'history'}>
+        <HistoryTab image={image} owners={owners} store={store} states={states} active={tab === 'history'} view={historyView} onView={setHistoryView} />
       </section>
       <section role="tabpanel" id="panel-vulnerabilities" aria-labelledby="tab-vulnerabilities" hidden={tab !== 'vulnerabilities'}>
         <VulnerabilitiesTab owners={owners} states={states} scan={scan} onScan={startScan} onOpenLayer={openLayer} />

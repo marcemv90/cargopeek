@@ -45,9 +45,13 @@ Everything else happens in the page:
    immutable and named by digest, so the index is cached forever in the browser
    (IndexedDB, database `cargopeek`).
 4. **Merge.** For the Files tab the page applies the indexes in order, honouring
-   whiteouts, to get the final filesystem and the per-layer changes.
-5. **Preview.** Opening a file downloads its layer again and extracts that one
-   file, up to 1 MB.
+   whiteouts, to get the final filesystem and the per-layer changes. The Compare
+   and History tabs replay the same merge to get the filesystem after any layer,
+   which is how they tell what changed between two of them.
+5. **Preview and diff.** Opening a file downloads its layer again and extracts
+   that one file, up to 1 MB. The Compare and History tabs do the same for each
+   version of a file they show, and diff the texts in the page. What was read
+   stays in memory while the tab is open.
 6. **Vulnerabilities.** Only when you ask for a scan, the page joins the package
    lists of every layer (honouring whiteouts), asks `api.osv.dev` which packages
    are affected, and reads the records it names. This is the one request the

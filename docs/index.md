@@ -24,6 +24,17 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
     and group names, permissions, the layer that owns each file and a text
     preview.
 
+- **[Compare](usage/compare.md)**
+
+    Pick two layers and see which files were added, rewritten or deleted between
+    them, with a line-by-line diff of each text file.
+
+- **[History](usage/history.md)**
+
+    Search for a file and follow it through every layer that adds, changes or
+    removes it, with a diff of each version. Finds files that are gone from the
+    final image too.
+
 - **[Vulnerabilities](usage/vulnerabilities.md)**
 
     The known CVEs of the system, Python and npm packages in the image, with a

@@ -36,6 +36,7 @@ button { font: inherit; color: inherit; }
 .muted { color: var(--fgColor-muted); }
 .text-success { color: var(--fgColor-success); }
 .text-danger { color: var(--fgColor-danger); }
+.text-attention { color: var(--fgColor-attention); }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 svg { flex: none; fill: currentcolor; vertical-align: text-bottom; }
@@ -309,6 +310,8 @@ main { padding-top: 24px; padding-bottom: 64px; }
 .toolbar .input-wrap { position: relative; flex: 1; min-width: 200px; max-width: 420px; }
 .toolbar .input-wrap > svg { position: absolute; left: 10px; top: 8px; color: var(--fgColor-muted); pointer-events: none; }
 .toolbar .input-wrap .input { padding-left: 32px; }
+.toolbar .input-wrap.wide { max-width: 640px; }
+.toolbar-label { color: var(--fgColor-muted); font-size: 12px; font-weight: 600; }
 
 /* Layers timeline */
 
@@ -343,6 +346,9 @@ main { padding-top: 24px; padding-bottom: 64px; }
 .step-head .chev { color: var(--fgColor-muted); transition: transform 0.15s; }
 .step-card.is-open .chev { transform: rotate(90deg); }
 .step-size { color: var(--fgColor-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+/* One version of a file in the History tab: the change takes the place of the size bar. */
+.step-head.is-event { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; }
+.step-head.is-event .step-size { min-width: 64px; }
 
 .size-bar { display: block; height: 6px; background: var(--controlTrack-bgColor-rest); border-radius: 999px; overflow: hidden; }
 .size-bar > span { display: block; height: 100%; background: var(--fgColor-accent); border-radius: inherit; opacity: 0.85; }
@@ -429,6 +435,51 @@ td.cmd { max-width: 380px; overflow: hidden; color: var(--fgColor-muted); text-o
 .change.modified { border-color: var(--borderColor-attention-muted); background: var(--bgColor-attention-muted); color: var(--fgColor-attention); }
 .change.deleted { border-color: var(--borderColor-danger-muted); background: var(--bgColor-danger-muted); color: var(--fgColor-danger); }
 
+/* Comparing layers and following a file */
+
+.compare-stats { margin-bottom: 12px; }
+
+td.detail { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+
+.path-list { margin: 0; padding: 0; list-style: none; }
+.path-list li { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-top: 1px solid var(--borderColor-muted); }
+.path-list li:first-child { border-top: 0; }
+.path-list li:hover { background: var(--bgColor-muted); }
+.path-list svg { color: var(--fgColor-muted); }
+.path-list button { min-width: 0; padding: 0; overflow-wrap: anywhere; background: none; border: 0; color: var(--fgColor-default); text-align: left; cursor: pointer; }
+.path-list button:hover { color: var(--fgColor-accent); text-decoration: underline; }
+.path-list .label { margin-left: auto; }
+
+.history-path { min-width: 0; overflow-wrap: anywhere; }
+
+/* A text diff, like GitHub's unified view */
+
+.file-diff-note { margin-bottom: 8px; }
+
+.meta { display: grid; gap: 4px; margin: 0 0 12px; padding: 8px 12px; background: var(--bgColor-muted); border: 1px solid var(--borderColor-muted); border-radius: var(--cp-radius); }
+.meta-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
+.meta-row dt { color: var(--fgColor-muted); }
+.meta-row dd { margin: 0; overflow-wrap: anywhere; }
+
+.diff-stat { display: flex; gap: 8px; margin-bottom: 8px; font: 600 12px var(--cp-mono); }
+.diff-stat .muted { font-family: var(--cp-font); font-weight: 400; }
+
+.diff-box { border: 1px solid var(--borderColor-default); border-radius: var(--cp-radius); overflow: hidden; }
+.diff-box .list-foot { border-top: 1px solid var(--borderColor-default); }
+
+.diff { border-collapse: collapse; font: 12px/20px var(--cp-mono); }
+.diff td { padding: 0; border: 0; vertical-align: top; }
+.diff tr:hover { background: transparent; }
+.diff .diff-num { width: 1%; min-width: 48px; padding: 0 8px; color: var(--fgColor-muted); text-align: right; white-space: nowrap; user-select: none; font-variant-numeric: tabular-nums; }
+.diff .diff-code { padding: 0 8px; white-space: pre; }
+.diff-sign { display: inline-block; width: 2ch; user-select: none; }
+.diff-hunk td { background: var(--diffBlob-hunkLine-bgColor); color: var(--diffBlob-hunkLine-fgColor); }
+.diff-hunk .diff-num { background: var(--diffBlob-hunkNum-bgColor-rest); }
+.is-add .diff-code { background: var(--diffBlob-additionLine-bgColor); }
+.is-add .diff-num { background: var(--diffBlob-additionNum-bgColor); color: var(--diffBlob-additionNum-fgColor); }
+.is-del .diff-code { background: var(--diffBlob-deletionLine-bgColor); }
+.is-del .diff-num { background: var(--diffBlob-deletionNum-bgColor); color: var(--diffBlob-deletionNum-fgColor); }
+
 /* Preview dialog */
 
 dialog {
@@ -440,6 +491,7 @@ dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: rgb(27 31 36 / 0.5); }
 dialog header { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--bgColor-muted); border-bottom: 1px solid var(--borderColor-default); }
 dialog header strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 600 13px var(--cp-mono); }
+dialog .dialog-body { min-height: 0; padding: 16px; overflow: auto; }
 dialog pre { margin: 0; padding: 16px; overflow: auto; background: var(--bgColor-default); line-height: 1.5; white-space: pre; }
 
 /* Config */
@@ -545,7 +597,10 @@ dl { margin: 0; }
   .loadrow { grid-template-columns: 20px auto minmax(0, 1fr) 56px; }
   .loadrow .op, .loadrow .bar { display: none; }
   .loadrow .badge { justify-self: start; }
-  td.cmd, th.cmd { display: none; }
+  td.cmd, th.cmd, td.detail, th.detail { display: none; }
+  .step-head.is-event { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
+  .step-head.is-event .op { display: none; }
+  .meta-row { grid-template-columns: 1fr; gap: 0; }
   td.owner { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
   .search-field .btn { padding: 0 14px; }
   .tabs { gap: 0; }

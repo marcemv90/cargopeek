@@ -20,7 +20,8 @@ each one. What comes next:
 ## More views
 
 - A **dependencies** tab.
-- **Comparing tags** of the same repository.
+- **Comparing tags** of the same repository, with the file diff that
+  [Compare](usage/compare.md) already gives between two layers of one image.
 - **Wasted space:** files that a later layer rewrites or deletes but that still
   weigh in the image.
 

@@ -143,7 +143,7 @@ export function formatMode(type: EntryType, mode: number): string {
 // Merges the entries of every layer, base first, into one tree plus the
 // changes each layer made. Names for the owners come from the last
 // /etc/passwd and /etc/group any layer wrote.
-export function mergeLayers(layers: IndexResult[]): { tree: DirNode; changes: Change[][]; accounts: Accounts } {
+export function mergeLayers(layers: readonly IndexResult[]): { tree: DirNode; changes: Change[][]; accounts: Accounts } {
   const tree = createTree();
   const changes = layers.map((layer, i) => applyLayer(tree, layer.entries, i));
   computeSizes(tree);

@@ -1,7 +1,8 @@
 # cargopeek
 
 Explore public container images from any OCI registry in the browser: layers,
-instructions, merged filesystem, per-layer changes, file owners, known
+instructions, merged filesystem, per-layer changes, a diff between any two
+layers, the history of a single file across layers, file owners, known
 vulnerabilities of the installed packages, configuration and tags.
 
 Vite, React and TypeScript single-page app, plus one stateless function

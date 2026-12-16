@@ -48,6 +48,28 @@ for (const scheme of ['light', 'dark']) {
   await shot('layer-picker');
   await page.keyboard.press('Escape');
 
+  // Compare and History read every layer, so use a small image with several.
+  await page.goto(open('mcr.microsoft.com/dotnet/aspnet:8.0-alpine'));
+  await page.waitForSelector('.step');
+  await page.getByRole('tab', { name: /Compare/ }).click();
+  await page.waitForSelector('.compare-stats', { timeout: 120000 });
+  await page.locator('#panel-compare').getByRole('button', { name: 'From layer' }).click();
+  await page.getByRole('option').first().click();
+  await page.mouse.move(1000, 700);
+  await shot('compare');
+  await page.locator('#panel-compare').getByRole('button', { name: '/lib/apk/db/installed' }).click();
+  await page.waitForSelector('dialog[open] .diff');
+  await shot('compare-diff');
+  await page.locator('dialog[open]').getByRole('button', { name: 'History' }).click();
+  await page.waitForSelector('#panel-history .timeline');
+  await page.getByRole('button', { name: 'Expand all' }).click();
+  await page.waitForSelector('#panel-history .diff');
+  await page.mouse.move(1000, 700);
+  await shot('history');
+  await page.getByRole('button', { name: 'Back to search' }).click();
+  await page.getByLabel('Find a file').fill('apk/db');
+  await shot('history-search');
+
   await page.getByRole('tab', { name: /Config/ }).click();
   await shot('config');
 

@@ -54,6 +54,8 @@ static host does not see which images you look at.
 | --- | --- |
 | [Layers](layers.md) | See each build step and what its layer adds. |
 | [Files](files.md) | Browse the filesystem and see who owns each file. |
+| [Compare](compare.md) | See which files change between two layers, and diff them. |
+| [History](history.md) | Follow one file through every layer that changes it. |
 | [Config](config.md) | Read entrypoint, user, ports and environment. |
 | [Tags](tags.md) | Find a tag among thousands. |
 

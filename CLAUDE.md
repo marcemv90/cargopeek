@@ -65,13 +65,17 @@ No emojis.
   server.
 - `src/main.tsx`, `src/App.tsx`: entry and routes (`HashRouter`: `#/` and
   `#/image?ref=...&platform=...`).
-- `src/pages/`: `Home`, `ImagePage` (loads the image, owns the tab and Files
-  view state, creates the layer store shared by the tabs).
+- `src/pages/`: `Home`, `ImagePage` (loads the image, owns the tab, Files,
+  Compare and History view state, creates the layer store shared by the tabs).
 - `src/components/`: `SearchForm`, `LayersTab` (timeline, what each layer
-  adds), `FilesTab` (+ `FilePreview`, `LoadProgress`), `VulnerabilitiesTab`,
-  `ConfigTab`, `TagsTab`, `op.ts` (colour group of a Dockerfile instruction). `ui/`: `SelectMenu`
-  (accessible dropdown, replaces native selects), `ProgressBar`, `CopyButton`,
-  `ThemeMenu`.
+  adds), `FilesTab` (+ `FilePreview`, `LoadProgress`), `CompareTab` (two layers,
+  list of changes, diff dialog), `HistoryTab` (path search, timeline of one
+  path), `FileDiff` (headers and line diff of one path, shared by both),
+  `LayersGate` (loading card, size warning and retry until every layer is read;
+  Files, Compare and History render inside it), `layerOptions` (menu rows for
+  picking a layer), `VulnerabilitiesTab`, `ConfigTab`, `TagsTab`, `op.ts`
+  (colour group of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
+  dropdown, replaces native selects), `ProgressBar`, `CopyButton`, `ThemeMenu`.
 - `src/hooks/`: `useLayerStore` (one `LayerStore` per image, via
   `useSyncExternalStore`), `useThroughput` (download speed), `useVulnScan`
   (asks for the layers, builds the inventory, runs the OSV scan).
@@ -84,7 +88,10 @@ No emojis.
   layer's tar stream to an `IndexResult`: entries, account files, os-release and
   package lists; the worker calls it), `protocol` (worker messages),
   `layer-store` (shared, prioritised layer queue),
-  `summary` (what one layer writes), `tags` (classify, sort, filter),
+  `summary` (what one layer writes), `compare` (filesystem after any layer,
+  changes between two layers, history of one path, path index and search),
+  `diff` (Myers line diff into unified hunks), `contents` (text of a file in a
+  layer, in-memory cache), `tags` (classify, sort, filter),
   `throughput` (speed and time left), `theme` (light, dark, device).
   Vulnerabilities: `packages` (parse dpkg, apk, Python dist-info, npm
   package.json, os-release; pick the OSV ecosystem), `inventory` (join the
@@ -187,6 +194,27 @@ No emojis.
   the same findings (vulnerability, component, layer); the filters apply before
   grouping, and the "clean components" of the component view come from the whole
   scan so a filter never makes a component look clean.
+- Compare and History: layers carry no content hash, only tar headers, so a path
+  is "modified" when a layer wrote it again (`layer` of the node differs), and
+  `aspects` (size, mode, owner, target, time) say how. A rewrite with identical
+  headers is kept and flagged, never dropped, because the content may differ.
+  Directories only count when their own mode or owner changes (`applyLayer`
+  bumps a directory's `layer` whenever anything inside it is written). The
+  snapshots are the merged tree after layer N (`applyLayer` replayed, files
+  referenced and directories copied, because only directories are mutated in
+  place). A file deleted by a whiteout on a parent directory is not in
+  `Change[]` (only the direct child is), so `fileHistory` replays the layers and
+  looks the path up each time instead of reading `changes`. `indexPaths` leaves
+  directories out: every layer repeats its parents. The diff compares text
+  only (no NUL byte, 1 MB, the limit of `extractFile`), caps Myers at 2000
+  edits and falls back to one block (`coarse`). `FileDiff` loads both versions
+  with `loadText` from the layer that wrote each (`state.layer`), which is the
+  index into `owners`, so a deleted file is read from the layer before the one
+  that deleted it.
+- `LayersGate` mounts its content the first time its tab is shown and keeps it,
+  so the merge or the path index is not computed for a tab nobody opened. Each
+  tab has its own "load files" confirmation state; once layers are queued or
+  loading, the progress card shows in all of them.
 - Layers carry numeric uid and gid, and usually no names. Names come from the
   last `/etc/passwd` and `/etc/group` any layer wrote, read by the worker while
   indexing. In the Layers tab that is best effort: names appear once a layer
@@ -277,6 +305,27 @@ Vulnerabilities tab (v0.2, first slice, branch after PR #3):
   `details`); (5) Docker Hub and ECR Public gave 429 in the sandbox, so npm and
   pip detection ran only against a synthetic tar, not a real Node or Python image.
 
+Compare and History tabs (v0.2, second slice):
+- What it does: Compare picks two layers (default: the last one against the
+  one before), lists added, modified and deleted paths with filters and a
+  search, and opens a unified diff of each file in a dialog. History searches
+  every path that any layer writes or deletes (not only the final filesystem),
+  and shows a timeline of the layers that add, rewrite or remove one path with a
+  diff of each version against the last. Both have a History button that jumps
+  to a path, also from the Files preview.
+- Verified in the sandbox: typecheck, 106 unit tests (the diff against a minimal
+  LCS on 200 random edits, a 60k-line file in well under a second, comparison in
+  both directions, whiteouts on a parent directory, re-added paths, path
+  index), and in `vite preview` with the production CSP and no console errors,
+  light and dark and a 390 px viewport, on a synthetic 5-layer image served by a
+  fake registry (private host policy) and on real
+  `mcr.microsoft.com/dotnet/aspnet:8.0-alpine` and
+  `gcr.io/kaniko-project/executor` (compare 160 ms, timeline 60 ms).
+- Not done: word-level highlighting inside a changed line, a diff of two images
+  or tags, content hashes in the index (they would make "modified" exact and
+  allow "wasted space", but change the index shape: bump `CACHE_VERSION` and
+  every layer is read again).
+
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
   sandbox proxy only passes HTTPS on port 443 (connection reset on 4567).
@@ -307,6 +356,7 @@ Findings from the real-registry runs:
    WAR/EAR; "introduced by layer N" is done (`Component.layer`, views by layer
    and component), "resolved by a later layer" is not; an off switch or another
    OSV URL for self-hosted instances on closed networks.
-2. Dependencies tab, tag comparison, wasted space.
+2. Dependencies tab, tag comparison (the diff view of Compare can be reused),
+   wasted space.
 3. Local `docker save` tar upload (no gateway needed).
 4. Later: group layers by base image (needs an index of official images).
