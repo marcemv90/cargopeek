@@ -10,7 +10,12 @@ No emojis.
 - Do as much as possible in the browser.
 - Any publicly accessible registry, anonymous access only.
 - Vite + React + TypeScript single-page app. Client-side only, no SSR. The
-  only server code is the stateless gateway in `api/`.
+  only server code is the stateless gateway in `api/` and, for self-hosting,
+  the small static server in `server/` that serves the build and that same
+  gateway.
+- Self-hosting matters: private companies with registries on an internal
+  network run the Docker image next to them. Keep the image free of runtime
+  dependencies and of state.
 - Why not Next.js: nothing here benefits from server rendering, and its inline
   scripts would force a nonce-based CSP (middleware, every page rendered on
   demand). Vite emits static files with external scripts, so the strict CSP
@@ -25,12 +30,36 @@ No emojis.
 - `npm test` (Vitest), `npm run typecheck`. `npm run build` type-checks first.
 - `npm run theme`: regenerates `src/theme.css`. Run it after using a new
   `var(--token)` in `src/styles.css` (see Design).
+- `npm run build:server && npm start`: the self-hosted server from
+  `dist-server/` at :8080 (needs `npm run build` first for `dist/`). Behind an
+  outgoing proxy run it with `NODE_USE_ENV_PROXY=1`.
+- `docker build -t cargopeek .`: the image. `mkdocs build --strict` (after
+  `pip install -r docs/requirements.txt`): the documentation, into `site/`.
 
 ## Layout
-- `api/registry.ts`: stateless gateway (token flow, redirects, SSRF checks).
-  Exports a web-standard `GET(request)`. Vercel compiles it with the project
-  `tsconfig.json`; it references `@types/node` from the file itself so that
-  works from Vercel's temporary tsconfig.
+- `api/registry.ts`: stateless gateway (token flow, redirects, SSRF checks,
+  trusted-host policy). Exports a web-standard `GET(request)` for Vercel (the
+  policy comes from the environment) and `handleRequest(request, policy)` for
+  the self-hosted server. Vercel compiles it with the project `tsconfig.json`;
+  it references `@types/node` from the file itself so that works from Vercel's
+  temporary tsconfig.
+- `server/`: the self-hosted server, no dependencies. `app.ts` (static files
+  with the security headers, `/healthz`, API logging, compression, ETag),
+  `index.ts` (env, startup, shutdown), `headers.ts` (reads the headers from
+  `vercel.json`, the single source), `adapter.ts` (Node request/response to
+  web `Request`/`Response`, also used by `vite.config.ts`). Built with
+  `vite build --ssr` into `dist-server/` (git-ignored).
+- `Dockerfile`, `.dockerignore`, `docker-compose.yml`: the image. Build stage
+  on `$BUILDPLATFORM`, runtime `node:22-alpine`, non-root, read-only capable.
+- `.github/workflows/`: `ci.yml` (typecheck, tests, builds, Docker smoke
+  test), `docker.yml` (multi-arch push to GHCR from `main` and `v*.*.*` tags),
+  `docs.yml` (mkdocs strict build, GitHub Pages deploy from `main`).
+  `.github/dependabot.yml` bumps actions, npm, Docker and the docs pins.
+- `docs/`, `mkdocs.yml`: product documentation (MkDocs Material, pinned in
+  `docs/requirements.txt`). `scripts/docs-screenshots.mjs` regenerates
+  `docs/assets/screenshots/` with Playwright against a running instance
+  (`BASE=http://localhost:8081`), then quantize them with Pillow to keep the
+  repo small.
 - `vite.config.ts`: React plugin, gateway mounted in dev and preview, security
   headers in preview. It imports the gateway, so editing it restarts the dev
   server.
@@ -72,6 +101,18 @@ No emojis.
   Never put registry text into a style value.
 - Every upstream URL (registry, token realm, redirect) goes through `checkUrl`
   and the public-address lookup. Never forward tokens across hosts.
+- Private networks are opt-in, for self-hosting only: `CARGOPEEK_PRIVATE_HOSTS`
+  (`[http://|https://]host[:port]`, `*.domain` needs a dotted domain). A
+  trusted host skips the address check and may use plain HTTP when written with
+  `http://`, but only when the registry the user asked for is itself trusted
+  (`Scope.internal`): otherwise a public registry's token realm or redirect
+  could reach an internal service. Redirects to trusted hosts are followed by
+  the gateway, never handed to the browser. A bad value stops the server at
+  start (`getPolicy()`). Do not widen this without tests in
+  `test/server.test.ts`.
+- The self-hosted server serves GET and HEAD only, no dotfiles, no traversal,
+  and sends the same headers as `vercel.json` on every response. Keep it free
+  of runtime dependencies (`dist-server/index.js` imports only Node built-ins).
 
 ## Design
 - GitHub look. Colors come only from GitHub Primer tokens
@@ -112,6 +153,18 @@ No emojis.
   `amd64-3f9c...`, cosign `sha256-....sig`). `distroless/static-debian12` has
   18,471 tags, 24 of them real. They are hidden behind a toggle (`classifyTag`
   kind `hash`). Pages load one after another up to 40, then "Load more".
+- `vite.config.ts` builds the frontend, and the server with `vite build --ssr`
+  (`copyPublicDir` is off for it, or `theme.js` lands in `dist-server/`). The
+  server imports `vercel.json` with `with { type: 'json' }` and
+  `resolveJsonModule`.
+- Behind an outgoing proxy, name resolution happens on the proxy, so the
+  gateway's public-address check cannot protect. The docs say so.
+- The Docker image copies `package.json` only to keep `"type": "module"`. If
+  the runtime stage ever needs a dependency, the zero-dependency design is
+  broken: fix that first.
+- The docs pin `mkdocs-material` (maintenance mode, end of life announced for
+  May 2027 with Zensical as the successor reading the same `mkdocs.yml`). CI
+  builds with `--strict`, so a broken link fails the pull request.
 - Use plain `<a href="#/...">` for very long lists (tags). A router `Link` per
   item used 103 MB of heap with 22k tags, against 29 MB with plain anchors.
 
@@ -132,6 +185,24 @@ HTTP proxy):
   `gcr.io/kaniko-project/executor` (36 MB): same walkthrough.
 - `ghcr.io/astral-sh/uv`: anonymous token, multi-arch index with
   `unknown/unknown` attestation entries (filtered), tags pagination header.
+
+Self-hosting, Docker, CI/CD and docs were added after that (branch of PR #3):
+- Verified in the sandbox: typecheck, 42 unit and integration tests (the server
+  tests use a fake registry and object store on loopback), both builds, the
+  built server run from a copy of `package.json` + `dist/` + `dist-server/`
+  (headers, healthz, brotli, 304, traversal, a bad `CARGOPEEK_PRIVATE_HOSTS`
+  exits 1), the 36 scripted UI checks against it on real public registries,
+  `actionlint` on the workflows, and `mkdocs build --strict`.
+- Also verified: a real `docker build` (about 170 MB, build 14 s), the image run
+  read-only with `--cap-drop ALL` as uid 1000, healthy, and answering a real
+  manifest from gcr.io (the build used a test copy of the Dockerfile with the
+  sandbox proxy and CA added; the committed one is unchanged).
+- Not verified: the workflows on GitHub (action versions pinned by major tag
+  from memory), the multi-arch build and GHCR push, the Pages deploy, the
+  Kubernetes and reverse proxy examples in the docs, and the trusted-host
+  policy against a real private registry (Harbor, Nexus, Artifactory, GitLab).
+- One-time setup by the owner: Pages source "GitHub Actions", and make the GHCR
+  package public. There is no LICENSE file yet.
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test

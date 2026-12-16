@@ -1,0 +1,81 @@
+# Security
+
+This page describes what cargopeek protects against, how, and what stays your
+responsibility when you run it.
+
+## The model
+
+cargopeek is a **proxy that makes requests on behalf of whoever can reach it**.
+That is the whole risk: a user of the gateway chooses the host it connects to.
+Everything below is about keeping that choice safe.
+
+| Threat | What the gateway does |
+| --- | --- |
+| A user aims the gateway at an internal service (SSRF). | By default only public HTTPS hosts are allowed. The address that a name resolves to is checked when the connection is made, which also covers DNS rebinding. Loopback, private, link-local, carrier-grade NAT, multicast and other special ranges are refused, as is every IPv6 address that is not global unicast. |
+| A registry sends the gateway to another host (token realm, redirect). | Every token realm and every redirect target goes through the same checks. Redirects are followed up to five times. |
+| A token leaks to another host. | Tokens are anonymous, stay inside the gateway, and are never forwarded to a different host. |
+| A crafted reference smuggles a path, user or port. | Registry, repository, tag and digest are checked against strict patterns before a URL is built. A host may only contain host characters; userinfo in a URL is refused. |
+| Another website uses your instance as its proxy. | The gateway refuses browser requests whose `Sec-Fetch-Site` header says they come from another site, and accepts `GET` only. This stops web pages, not command-line clients, which is why authentication belongs in front of an exposed instance. |
+| A malicious image attacks the viewer. | Registry content is untrusted. It is rendered only as React text, never as HTML. No `href` or `src` is built from registry data except through one function that encodes it as a query value. Responses carry a fixed content type, `nosniff` and `Content-Disposition: attachment`. File previews are plain text. |
+| Script injection. | A strict Content Security Policy: scripts, styles and workers only from the page's own origin, no inline code, no `eval`, no framing. |
+| Oversized responses and hangs. | JSON responses are capped at 1 MB, upstream requests time out after 20 seconds. |
+
+## What private hosts change
+
+`CARGOPEEK_PRIVATE_HOSTS` is the only setting that opens the gateway to the
+inside of your network, and it does so for exactly the names you list:
+
+- Listed hosts skip the address check, and may use plain HTTP only if written
+  with `http://`.
+- They are usable only **when the registry in the image reference is itself
+  listed**. A public registry cannot make the gateway reach a listed host.
+- Wildcards must name a domain with at least two labels, so `*.com` or `*.local`
+  cannot be configured by mistake. Bad entries stop the server at start.
+- The port is part of the entry.
+
+Still, a user of your instance can ask the gateway to request
+`https://<listed host>/v2/<repository>/...` for any repository name. Keep the
+list to registries, and think about what else answers on those hosts: a name
+that serves a registry on `/v2/` and an admin console on `/` exposes only `/v2/`
+paths through cargopeek, but a wildcard that covers many internal services is a
+wider opening than a single name.
+
+## Authentication
+
+cargopeek does not authenticate its users and does not authenticate to
+registries.
+
+- **Registries.** Only anonymous access exists. Anything an anonymous user could
+  pull from the registry, cargopeek can show to **everybody who can reach it**.
+  If an internal project is public inside the company, it will be visible
+  through cargopeek to everyone who can open it.
+- **Users.** Anyone who can reach the port can use the instance. To restrict it,
+  put the instance on a network only your staff can reach, or require
+  authentication in a [reverse proxy](reverse-proxy.md).
+
+Do not expose an instance with `CARGOPEEK_PRIVATE_HOSTS` set to the open
+internet without authentication in front of it.
+
+## Rate limiting
+
+Each layer view makes many requests and can move hundreds of megabytes. An
+open instance can be used to waste your bandwidth or to exhaust the anonymous
+limit of Docker Hub for your whole address. Rate limit by client address in the
+reverse proxy if the instance is reachable by many people.
+
+## The container
+
+- Runs as the unprivileged `node` user, and works with a read-only filesystem,
+  no Linux capabilities and `no-new-privileges`.
+- Has no runtime dependencies from npm: the server bundle only imports Node.js
+  built-in modules, so the image holds the Alpine base, Node.js and two folders
+  of static and compiled files.
+- Publishes provenance and an SBOM with each image, so you can verify where it
+  came from and what is in it.
+- Listens on a port above 1024, so it never needs privileges.
+
+## Reporting a problem
+
+If you find a security problem, please do not open a public issue. Use
+GitHub's private vulnerability reporting on the repository (the Security tab),
+where it is enabled, or contact the maintainer directly.

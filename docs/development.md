@@ -1,0 +1,120 @@
+# Development
+
+cargopeek is a Vite, React and TypeScript single-page app, plus one stateless
+gateway in `api/registry.ts` and a small self-hosted server in `server/`. Node.js
+22 or newer.
+
+```bash
+git clone https://github.com/marcemv90/cargopeek.git
+cd cargopeek
+npm ci
+npm run dev
+```
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Dev server at `http://localhost:5173`, with the gateway at `/api/registry`. No Content Security Policy in dev, because Vite's hot reload needs inline code. |
+| `npm run build` | Type-checks, then builds the web application into `dist/`. |
+| `npm run preview` | Serves `dist/` at `http://localhost:4173` **with the production headers**. Run this after any UI change to catch CSP violations. |
+| `npm run build:server` | Builds the self-hosted server into `dist-server/`. |
+| `npm start` | Runs the server from `dist-server/` on port 8080 (after both builds). |
+| `npm test` | Unit and integration tests (Vitest). |
+| `npm run typecheck` | `tsc` without emitting. |
+| `npm run theme` | Regenerates `src/theme.css` from the Primer tokens. Run it after using a new `var(--token)` in `src/styles.css`. |
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `api/registry.ts` | The gateway: token flow, redirects, SSRF checks, the trusted-host policy. Exports `GET` for Vercel and `handleRequest` for the server. |
+| `server/` | The self-hosted server: static files, security headers, `/healthz`, logging, graceful shutdown. No dependencies. |
+| `src/pages`, `src/components`, `src/hooks` | The React application. |
+| `src/lib` | Logic without React: reference parsing, manifests, tar, filesystem merge, accounts, the layer worker and its cache, tags. |
+| `src/styles.css`, `src/theme.css` | All styling. `theme.css` is generated. |
+| `Dockerfile`, `docker-compose.yml` | The container image. |
+| `.github/workflows` | CI, image publishing and documentation publishing. |
+| `docs/`, `mkdocs.yml` | This documentation. |
+| `scripts/` | `extract-theme.mjs` and `docs-screenshots.mjs`. |
+| `test/` | Vitest tests. |
+
+## Rules that matter
+
+- **Registry content is untrusted.** Render it only as React text. Never
+  `dangerouslySetInnerHTML`, and never build an `href` or `src` from registry
+  data except through `src/links.ts`.
+- **The CSP is strict.** No inline `<script>` or `<style>`, no `style`
+  attribute written as markup, no `eval`. Style with `src/styles.css`. React's
+  `style` prop is allowed for numbers computed by the app (a bar width), because
+  it sets the property through the CSSOM.
+- **Every upstream URL goes through `checkUrl`** and the public-address lookup,
+  and tokens are never forwarded across hosts.
+- **Colours come from GitHub Primer tokens only,** icons from
+  `@primer/octicons-react`. Custom properties start with `--cp-`.
+- **Code, comments, UI text and docs are in English.** No emojis.
+
+## Tests
+
+`npm test` runs four groups of tests:
+
+- Reference parsing, manifests, tar, filesystem merge and the gateway's URL
+  checks.
+- Logic behind the UI: tags, summaries, throughput, accounts.
+- The theme: `src/theme.css` must be up to date with `styles.css`.
+- The server and the private-host policy, against a fake registry and a fake
+  object store on the loopback interface.
+
+The server tests are the place to look for how trusted hosts, redirects and
+tokens are expected to behave.
+
+## Build the documentation
+
+The documentation is MkDocs with the Material theme, and it lives in `docs/`.
+
+```bash
+python3 -m venv .venv-docs
+.venv-docs/bin/pip install -r docs/requirements.txt
+.venv-docs/bin/mkdocs serve          # http://127.0.0.1:8000, reloads on save
+.venv-docs/bin/mkdocs build --strict # warnings fail the build, as in CI
+```
+
+The screenshots in `docs/assets/screenshots/` come from a script that drives a
+real browser against a running instance, in light and dark:
+
+```bash
+npm run build && npm run build:server
+PORT=8081 node dist-server/index.js &
+BASE=http://localhost:8081 node scripts/docs-screenshots.mjs
+```
+
+The script needs Playwright with Chromium and reaches public images on
+`gcr.io`, so it needs internet access. Run it again after a visual change, and
+keep the images small (a few hundred kilobytes in total).
+
+## Continuous integration
+
+| Workflow | When | What |
+| --- | --- | --- |
+| `ci.yml` | Pull requests and `main` | Type-check, tests, both builds, then builds the Docker image and smoke-tests it: health check, security headers, a gateway refusal, and that it runs as a non-root user. |
+| `docker.yml` | `main` and `v*.*.*` tags | Builds for `linux/amd64` and `linux/arm64` and pushes to `ghcr.io`. |
+| `docs.yml` | Changes to `docs/` or `mkdocs.yml` | Builds the site with `--strict`. On `main`, publishes it to GitHub Pages. |
+| Dependabot | Weekly | Updates for GitHub Actions, npm, the Docker base image and the documentation requirements. |
+
+### Releasing
+
+Push a tag like `v1.2.3` to publish the image as `1.2.3`, `1.2` and `1`, next
+to `latest` and `sha-<commit>`.
+
+```bash
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+### One-time repository setup
+
+- **GitHub Pages:** in the repository settings, under Pages, set the source to
+  **GitHub Actions**. The docs workflow then deploys on every change to `main`.
+- **Container image visibility:** the first push creates the package as private.
+  In the package settings, make it public so people can pull it without logging
+  in, and connect it to the repository.

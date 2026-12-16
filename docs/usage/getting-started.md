@@ -1,0 +1,72 @@
+# Getting started
+
+## Open an image
+
+Type an image reference in the search box and press **Explore**. The reference
+follows the same rules as `docker pull`:
+
+| You type | cargopeek opens |
+| --- | --- |
+| `nginx` | `docker.io/library/nginx:latest` |
+| `nginx:1.27-alpine` | the `1.27-alpine` tag |
+| `grafana/grafana` | `docker.io/grafana/grafana:latest` |
+| `ghcr.io/astral-sh/uv:latest` | an image on GitHub Container Registry |
+| `gcr.io/distroless/static-debian12:nonroot` | an image on Google Container Registry |
+| `registry.example.com:5000/team/app:2.1` | a registry with a port |
+| `nginx@sha256:...` | an exact digest instead of a tag |
+| `docker pull nginx:latest` | the whole command pasted in works too |
+
+The first part counts as a registry host when it contains a dot or a colon, or
+is `localhost`. Without a tag, `latest` is used.
+
+![The image header and the Layers tab](../assets/screenshots/layers-light.png#only-light)
+![The image header and the Layers tab](../assets/screenshots/layers-dark.png#only-dark)
+
+!!! note "Suggestions"
+    While you type a plain name such as `postg`, the box suggests repositories
+    from Docker Hub. Suggestions are not offered for references that contain a
+    dot, a colon or an `@`. A self-hosted instance can turn them off, see
+    [`CARGOPEEK_DISABLE_SEARCH`](../self-hosting/configuration.md#cargopeek_disable_search).
+
+## The image header
+
+Once the image loads, the header shows:
+
+- **Platform.** Multi-architecture images list every platform (`linux/amd64`,
+  `linux/arm64/v8`, ...). The picker switches between them. Attestation entries
+  that some builders add (`unknown/unknown`) are hidden.
+- **Compressed size** and **number of layers** of the selected platform.
+- **Creation date**, when the image config has one.
+- **Digest.** The first 12 characters of the manifest digest of the selected
+  platform. Hover it for the full value.
+- **The pull command**, with a copy button.
+
+## Share a link
+
+The address of the page contains the image and the platform, for example
+`#/image?ref=nginx%3Alatest&platform=linux%2Farm64`. Send it to a colleague and
+they open the same view. The part after `#` never leaves the browser, so a
+static host does not see which images you look at.
+
+## Tabs
+
+| Tab | Use it to |
+| --- | --- |
+| [Layers](layers.md) | See each build step and what its layer adds. |
+| [Files](files.md) | Browse the filesystem and see who owns each file. |
+| [Config](config.md) | Read entrypoint, user, ports and environment. |
+| [Tags](tags.md) | Find a tag among thousands. |
+
+## Theme
+
+The button at the top right switches between **Device** (the default, follows
+your operating system), **Light** and **Dark**. The choice is saved in the
+browser.
+
+## What gets downloaded
+
+Opening an image only fetches its manifest and config, a few kilobytes. Layers
+are downloaded when you ask for them: when you open a small step in the Layers
+tab, press **Analyze**, or open the Files tab. Layers are read once and cached in
+the browser, so coming back to the same image is fast. See
+[Architecture](../concepts/architecture.md) for details.

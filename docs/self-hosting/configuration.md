@@ -1,0 +1,116 @@
+# Configuration
+
+The server is configured with environment variables only. There are no
+configuration files. A wrong value stops the server at start with a message that
+names the setting, so a typo is never silently ignored.
+
+## Reference
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8080` | TCP port to listen on. |
+| `HOST` | `0.0.0.0` | Address to listen on. Use `127.0.0.1` when a reverse proxy runs on the same machine. |
+| `CARGOPEEK_PRIVATE_HOSTS` | empty | Registries on a private network that the gateway may reach. See [below](#cargopeek_private_hosts) and [Private registries](private-registries.md). |
+| `CARGOPEEK_DISABLE_SEARCH` | `false` | `true` turns off the Docker Hub suggestions. See [below](#cargopeek_disable_search). |
+| `CARGOPEEK_DIST` | `dist/` next to the server | Directory with the built web application. Only needed when you run the server from another layout. |
+| `NODE_EXTRA_CA_CERTS` | unset | Path to a PEM file with extra certificate authorities, for registries that use a private CA. Read by Node.js. |
+| `NODE_USE_ENV_PROXY` | unset | Set to `1` to make outgoing requests use `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. Read by Node.js. |
+| `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | unset | Outgoing proxy, when `NODE_USE_ENV_PROXY=1`. |
+
+### `CARGOPEEK_PRIVATE_HOSTS`
+
+A list of hosts, separated by commas or spaces. Each entry has the form
+
+```text
+[http://|https://]host[:port]
+```
+
+| Entry | Matches |
+| --- | --- |
+| `registry.corp.example` | `https://registry.corp.example` on port 443. |
+| `registry.corp.example:5000` | The same host on port 5000. The port must match exactly. |
+| `http://registry.corp.example:5000` | Plain HTTP on port 5000, for a registry without TLS. |
+| `*.storage.corp.example` | Any subdomain of `storage.corp.example` on port 443. It does not match `storage.corp.example` itself. |
+| `10.20.0.5` | An IPv4 address, on port 443. |
+| `http://10.20.0.5:5000` | An IPv4 address with plain HTTP. |
+| `[fd00::5]:5000` | An IPv6 address, in brackets. |
+
+A host in this list is **trusted**: it may resolve to a private or loopback
+address, and, if written with `http://`, it may be reached without TLS. Trusted
+hosts are reachable only when the registry named in the image reference is
+itself trusted, so a public registry can never send the gateway to an internal
+service. The full rules and examples are in [Private registries](private-registries.md);
+the reasoning is in [Security](security.md).
+
+Entries that are not understood stop the server at start, as does a wildcard
+that is too wide to be safe:
+
+```text
+$ docker run --rm -e CARGOPEEK_PRIVATE_HOSTS='*.com' ghcr.io/marcemv90/cargopeek
+cargopeek: A wildcard needs a domain name in CARGOPEEK_PRIVATE_HOSTS: "*.com"
+```
+
+!!! note "A wildcard needs at least two labels"
+    `*.corp.example` is accepted. `*.com` and `*.local` are not: the part after
+    `*.` must contain a dot, and it cannot be an IP address.
+
+### `CARGOPEEK_DISABLE_SEARCH`
+
+By default, typing a plain name in the search box asks Docker Hub for matching
+repositories. That is the only place where the gateway contacts a host that is
+not the registry of the image you asked for. On a network without internet
+access, or where you do not want any lookups to Docker Hub, set it to `true`
+(`1`, `yes` and `on` also work). The box then shows no suggestions, and the
+gateway answers `404 Search is turned off on this server` to search requests.
+
+## Examples
+
+A registry behind a corporate CA, with an object store on another host:
+
+```bash
+docker run -d --name cargopeek -p 8080:8080 \
+  -e CARGOPEEK_PRIVATE_HOSTS="registry.corp.example, *.s3.corp.example" \
+  -e CARGOPEEK_DISABLE_SEARCH=true \
+  -e NODE_EXTRA_CA_CERTS=/certs/corp-ca.pem \
+  -v /etc/ssl/corp-ca.pem:/certs/corp-ca.pem:ro \
+  ghcr.io/marcemv90/cargopeek:latest
+```
+
+Behind an outgoing proxy:
+
+```bash
+docker run -d --name cargopeek -p 8080:8080 \
+  -e NODE_USE_ENV_PROXY=1 \
+  -e HTTPS_PROXY=http://proxy.corp.example:3128 \
+  -e NO_PROXY=registry.corp.example \
+  ghcr.io/marcemv90/cargopeek:latest
+```
+
+See [Private registries](private-registries.md#outgoing-proxy) for what a proxy
+changes for the address checks.
+
+## Security headers
+
+Every response, including errors, carries the headers that the public
+deployment uses (they are defined once, in `vercel.json`, and the server reads
+them from there):
+
+| Header | Value |
+| --- | --- |
+| `Content-Security-Policy` | `default-src 'self'; img-src 'self' data:; connect-src 'self' https:; style-src 'self'; script-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `no-referrer` |
+
+They are not configurable. If your reverse proxy adds a conflicting policy,
+the application may stop working; see [Reverse proxy and TLS](reverse-proxy.md).
+
+## HTTP behaviour
+
+- Only `GET` and `HEAD` are accepted; anything else gets `405`. The gateway
+  endpoint accepts `GET` only.
+- Files under `/assets/` carry a content hash and are served with
+  `Cache-Control: public, max-age=31536000, immutable`. Everything else is
+  `no-cache` with a weak `ETag`, so a new release is picked up on the next load.
+- Text files over 1 KB are compressed with Brotli or gzip when the browser
+  accepts them. Compressed copies are made once and kept in memory.
+- Dotfiles, path traversal and directory listings are refused with `404`.
