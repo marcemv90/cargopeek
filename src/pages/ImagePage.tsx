@@ -1,4 +1,4 @@
-import { ArrowSwitchIcon, CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, LinkIcon, ListUnorderedIcon, LockIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
+import { ArrowSwitchIcon, CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, LinkIcon, ListUnorderedIcon, LockIcon, PackageIcon, PinIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -11,6 +11,7 @@ import type { FilesView } from '../components/FilesTab';
 import { HistoryTab } from '../components/HistoryTab';
 import type { HistoryView } from '../components/HistoryTab';
 import { LayersTab } from '../components/LayersTab';
+import { LoadError } from '../components/LoadError';
 import { LoadProgress } from '../components/LoadProgress';
 import { PackagesTab } from '../components/PackagesTab';
 import { SearchForm } from '../components/SearchForm';
@@ -34,6 +35,7 @@ import { formatSize, platformName } from '../lib/image';
 import { listPackages } from '../lib/inventory';
 import { loadImage } from '../lib/load';
 import type { LoadedImage } from '../lib/load';
+import { addRecent } from '../lib/recent';
 import { DOCKER_HUB, formatRef, parseRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import { fileFindings, scanEnv, scanHistory } from '../lib/secrets';
@@ -77,21 +79,32 @@ export function ImagePage() {
 
 function ImageView({ image, wantedPlatform }: { image: ImageRef; wantedPlatform: string | null }) {
   const [state, setState] = useState<State>({ status: 'loading' });
+  // "Try again" asks the registry once more.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let stale = false;
     loadImage(image, wantedPlatform).then(
-      (loaded) => { if (!stale) setState({ status: 'ready', loaded }); },
+      (loaded) => {
+        if (stale) return;
+        setState({ status: 'ready', loaded });
+        addRecent(formatRef(image));
+      },
       (err: Error) => { if (!stale) setState({ status: 'error', message: err.message }); },
     );
     return () => { stale = true; };
-  }, [image, wantedPlatform]);
+  }, [image, wantedPlatform, attempt]);
 
   let body: ReactNode;
   if (state.status === 'loading') {
     body = <><PageTitle text={formatRef(image)} /><p className="status"><span className="spinner" /> Loading {formatRef(image)}...</p></>;
   } else if (state.status === 'error') {
-    body = <><PageTitle text={formatRef(image)} /><div className="error-box"><p>{state.message}</p></div></>;
+    body = (
+      <>
+        <PageTitle text={formatRef(image)} />
+        <LoadError message={state.message} registry={image.registry} onRetry={() => { setState({ status: 'loading' }); setAttempt((n) => n + 1); }} />
+      </>
+    );
   } else {
     body = <ImageContent image={image} loaded={state.loaded} />;
   }
@@ -251,6 +264,14 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
         <span className="prompt mono">$</span>
         <code>docker pull {ref}</code>
         <CopyButton text={`docker pull ${ref}`} label="Copy pull command" />
+        {/* The digest of what was read: the same bytes whatever the tag becomes. Not offered when the address already has one. */}
+        {digest && !image.digest && (
+          <CopyButton
+            text={`docker pull ${formatRef({ ...image, digest })}`}
+            label={`Copy the pull command pinned to this digest (${digest.slice(7, 19)})${platforms.length > 1 && platform ? `, for ${platformName(platform.platform)} only` : ''}`}
+            icon={<PinIcon />}
+          />
+        )}
       </div>
       <TabBar tabs={tabItems} value={tab} onChange={(id) => setTab(id as Tab)} ariaLabel="Sections of the image" />
       {reading && <div className="load-global"><LoadProgress owners={owners} states={states} /></div>}

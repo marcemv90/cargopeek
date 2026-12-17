@@ -2,12 +2,13 @@
 // its environment and in the scripts and configuration it carries. The things
 // that break a deployment without the release notes saying so.
 import {
-  ArrowSwitchIcon, DiffIcon, FileDirectoryIcon, GearIcon, LinkIcon, ListUnorderedIcon, LockIcon, ShieldIcon, StackIcon, TerminalIcon,
+  ArchiveIcon, ArrowSwitchIcon, DiffIcon, FileDirectoryIcon, GearIcon, LinkIcon, ListUnorderedIcon, LockIcon, ShieldIcon, StackIcon, TerminalIcon,
 } from '@primer/octicons-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { LayersGate } from '../components/LayersGate';
+import { LoadError } from '../components/LoadError';
 import { LoadProgress } from '../components/LoadProgress';
 import { TagFiles, Waiting } from '../components/TagFiles';
 import { TagLayers } from '../components/TagLayers';
@@ -29,7 +30,7 @@ import type { OwnerStep } from '../hooks/useLayerStore';
 import { usePairScan } from '../hooks/useVulnScan';
 import { useViewAddress } from '../hooks/useViewAddress';
 import { buildEnvHistory } from '../lib/env';
-import { platformName } from '../lib/image';
+import { platformName, sizeChange } from '../lib/image';
 import { compareImages, fileHints } from '../lib/imagediff';
 import { listPackages } from '../lib/inventory';
 import { diffLayers, changedSteps } from '../lib/layerdiff';
@@ -119,6 +120,7 @@ type State =
 
 function PairView({ from, to, platform }: { from: ImageRef; to: ImageRef; platform: string | null }) {
   const [state, setState] = useState<State>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let stale = false;
@@ -136,7 +138,7 @@ function PairView({ from, to, platform }: { from: ImageRef; to: ImageRef; platfo
       if (!stale) setState({ status: 'ready', a, b });
     })().catch((err: Error) => { if (!stale) setState({ status: 'error', message: err.message }); });
     return () => { stale = true; };
-  }, [from, to, platform]);
+  }, [from, to, platform, attempt]);
 
   return (
     <>
@@ -144,7 +146,7 @@ function PairView({ from, to, platform }: { from: ImageRef; to: ImageRef; platfo
       <Sides from={from} to={to} platform={platform} />
       {state.status !== 'ready' && <PageTitle text={`Compare ${formatRef(from)} with ${formatRef(to)}`} />}
       {state.status === 'loading' && <p className="status"><span className="spinner" /> Loading {formatRef(from)} and {formatRef(to)}...</p>}
-      {state.status === 'error' && <div className="error-box"><p>{state.message}</p></div>}
+      {state.status === 'error' && <LoadError message={state.message} registry={from.registry} onRetry={() => { setState({ status: 'loading' }); setAttempt((n) => n + 1); }} />}
       {state.status === 'ready' && <Compared from={from} to={to} a={state.a} b={state.b} />}
     </>
   );
@@ -323,12 +325,15 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
     };
   });
 
+  const size = sizeChange(a.layers.reduce((sum, l) => sum + l.size, 0), b.layers.reduce((sum, l) => sum + l.size, 0));
   const summary: SummaryItem[] = [
     {
       tab: 'layers', label: 'Layers', icon: TAB_INFO.layers.icon, tone: counts.layers ? 'attention' : 'success',
       text: counts.layers ? `${plural(counts.layers, 'step differs', 'steps differ')}` : 'Same build steps',
       detail: `${plural(pair.shared, 'layer is', 'layers are')} in both`,
     },
+    // The size has no tab of its own: the card opens the layers, which is where it comes from.
+    { tab: 'layers', label: 'Size', icon: <ArchiveIcon />, tone: size.tone, text: size.text, detail: size.detail },
     files
       ? {
         tab: 'files', label: 'Files', icon: TAB_INFO.files.icon, tone: files.diff.files.length ? 'attention' : 'neutral',

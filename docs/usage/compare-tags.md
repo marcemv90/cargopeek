@@ -35,7 +35,7 @@ address (`&tab=vulnerabilities`), so a link opens the same one.
 
 | Tab | What it shows |
 | --- | --- |
-| **Overview** | What to check, a card per section with how much of it differs (a click opens the tab), and the two images side by side. |
+| **Overview** | What to check, a card per section with how much of it differs (a click opens the tab), a **Size** card with how much bigger or smaller the second image is (the difference, the two compressed sizes and the percentage; it is highlighted when the image grew by a tenth or more), and the two images side by side. |
 | [Layers](#layers) | The build steps of both images, lined up. |
 | [Files](#files) | Every file that differs, the ones that matter first. |
 | [Environment](#environment-variables) | Each variable that was added, removed or changed. |
@@ -110,7 +110,9 @@ A variable is never matched with another one. If `MYSQL_PASSWORD` goes away and
 `MYSQL_PASSWORD_FILE` appears, they are two rows, one deleted and one added: a
 name does not say what the image does with the value, so the comparison does not
 guess that one replaced the other. Names that look like credentials carry a
-**possible secret** label, as in the [Environment tab](environment.md).
+**possible secret** label, as in the [Environment tab](environment.md), and their
+values start hidden (`********`): the eye button on the row shows them. What changed
+inside a hidden value is therefore not shown until you ask.
 
 ## Packages
 

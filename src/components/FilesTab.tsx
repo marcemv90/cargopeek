@@ -86,7 +86,7 @@ function FilesBrowser({ image, owners, tree, changes, accounts, view, onView, on
     <div>
       <div className="toolbar">
         <SelectMenu
-          ariaLabel="Layer"
+          ariaLabel="Step"
           value={view.layer === null ? 'all' : String(view.layer)}
           options={options}
           searchable={owners.length > 8}

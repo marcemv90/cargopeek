@@ -1,6 +1,10 @@
 import { ArrowSwitchIcon, FileDirectoryIcon, GearIcon, ListUnorderedIcon, LockIcon, ShieldIcon, StackIcon, TagIcon } from '@primer/octicons-react';
+import { useState } from 'react';
+import { Link } from 'react-router';
 import { SearchForm } from '../components/SearchForm';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { forgetRecent, readRecent } from '../lib/recent';
+import { imageLink } from '../links';
 
 const FEATURES = [
   { icon: <StackIcon size={24} />, title: 'Layers', text: 'Every build step with its size, the base images it comes from and what each layer writes.' },
@@ -13,6 +17,23 @@ const FEATURES = [
   { icon: <TagIcon size={24} />, title: 'Tags', text: 'Filter and sort thousands of tags by version and variant.' },
 ];
 
+// The images this browser opened last, kept in this browser only.
+function Recent() {
+  const [list, setList] = useState(readRecent);
+  if (list.length === 0) return null;
+  return (
+    <nav className="recent" aria-label="Recent images">
+      <span className="recent-title">Recent</span>
+      <ul>
+        {list.map((ref) => (
+          <li key={ref}><Link to={imageLink(ref)} title={ref}>{ref}</Link></li>
+        ))}
+      </ul>
+      <button type="button" className="btn-link" title="Forget the images listed here. They are kept in this browser only." onClick={() => { forgetRecent(); setList([]); }}>Clear</button>
+    </nav>
+  );
+}
+
 export function Home() {
   useDocumentTitle(null);
   return (
@@ -21,6 +42,7 @@ export function Home() {
         <h1>Look inside any public image</h1>
         <p className="muted">Layers, files, packages, vulnerabilities and secrets, straight from the registry. Nothing to install.</p>
         <SearchForm />
+        <Recent />
       </section>
       <section className="features">
         {FEATURES.map((f) => (

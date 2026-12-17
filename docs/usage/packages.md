@@ -50,17 +50,17 @@ are left out.
 ## The list
 
 Each row is a package, sorted by name. **Version** is the version as the package
-manager writes it, so an rpm shows its epoch and release. **Layer** is the first
-layer that carries that exact version, numbered as in the
+manager writes it, so an rpm shows its epoch and release. **Step** is the first
+step whose layer carries that exact version, numbered as in the
 [Layers tab](layers.md); click it to open the files that layer changes. A package
 is one row per name, version and architecture: `libc6` for two architectures is
 two rows, and an npm package of the same version in two folders is one.
 
 - **Filter** searches by name, license or the file that lists the package.
 - The **type** chips narrow the list to one package manager.
-- **Layer** shows only the packages that one layer brings in, which is what that
-  Dockerfile step installed.
-- **Sort** by name, by installed size (largest first) or by layer.
+- **Step** shows only the packages that one step's layer brings in, which is what
+  that Dockerfile step installed.
+- **Sort** by name, by installed size (largest first) or by step.
 
 Sizes are what each package says it occupies once installed. They are added up
 at the top, and they are not the compressed size of the layers.

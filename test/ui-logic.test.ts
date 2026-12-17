@@ -162,3 +162,44 @@ test('disposing aborts in-flight work and stops notifying', async () => {
   store.loadAll();
   expect(notified).toBe(before);
 });
+
+test('formats durations the registry stores in nanoseconds', async () => {
+  const { formatNanoseconds } = await import('../src/lib/image');
+  expect(formatNanoseconds(500e6)).toBe('500ms');
+  expect(formatNanoseconds(30e9)).toBe('30s');
+  expect(formatNanoseconds(90e9)).toBe('1m30s');
+  expect(formatNanoseconds(300e9)).toBe('5m');
+  expect(formatNanoseconds(5400e9)).toBe('1h30m');
+});
+
+test('describes a healthcheck as a command and its timing', async () => {
+  const { describeHealthcheck } = await import('../src/lib/image');
+  expect(describeHealthcheck(undefined)).toBeNull();
+  expect(describeHealthcheck({})).toBeNull();
+  expect(describeHealthcheck({ Test: ['NONE'] })).toEqual({ command: 'Disabled', timing: '' });
+  expect(describeHealthcheck({ Test: ['CMD-SHELL', 'curl -f http://localhost/ || exit 1'], Interval: 30e9, Timeout: 3e9, Retries: 3 }))
+    .toEqual({ command: 'curl -f http://localhost/ || exit 1', timing: 'every 30s, timeout 3s, 3 retries' });
+  expect(describeHealthcheck({ Test: ['CMD', 'pg_isready', '-U', 'app'], StartPeriod: 5e9, Retries: 1 }))
+    .toEqual({ command: 'pg_isready -U app', timing: 'start period 5s, 1 retry' });
+});
+
+test('says how much the size of an image changed', async () => {
+  const { sizeChange } = await import('../src/lib/image');
+  expect(sizeChange(1_500_000, 1_500_000)).toMatchObject({ text: 'Same size', tone: 'neutral' });
+  expect(sizeChange(100_000_000, 130_000_000)).toEqual({ text: '+30 MB', detail: '100 MB to 130 MB (+30%), compressed', tone: 'attention' });
+  expect(sizeChange(100_000_000, 104_000_000)).toMatchObject({ text: '+4.0 MB', tone: 'neutral' });
+  expect(sizeChange(100_000_000, 60_000_000)).toEqual({ text: '-40 MB', detail: '100 MB to 60 MB (-40%), compressed', tone: 'success' });
+  // An empty first image has no percentage to give.
+  expect(sizeChange(0, 5000)).toMatchObject({ text: '+5.0 kB', detail: '0 B to 5.0 kB, compressed' });
+});
+
+test('names a saved copy of a file from its path, safely', async () => {
+  const { downloadName } = await import('../src/lib/contents');
+  expect(downloadName('etc/nginx/nginx.conf')).toBe('nginx.conf');
+  expect(downloadName('opt/app/.env')).toBe('env');
+  expect(downloadName('opt/my app/run it.sh')).toBe('run_it.sh');
+  expect(downloadName('a/../../etc/passwd')).toBe('passwd');
+  expect(downloadName('x/<script>alert(1)</script>.js')).toBe('script_.js');
+  expect(downloadName('')).toBe('file.txt');
+  expect(downloadName('///')).toBe('file.txt');
+});

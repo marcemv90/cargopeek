@@ -76,7 +76,9 @@ No emojis.
   server.
 - `src/main.tsx`, `src/App.tsx`: entry and routes (`HashRouter`: `#/` and
   `#/image?ref=...&platform=...` and `#/compare?from=...&to=...&platform=...`).
-- `src/pages/`: `Home`, `ImagePage` (loads the image, owns the tab, Files,
+- `src/pages/`: `Home` (the search, the `Recent` list of images this browser opened,
+  and the card per feature), `ImagePage` (loads the image, shows a `LoadError` with
+  Try again when it fails, owns the tab, Files,
   Compare and History view state and keeps it in the address (`lib/viewurl`),
   creates the layer store shared by the tabs, lists the packages once every
   layer is read, and draws the `LoadProgress` card above the tabs while any
@@ -85,8 +87,11 @@ No emojis.
   computes every comparison once, and shows them in eight tabs: Overview, Layers,
   Files, Environment, Packages, Vulnerabilities, Secrets, Config; the tab and the
   open file are in the address, and so are the Markdown and link buttons).
-- `src/components/`: `SearchForm`, `LayersTab` (timeline, what each layer
-  adds), `FilesTab` (+ `LoadProgress`, `CargoScene`, `ui/PercentRing`), `FilePreview` (the file viewer window: header, search bar, marks; `CodeView` draws the text, the numbers and the marks), `CompareTab` (the "Layer diff" tab, id `compare` in the
+- `src/components/`: `SearchForm` (the box: pasted commands and Dockerfile lines become
+  the reference, a message for a text that is not one, "/" focuses it from anywhere
+  and the home page starts in it on a device with a pointer), `LoadError` (what the
+  server said, what it may mean, `Try again`), `LayersTab` (timeline, what each layer
+  adds, **Copy as Dockerfile**), `FilesTab` (+ `LoadProgress`, `CargoScene`, `ui/PercentRing`), `FilePreview` (the file viewer window: header, search bar, marks; `CodeView` draws the text, the numbers and the marks), `CompareTab` (the "Layer diff" tab, id `compare` in the
   address: two steps, list of changes, diff dialog), `HistoryTab` (path search, timeline of one
   path), `FileDiff` (headers and line diff of one path, shared by both) with `DiffTable` (the table of a diff, also used by the hints of the tag comparison),
   `LayersGate` (size warning and retry until every layer is read; Files,
@@ -135,8 +140,14 @@ No emojis.
   over one store, the second image asked after the first), both built on one
   `useScanGate` (reads the layers when the scan may start by itself, or when the
   user asks; says why it waits) and `useOsvCheck` (an inventory to findings).
-- `src/lib/`: framework-free logic: `ref` (parse references), `image`
-  (manifest and history to steps), `load` (resolve platform and config; an image read
+- `src/lib/`: framework-free logic: `ref` (parse references; `referenceIn` reads the
+  image out of a `docker pull` line, a `FROM`, an `image:` line or a Docker Hub
+  address; `refProblem` says why a text is not one), `recent` (the images this
+  browser opened, in localStorage, checked on the way in), `loaderror` (what an error
+  of the gateway may mean), `dockerfile` (the build history as a Dockerfile, masked
+  with `maskInstruction`), `image`
+  (manifest and history to steps; `describeHealthcheck`, `formatNanoseconds`,
+  `sizeChange`), `load` (resolve platform and config; an image read
   in the last five minutes is kept in memory, `forgetImages` clears it for tests),
   `api` (gateway client, direct blob download), `tar`, `fs` (layer merge,
   whiteouts, owners), `accounts` (uid and gid to names from the image's
@@ -212,7 +223,7 @@ No emojis.
   committed, so the build needs no Playwright. Own design, not a copy of
   contains.dev. The header brand is an `<img>` of `/favicon.svg` (`img-src 'self'`).
 - `src/links.ts`: the only place that builds app URLs and links to other sites
-  (cve.org, vendor trackers, OSV).
+  (cve.org, vendor trackers, OSV, and the project's docs and source for the header).
 
 ## Security rules
 - Registry content is untrusted. Render it only as React text children. Never
@@ -294,6 +305,20 @@ No emojis.
   viewer is not the `layer` the Files tab lists). It is written
   with `imageQuery` and `compareQuery` in `links.ts`, the only place that builds
   app URLs.
+- Values the Secrets scan flags start hidden (`********`) in the Environment tab (list
+  and history of a variable) and in the environment table of the tag comparison, with an
+  eye button (`ui/RevealButton`, the one place the mask text lives) to show them; the
+  copy button copies the real value. The Layers tab and the instruction chips are the
+  history as recorded and show it as it is, as before. The copy of the build history as
+  a Dockerfile (`lib/dockerfile.ts`) goes through `maskInstruction`, since it is made to
+  be pasted elsewhere.
+- Recent images (`lib/recent.ts`): the references this browser opened, kept in
+  localStorage only (nothing is sent), at most eight. What comes back from storage is
+  not trusted: an entry must be a string of at most 300 characters that `parseRef`
+  reads back as itself, and it is drawn as text and linked through `imageLink`. A
+  browser that blocks storage runs the page without the list.
+- The file viewer saves a file as `text/plain` under `downloadName(path)`: the last
+  part of the path with only `[\w.-]`, never a name or type the image chose.
 - SBOM: built in the browser and saved as a blob download (`saveFile`, no
   request). It has no author and no serial number; licenses go in as names
   (`licenses[].license.name`), never as an SPDX id the package did not give, and
@@ -1241,6 +1266,43 @@ Consistency and wording (v0.2, sixteenth slice):
 - Not done: the screenshots of `docs/assets/screenshots/` (they show the old tab name
   and the old rows; `scripts/docs-screenshots.mjs` needs internet).
 
+Usability and small features (v0.2, seventeenth slice):
+- What it does: (1) the search box takes what people paste: `docker pull ...`,
+  a Dockerfile `FROM` (flags and `AS` dropped, the first one of a pasted file), an
+  `image:` line, a Docker Hub address, quotes; a pasted multi-line text becomes the
+  reference at once (a text input would squash its lines); a text that is not a reference
+  gets a message instead of nothing; "/" focuses the box; the home page starts in it
+  where there is a pointer; a shorter placeholder on a phone. (2) The home page lists
+  the last eight images this browser opened (`lib/recent.ts`), with Clear. (3) An image
+  that does not load says what it may mean (not found, private, rate limit, a registry
+  that is down, no connection) and has Try again, on the image page and the comparison.
+  (4) The Config tab shows the stop signal, healthcheck, shell and ONBUILD when set.
+  (5) Secret-flagged values are hidden until asked in the Environment tab and in the
+  comparison's environment table. (6) Packages, Files and Vulnerabilities say Step
+  where the number is a step. (7) Arrow keys, Home and End move along the tabs, with
+  roving tabindex (the focus moves, Enter opens, so no tab is added to the history on the
+  way). (8) The comparison's Overview has a Size card (difference, the two sizes, the
+  percentage), which makes eight cards in two full rows. (9) A pin button next to the pull
+  command copies it with the digest. (10) The header links to the docs and the source.
+  (11) The file viewer copies and saves the file. (12) Layers: Copy as Dockerfile.
+  (13) Removed: `nvdLink` (nothing used it) and two CSS rules with no user.
+- Verified in the sandbox: typecheck, 498 unit tests (the reference forms, recent images
+  with hostile storage, the load error hints, healthcheck and duration text, the size
+  change, the download name, the Dockerfile and its masking, the concealed value in the
+  comparison table), and in Chromium against `vite dev` and `vite preview` with the
+  production CSP (see the final run) on the throwaway registry: pasted Dockerfile and
+  `docker pull`, the message for a bad text, "/" on both pages, the list of recent
+  images (order, reopening, Clear, a reload, hostile storage, 390 px), a 503 then Try
+  again, a 404 on both pages, the Config rows, hidden values and their history, reveal,
+  copy of the real value, the tab keys, the pinned command, the Size card, the viewer's
+  copy and save, Copy as Dockerfile.
+- Not verified: Firefox and Safari (the Custom Highlight API aside, `matchMedia`
+  `change` listeners and the `hover` query are old but only Chromium ran), a screen reader
+  on the new buttons, the real Docker Hub pages for the address form, and the docs
+  screenshots (they do not show the new header links or the Size card).
+- Not done: see the roadmap (severity, an overview of the image, a report of one image,
+  search in the contents, dates of the tags, private registries).
+
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
   sandbox proxy only passes HTTPS on port 443 (connection reset on 4567).
@@ -1280,6 +1342,12 @@ Findings from the real-registry runs:
    the comparison: the variables of every changed script in one place, and the
    build steps, vulnerabilities and secrets in the Markdown.
 3. Local `docker save` tar upload (no gateway needed).
+   Also proposed (see `docs/roadmap.md`): an Overview tab for the image (the tag
+   comparison's idea: a card per tab and things worth a look, such as root, no healthcheck,
+   `latest`), a report of one image (Markdown and JSON), search in the contents of the
+   files, dates and sizes of tags from the Docker Hub API (Docker Hub only), and the
+   gateway holding credentials for trusted private registries (changes the trust
+   model: design and tests first).
 4. Later: base images by tag (the layers cannot tell `python:3.11` from
    `python:3.12`; the manifest list of each candidate tag could), more
    candidate repositories, a cache in IndexedDB.

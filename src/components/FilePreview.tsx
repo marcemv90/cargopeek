@@ -1,6 +1,6 @@
-import { ChevronDownIcon, ChevronUpIcon, HistoryIcon, SearchIcon, XIcon } from '@primer/octicons-react';
+import { ChevronDownIcon, ChevronUpIcon, DownloadIcon, HistoryIcon, SearchIcon, XIcon } from '@primer/octicons-react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { loadText } from '../lib/contents';
+import { downloadName, loadText } from '../lib/contents';
 import { canHighlight, highlightText } from '../lib/highlight';
 import type { Token } from '../lib/highlight';
 import { formatSize } from '../lib/image';
@@ -10,7 +10,9 @@ import { clickLine, countLines, findAll, markedRanges, markLine, NO_MARKS } from
 import type { Marks } from '../lib/lines';
 import type { ImageRef } from '../lib/ref';
 import { CodeView } from './CodeView';
+import { CopyButton } from './ui/CopyButton';
 import { Modal } from './ui/Modal';
+import { saveFile } from './ui/saveFile';
 
 type Loaded =
   | { status: 'loading' }
@@ -142,6 +144,12 @@ export function FilePreview({ image, layer, path, line = 0, onHistory, onClose }
             {ready && (
               <button className="btn btn-sm btn-icon" aria-label="Find in file" aria-pressed={finding} title="Find in file (Ctrl+F)" onClick={() => (finding ? closeFind() : setFinding(true))}>
                 <SearchIcon />
+              </button>
+            )}
+            {ready && <CopyButton text={text} label="Copy the file" />}
+            {ready && (
+              <button className="btn btn-invisible btn-icon btn-sm" aria-label="Save the file" title="Save the file" onClick={() => saveFile(downloadName(path), text, 'text/plain')}>
+                <DownloadIcon />
               </button>
             )}
             <button className="btn btn-sm" onClick={() => { close(); onHistory(path); }}><HistoryIcon /> History</button>

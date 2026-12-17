@@ -19,6 +19,10 @@ export const readableQuery = (params: URLSearchParams | Record<string, string>):
 
 export const imageLink = (ref: string, params: Record<string, string> = {}): string => `/image?${readableQuery({ ref, ...params })}`;
 
+// The project's own pages, for the header. Fixed addresses, no registry data in them.
+export const DOCS_URL = 'https://marcemv90.github.io/cargopeek/';
+export const SOURCE_URL = 'https://github.com/marcemv90/cargopeek';
+
 // The same page with other parameters: the view of the image, or of a comparison.
 export const imageQuery = (params: URLSearchParams): string => `/image?${readableQuery(params)}`;
 export const compareQuery = (params: URLSearchParams): string => `/compare?${readableQuery(params)}`;
@@ -43,7 +47,6 @@ export const osvLink = (id: string): string => `https://osv.dev/vulnerability/${
 
 // The CVE Program's record, the official description of a CVE.
 export const cveLink = (cve: string): string | null => (CVE.test(cve) ? `https://www.cve.org/CVERecord?id=${cve}` : null);
-export const nvdLink = (cve: string): string | null => (CVE.test(cve) ? `https://nvd.nist.gov/vuln/detail/${cve}` : null);
 
 type LinkFinding = Pick<Finding, 'id' | 'cve' | 'ids' | 'advisory' | 'fix'> & { component: Pick<Finding['component'], 'ecosystem'> };
 

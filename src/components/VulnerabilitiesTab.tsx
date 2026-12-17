@@ -39,7 +39,7 @@ export function VulnerabilitiesTab({ owners, scan, onScan, onOpenLayer }: Props)
 const VIEWS: MenuOption[] = [
   { value: 'vulnerability', label: 'Vulnerability', buttonLabel: <span><span className="muted">Group by:</span> Vulnerability</span> },
   { value: 'component', label: 'Component', buttonLabel: <span><span className="muted">Group by:</span> Component</span> },
-  { value: 'layer', label: 'Layer', buttonLabel: <span><span className="muted">Group by:</span> Layer</span> },
+  { value: 'layer', label: 'Step', buttonLabel: <span><span className="muted">Group by:</span> Step</span> },
 ];
 
 
@@ -147,7 +147,7 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
           {found > 0 && (
             <span className="muted">
               {by === 'layer'
-                ? `introduced by ${plural(groups.length, 'layer', 'layers')}`
+                ? `introduced by ${plural(groups.length, 'step', 'steps')}`
                 : `in ${plural(new Set(shown.map((f) => componentKey(f.component))).size, 'component', 'components')}`}
             </span>
           )}

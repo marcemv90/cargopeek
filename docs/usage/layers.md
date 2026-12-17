@@ -75,6 +75,17 @@ layers, and the number of layers each one shares with you gives the chain.
 A self-hosted instance can turn it off with
 [`CARGOPEEK_DISABLE_BASES`](../self-hosting/configuration.md#cargopeek_disable_bases).
 
+## Copy as Dockerfile
+
+**Copy as Dockerfile** puts the build history on the clipboard as a Dockerfile, one
+instruction per step, in order. A registry keeps what ran at each step and not the
+file it came from, so this is an approximation, and the first lines of the copy say
+so: a `COPY` shows what was copied by its digest and not by its path, and a build in
+several stages shows the last one only. Credentials that the
+[Secrets tab](secrets.md) reports in a line are masked, so the copy can be pasted
+into a chat or a pull request. Where the browser gives no clipboard (a page over
+plain HTTP), the button saves the text as a file named `Dockerfile` instead.
+
 ## What a layer adds
 
 Open a row to see what its layer writes to the filesystem:

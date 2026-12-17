@@ -15,9 +15,26 @@ follows the same rules as `docker pull`:
 | `registry.example.com:5000/team/app:2.1` | a registry with a port |
 | `nginx@sha256:...` | an exact digest instead of a tag |
 | `docker pull nginx:latest` | the whole command pasted in works too |
+| `FROM node:22-alpine AS build` | the image of a Dockerfile line |
+| `image: redis:7` | the image of a compose or Kubernetes line |
+| `https://hub.docker.com/_/nginx` | the image of a Docker Hub page |
 
 The first part counts as a registry host when it contains a dot or a colon, or
 is `localhost`. Without a tag, `latest` is used.
+
+Paste a whole Dockerfile or compose file and the box takes the first image it
+names. A text that is not a reference, such as `nginx latest` with a space,
+gets a message under the box that says what is wrong, and nothing is opened.
+
+Press **/** anywhere on a page to jump to the search box. On the home page the
+box is ready to type in (on a touch screen it is not, so the keyboard does not
+pop up over the page).
+
+### Recent images
+
+The home page lists the images this browser opened last, up to eight, under the
+search box. They are kept in this browser only (its local storage), never sent
+anywhere, and **Clear** forgets them. An image that failed to load is not listed.
 
 ![The image header and the Layers tab](../assets/screenshots/layers-light.png#only-light)
 ![The image header and the Layers tab](../assets/screenshots/layers-dark.png#only-dark)
@@ -39,7 +56,19 @@ Once the image loads, the header shows:
 - **Creation date**, when the image config has one.
 - **Digest.** The first 12 characters of the manifest digest of the selected
   platform. Hover it for the full value.
-- **The pull command**, with a copy button.
+- **The pull command**, with a copy button. The pin button next to it copies the same
+  command with the manifest digest added (`docker pull nginx:1.27@sha256:...`), which
+  names exactly the bytes you are looking at whatever the tag becomes. On a
+  multi-architecture image the digest is the one of the selected platform. The button is
+  not shown when the address already holds a digest.
+
+The header of the page has links to this documentation and to the source code.
+
+## When an image does not load
+
+The box under the search says what the server answered and what it may mean:
+a name or tag that does not exist, a private repository, the anonymous request
+limit of Docker Hub, a registry that is down. **Try again** asks once more.
 
 ## Share a link
 

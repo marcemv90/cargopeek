@@ -12,6 +12,7 @@ import type { ConfigChange, EnvDiff, Hint } from '../lib/tagdiff';
 import { envRows } from '../lib/tagdiff';
 import type { CompareTab } from '../lib/viewurl';
 import { ValueDiff } from './DiffTable';
+import { CONCEALED, RevealButton } from './ui/RevealButton';
 
 const SECTION_LABEL: Record<Hint['section'], string> = { config: 'Start-up', env: 'Environment', files: 'Files', packages: 'Packages' };
 
@@ -140,6 +141,26 @@ export function ConfigSection({ changes }: { changes: readonly ConfigChange[] })
   );
 }
 
+// A variable the name says is a secret starts hidden, as in the Environment tab.
+function EnvRow({ row }: { row: ReturnType<typeof envRows>[number] }) {
+  const [revealed, setRevealed] = useState(false);
+  const hidden = row.secret && !revealed;
+  const value = (text: string | null, inline: Parameters<typeof shown>[1], mark: 'del' | 'add') =>
+    (hidden && text ? <code>{CONCEALED}</code> : shown(text, inline, mark));
+  return (
+    <tr>
+      <th scope="row" className="row-head">
+        <span className="env-names"><code>{row.name}</code></span>
+        {row.secret && <span className="label label-attention"><KeyIcon size={12} /> possible secret</span>}
+        {row.secret && <RevealButton shown={!hidden} name={row.name} onToggle={() => setRevealed(!revealed)} />}
+      </th>
+      <td className="value-cell">{value(row.before, row.inline?.before, 'del')}</td>
+      <td className="value-cell">{value(row.after, row.inline?.after, 'add')}</td>
+      <td><span className={`change ${row.status}`}>{row.status}</span></td>
+    </tr>
+  );
+}
+
 export function EnvSection({ env, same }: { env: EnvDiff; same: number }) {
   const rows = useMemo(() => envRows(env), [env]);
   return (
@@ -155,17 +176,7 @@ export function EnvSection({ env, same }: { env: EnvDiff; same: number }) {
           <table>
             <thead><tr><th>Variable</th><th>Before</th><th>After</th><th /></tr></thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={row.key}>
-                  <th scope="row" className="row-head">
-                    <span className="env-names"><code>{row.name}</code></span>
-                    {row.secret && <span className="label label-attention"><KeyIcon size={12} /> possible secret</span>}
-                  </th>
-                  <td className="value-cell">{shown(row.before, row.inline?.before, 'del')}</td>
-                  <td className="value-cell">{shown(row.after, row.inline?.after, 'add')}</td>
-                  <td><span className={`change ${row.status}`}>{row.status}</span></td>
-                </tr>
-              ))}
+              {rows.map((row) => <EnvRow key={row.key} row={row} />)}
             </tbody>
           </table>
         </div>
@@ -191,7 +202,7 @@ export function Summary({ items, onOpen }: { items: readonly SummaryItem[]; onOp
     <section aria-label="Differences by section">
       <ul className="summary-list">
         {items.map((item) => (
-          <li key={item.tab}>
+          <li key={item.label}>
             <button type="button" className={`summary-card is-${item.tone}`} onClick={() => onOpen(item.tab)}>
               <span className="summary-label">{item.icon}{item.label}</span>
               <span className="summary-text">{item.pending && <span className="spinner" />}{item.text}</span>

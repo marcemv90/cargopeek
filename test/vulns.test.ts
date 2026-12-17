@@ -5,7 +5,7 @@ import type { Component } from '../src/lib/inventory';
 import { createOsvClient, loadRecords, parseVuln } from '../src/lib/osv';
 import type { OsvClient, VulnCache, VulnRecord } from '../src/lib/osv';
 import { scanComponents } from '../src/lib/scan';
-import { cveLink, externalUrl, nvdLink, osvLink, recordLink, remediationLink } from '../src/links';
+import { cveLink, externalUrl, osvLink, recordLink, remediationLink } from '../src/links';
 
 const component = (over: Partial<Component> = {}): Component =>
   ({ ecosystem: 'Debian:12', kind: 'deb', name: 'openssl', version: '3.0.11-1~deb12u1', packages: ['libssl3'], layer: 0, ...over });
@@ -260,7 +260,6 @@ test('scans components end to end', async () => {
 
 test('builds links only from safe values', () => {
   expect(cveLink('CVE-2023-5678')).toBe('https://www.cve.org/CVERecord?id=CVE-2023-5678');
-  expect(nvdLink('CVE-2023-5678')).toBe('https://nvd.nist.gov/vuln/detail/CVE-2023-5678');
   expect(cveLink('CVE-2023-5678/../../x')).toBeNull();
   expect(cveLink('CVE-23-1')).toBeNull();
   expect(osvLink('GHSA-a/b')).toBe('https://osv.dev/vulnerability/GHSA-a%2Fb');

@@ -52,3 +52,11 @@ export async function loadText(image: ImageRef, layer: Layer, path: string, sign
   remember(key, value);
   return value;
 }
+
+// The name a saved copy of a file gets: the last part of its path, kept to characters that
+// are safe in a file name on any system. The path comes from an image, so it is never used as is.
+export function downloadName(path: string): string {
+  const base = path.split('/').filter(Boolean).pop() ?? '';
+  const safe = base.replace(/[^\w.-]+/g, '_').replace(/^\.+/, '');
+  return safe || 'file.txt';
+}

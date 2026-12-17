@@ -70,6 +70,11 @@ main { padding-top: 24px; padding-bottom: 64px; }
 
 .site-header .spacer { flex: 1; }
 
+.site-header .wrap { gap: 12px; }
+.header-link { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: var(--cp-radius); color: var(--header-fgColor-default); font-size: 14px; }
+.header-link:hover { color: var(--header-fgColor-logo); text-decoration: none; }
+@media (max-width: 480px) { .header-link span { display: none; } }
+
 .site-header .btn { background: transparent; border-color: var(--header-fgColor-default); color: var(--header-fgColor-default); }
 .site-header .btn:hover { background: transparent; opacity: 0.8; }
 
@@ -138,6 +143,7 @@ main { padding-top: 24px; padding-bottom: 64px; }
 
 .error-box { padding: 16px; background: var(--bgColor-danger-muted); border: 1px solid var(--borderColor-danger-muted); border-radius: var(--cp-radius); }
 .error-box p { color: var(--fgColor-danger); }
+.error-box .error-hint { margin-top: 4px; color: var(--fgColor-default); }
 .error-box .btn { margin-top: 12px; }
 
 /* Labels, counters and badges */
@@ -252,7 +258,19 @@ main { padding-top: 24px; padding-bottom: 64px; }
 
 .search { position: relative; }
 .search-field { position: relative; display: flex; gap: 8px; }
-.search-field > svg { position: absolute; left: 14px; top: 50%; margin-top: -8px; color: var(--fgColor-muted); pointer-events: none; }
+.search-input { position: relative; flex: 1; min-width: 0; }
+.search-input > svg { position: absolute; left: 14px; top: 50%; margin-top: -8px; color: var(--fgColor-muted); pointer-events: none; }
+.search-input .input { padding-right: 44px; }
+/* The shortcut shows while the box is empty and nobody is in it; a touch screen has no key for it. */
+.search-key {
+  position: absolute; top: 50%; right: 12px; transform: translateY(-50%);
+  min-width: 20px; padding: 0 6px; border: 1px solid var(--borderColor-default); border-radius: 6px;
+  background: var(--bgColor-default); color: var(--fgColor-muted); font: 12px/18px var(--cp-mono); text-align: center; pointer-events: none;
+}
+.search-input .input:focus ~ .search-key, .search-input .input:not(:placeholder-shown) ~ .search-key { display: none; }
+@media (hover: none) { .search-key { display: none; } .search-input .input { padding-right: 12px; } }
+.input[aria-invalid="true"], .input[aria-invalid="true"]:focus { border-color: var(--borderColor-danger-emphasis); outline-color: var(--borderColor-danger-emphasis); }
+.search-problem { margin: 8px 0 0; color: var(--fgColor-danger); font-size: 14px; }
 .search-field .btn { height: 48px; padding: 0 20px; font-size: 16px; }
 
 .suggestions {
@@ -274,6 +292,16 @@ main { padding-top: 24px; padding-bottom: 64px; }
 .hero > p { margin-bottom: 32px; font-size: 18px; }
 .hero .search { text-align: left; }
 
+.recent { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-top: 20px; font-size: 13px; text-align: left; }
+.recent-title { color: var(--fgColor-muted); }
+.recent ul { display: flex; flex: 1; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.recent li { min-width: 0; max-width: 100%; }
+.recent li a {
+  display: block; max-width: 100%; padding: 1px 10px; overflow: hidden; border: 1px solid var(--borderColor-default); border-radius: 999px;
+  background: var(--bgColor-muted); color: var(--fgColor-default); font: 12px/20px var(--cp-mono); text-overflow: ellipsis; white-space: nowrap;
+}
+.recent li a:hover { background: var(--control-bgColor-hover); text-decoration: none; }
+
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; max-width: 960px; margin: 48px auto 0; }
 .feature { padding: 16px; border: 1px solid var(--borderColor-default); border-radius: var(--cp-radius); background: var(--bgColor-muted); }
 .feature svg { color: var(--fgColor-accent); }
@@ -285,7 +313,6 @@ main { padding-top: 24px; padding-bottom: 64px; }
 .page-search { max-width: 640px; margin-bottom: 24px; }
 .page-search .input-lg { height: 40px; padding-left: 40px; font-size: 14px; }
 .page-search .search-field .btn { height: 40px; padding: 0 16px; font-size: 14px; }
-.page-search .search-field > svg { margin-top: -8px; }
 
 .image-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 8px; }
 .image-title h1 { min-width: 0; font-size: 20px; font-weight: 400; overflow-wrap: anywhere; }
@@ -744,7 +771,6 @@ dl { margin: 0; }
 .vuln-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 .vuln-id { flex: none; font-family: var(--cp-mono); font-size: 13px; font-weight: 600; }
 .vuln-title { min-width: 0; overflow-wrap: anywhere; }
-.vuln-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: 12px; }
 /* Where something is: a place (a component, a variable, a path) and the step that put it there. Two fixed columns, so the step lines up from one row to the next. */
 .where { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); align-items: center; gap: 4px 16px; margin-top: 4px; font-size: 12px; }
 .where-place { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -776,7 +802,6 @@ dl { margin: 0; }
 .group-toggle .name { font-weight: 600; }
 .group-toggle .args { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; margin-left: auto; }
-.group-layer { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; color: var(--fgColor-muted); font-size: 12px; }
 .side-layer { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--fgColor-muted); font-size: 12px; white-space: nowrap; }
 .side-count, .side-fix { display: inline-flex; align-items: center; }
 .vuln-group .vuln-list { border-top: 1px solid var(--borderColor-muted); }
