@@ -19,6 +19,11 @@ not downloaded again.
 | rpm | `var/lib/rpm/rpmdb.sqlite`, `usr/lib/sysimage/rpm/rpmdb.sqlite`, and the Berkeley DB `Packages` file of older systems | `[epoch:]version-release`, architecture, installed size, license, source package |
 | Python | `*.dist-info` and `*.egg-info` folders | version |
 | Node.js | `package.json` of every folder in `node_modules` | version, license |
+| Java | `META-INF/maven/*/*/pom.properties` inside JAR, WAR, EAR, HPI and similar archives, including archives nested in archives (a WAR holding `WEB-INF/lib/*.jar`) | group and artifact, version |
+| Go | the module list embedded in a compiled Go program (Go 1.18 and later) | module path, version |
+| Ruby | `specifications/*.gemspec` | version |
+| PHP | `vendor/composer/installed.json` | version |
+| .NET | `*.deps.json` next to an application | version |
 
 The package lists follow the layers: a later layer that writes the same file
 replaces the list of the layer below, and a deleted file or directory removes
@@ -67,7 +72,9 @@ at the top, and they are not the compressed size of the layers.
 
 - One **component** per package, as a `library`, with its package URL
   (`pkg:deb/debian/libc6@2.36-9?arch=amd64&distro=debian-12`, `pkg:apk/alpine/...`,
-  `pkg:rpm/rocky/...`, `pkg:pypi/...`, `pkg:npm/%40scope/name@1.0.0`), its
+  `pkg:rpm/rocky/...`, `pkg:pypi/...`, `pkg:npm/%40scope/name@1.0.0`,
+  `pkg:maven/group/artifact@1.0`, `pkg:golang/...`, `pkg:gem/...`,
+  `pkg:composer/...`, `pkg:nuget/...`), its
   version, license (as the name the package gives, which is not always an SPDX id)
   and the file that lists it as evidence.
 - Properties with the **layer** that brought the package in, its installed size
@@ -83,7 +90,11 @@ validates against the official CycloneDX 1.5 schema.
 ## Limits
 
 - Software that was copied into the image without a package manager (a binary
-  from `curl`, a Go program, a JAR) is not in the list.
-- Java archives are not read yet.
+  from `curl`) is not in the list, unless it is one of the kinds above.
+- A Java archive is listed through the Maven descriptor it carries. Gradle and
+  Ant builds write none, so such an archive is not identified: the tab says how
+  many there are. Archives are read up to 128 MB each, nested up to three levels.
+- A Go program built before Go 1.18, or with its build information stripped, is
+  not identified.
 - The license is a name the package gives, not an SPDX expression checked
   against anything.

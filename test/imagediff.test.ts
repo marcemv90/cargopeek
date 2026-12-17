@@ -106,7 +106,7 @@ describe('diffImages', () => {
     expect(files.map((f) => [f.path, f.aspects])).toEqual([['usr/local/bin/start.sh', ['mode']]]);
   });
 
-  it('counts the rest apart, and caps the list', async () => {
+  it('counts the rest apart and lists all of it', async () => {
     const a = side([await layer({ ...BASE, 'app/readme.txt': 'one\n', 'usr/lib/libx.so.1': 'ELF1' })], ['a']);
     const b = side([await layer({ ...BASE, 'app/readme.txt': 'two!\n', 'usr/lib/libx.so.1': 'ELF22', 'app/data.bin': 'new' })], ['b']);
     const { files, other } = diffImages(a, b, NONE);

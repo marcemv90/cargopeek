@@ -44,8 +44,10 @@ export function PackagesTab({ image, digest, platform, owners, store, states, ac
 const PAGE = 100;
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-export const KIND_LABEL: Record<PackageKind, string> = { deb: 'deb', apk: 'apk', rpm: 'rpm', pypi: 'Python', npm: 'npm' };
-const KINDS: PackageKind[] = ['deb', 'apk', 'rpm', 'pypi', 'npm'];
+export const KIND_LABEL: Record<PackageKind, string> = {
+  deb: 'deb', apk: 'apk', rpm: 'rpm', pypi: 'Python', npm: 'npm', maven: 'Java', go: 'Go', gem: 'Ruby', composer: 'PHP', nuget: '.NET',
+};
+const KINDS: PackageKind[] = ['deb', 'apk', 'rpm', 'pypi', 'npm', 'maven', 'go', 'gem', 'composer', 'nuget'];
 
 const SORTS: MenuOption[] = [
   { value: 'name', label: 'Name', buttonLabel: <span><span className="muted">Sort:</span> Name</span> },

@@ -47,7 +47,9 @@ function qualifiers(values: Record<string, string | undefined>): string {
   return pairs.length ? `?${pairs.join('&')}` : '';
 }
 
-const PURL_TYPE: Record<PackageKind, string> = { deb: 'deb', apk: 'apk', rpm: 'rpm', npm: 'npm', pypi: 'pypi' };
+const PURL_TYPE: Record<PackageKind, string> = {
+  deb: 'deb', apk: 'apk', rpm: 'rpm', npm: 'npm', pypi: 'pypi', maven: 'maven', go: 'golang', gem: 'gem', composer: 'composer', nuget: 'nuget',
+};
 // Used when the image does not say which distribution it is.
 const DEFAULT_NAMESPACE: Partial<Record<PackageKind, string>> = { deb: 'debian', apk: 'alpine' };
 
@@ -62,6 +64,11 @@ export function packageUrl(pkg: InstalledPackage, os: OsRelease | null): string 
       : `pkg:npm/${enc(pkg.name)}@${enc(pkg.version)}`;
   }
   if (pkg.kind === 'pypi') return `pkg:pypi/${enc(pkg.name)}@${enc(pkg.version)}`;
+  // Maven writes "group:artifact", Go a module path, Composer "vendor/name": the group,
+  // the path or the vendor is the namespace, and the rest of the name is the name.
+  if (pkg.kind === 'maven') return `pkg:maven/${pkg.name.split(':').map(enc).join('/')}@${enc(pkg.version)}`;
+  if (pkg.kind === 'go' || pkg.kind === 'composer') return `pkg:${type}/${pkg.name.split('/').map(enc).join('/')}@${enc(pkg.version)}`;
+  if (pkg.kind === 'gem' || pkg.kind === 'nuget') return `pkg:${type}/${enc(pkg.name)}@${enc(pkg.version)}`;
 
   const namespace = os?.id || DEFAULT_NAMESPACE[pkg.kind] || '';
   const distro = os?.id && os.versionId ? `${os.id}-${os.versionId}` : undefined;

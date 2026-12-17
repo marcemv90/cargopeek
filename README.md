@@ -6,12 +6,14 @@ Explore public container images from any OCI registry in the browser: the layers
 grouped by the base image each comes from, the instructions, the merged
 filesystem, a diff between any two layers, the history of a single file across
 layers, how the environment variables change along the build, file owners, the
-installed packages (with a software bill of materials to download), known
-vulnerabilities of those packages, secrets left in the environment, the
+installed packages and application libraries (with a software bill of materials
+to download), known vulnerabilities of those packages and libraries (found by
+themselves when an image is opened), secrets left in the environment, the
 build commands and the files, configuration and tags. Two tags of one image can be
-compared for what breaks a deployment: the entrypoint and command, the
-environment, the packages and the scripts and configuration files. The
-comparison can be copied as Markdown for a pull request.
+compared for what breaks a deployment, with the same sections as an image
+(layers, files, environment, packages, vulnerabilities, secrets, config) and an
+overview of what to check. The comparison can be copied as Markdown for a pull
+request.
 
 Vite, React and TypeScript single-page app, plus one stateless function
 (`api/registry.ts`) that proxies registry requests. It runs on Vercel, or as a
@@ -50,6 +52,7 @@ docker run --rm -p 8080:8080 \
 | `CARGOPEEK_PRIVATE_HOSTS` | Private registries the gateway may reach, e.g. `registry.corp.example, http://10.0.0.5:5000, *.s3.corp.example`. |
 | `CARGOPEEK_DISABLE_SEARCH` | `true` turns off the Docker Hub suggestions (no internet). |
 | `CARGOPEEK_DISABLE_BASES` | `true` turns off the lookup of base images (no internet). |
+| `CARGOPEEK_DISABLE_VULNS` | `true` turns off the vulnerability check, which asks `api.osv.dev` from the browser (no internet, or private images). |
 | `NODE_EXTRA_CA_CERTS` | A PEM file with your own certificate authority. |
 | `NODE_USE_ENV_PROXY` | `1` to use `HTTPS_PROXY` and `NO_PROXY` for outgoing requests. |
 

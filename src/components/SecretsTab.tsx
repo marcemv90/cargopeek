@@ -55,7 +55,7 @@ export function SecretsTab({ image, owners, steps, base, store, states, active, 
 const PAGE = 100;
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-const SEVERITY_LABEL: Record<Severity, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
+export const SEVERITY_LABEL: Record<Severity, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
 const SOURCES: MenuOption[] = [
   { value: 'all', label: 'All sources', buttonLabel: <span><span className="muted">Source:</span> All</span> },
   { value: 'env', label: 'Environment', buttonLabel: <span><span className="muted">Source:</span> Environment</span> },
@@ -204,7 +204,7 @@ const PRESENCE: Record<'replaced' | 'deleted', Record<FindingSource, string>> = 
 
 // Instructions are shown with the secrets in them masked: the finding says
 // where one is, and the line that holds it must not give it away.
-function StepRef({ step }: { step: Step }) {
+export function StepRef({ step }: { step: Step }) {
   const args = maskInstruction(step.op, step.args);
   return (
     <span className="step-ref" title={`Step ${step.number}: ${step.op} ${args}`}>

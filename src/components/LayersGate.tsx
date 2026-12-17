@@ -7,9 +7,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import { formatSize } from '../lib/image';
+import { LARGE_IMAGE } from '../lib/layer-store';
 import type { LayerState, LayerStore } from '../lib/layer-store';
-
-const CONFIRM_ABOVE = 500e6;
 
 export type ReadyState = Extract<LayerState, { status: 'ready' }>;
 
@@ -35,7 +34,7 @@ export function LayersGate({ owners, store, states, active, purpose, children, p
   // work does not run for a tab nobody opened.
   const [seen, setSeen] = useState(active);
   const remaining = owners.reduce((sum, s, i) => sum + (states[i]?.status === 'ready' ? 0 : s.layer.size), 0);
-  const needsConfirm = remaining > CONFIRM_ABOVE && !confirmed;
+  const needsConfirm = remaining > LARGE_IMAGE && !confirmed;
 
   // Layers are only downloaded once the tab is shown, and only after asking
   // when they are very large.

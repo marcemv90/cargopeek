@@ -6,7 +6,7 @@ import type { InlineDiff } from './diff';
 import type { InstalledPackage } from './inventory';
 import type { OsRelease, PackageKind } from './packages';
 import type { Hint } from './tagdiff';
-import { compareApk, compareDeb, comparePep440, compareRpm, compareSemver } from './versions';
+import { compareApk, compareDeb, compareGem, compareMaven, comparePep440, compareRpm, compareSemver } from './versions';
 
 export type PackageStatus = 'added' | 'removed' | 'upgraded' | 'downgraded' | 'changed';
 
@@ -44,6 +44,11 @@ const COMPARE: Record<PackageKind, (a: string, b: string) => number> = {
   rpm: compareRpm,
   pypi: comparePep440,
   npm: compareSemver,
+  maven: compareMaven,
+  go: compareSemver,
+  gem: compareGem,
+  composer: compareSemver,
+  nuget: compareSemver,
 };
 
 // A package is its type, name and architecture: libc6 for amd64 and for i386 are two.

@@ -18,6 +18,8 @@ import { SecretsTab } from '../components/SecretsTab';
 import { TagsTab } from '../components/TagsTab';
 import { VulnerabilitiesTab } from '../components/VulnerabilitiesTab';
 import { CopyButton } from '../components/ui/CopyButton';
+import { TabBar } from '../components/ui/TabBar';
+import type { TabItem } from '../components/ui/TabBar';
 import { SelectMenu } from '../components/ui/SelectMenu';
 import { BASE_LABEL, useBaseImages } from '../hooks/useBaseImages';
 import { useDelayed } from '../hooks/useDelayed';
@@ -49,7 +51,6 @@ const TAB_INFO: Record<Tab, { label: string; icon: ReactNode }> = {
   config: { label: 'Config', icon: <GearIcon /> },
   tags: { label: 'Tags', icon: <TagIcon /> },
 };
-const TABS = TAB_IDS.map((id) => ({ id, ...TAB_INFO[id] }));
 
 // A layer already in the cache is read in a few milliseconds: the progress card
 // only shows when the reading lasts longer than this.
@@ -159,7 +160,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
     return states.length > 0 && ready.length === states.length ? listPackages(ready) : null;
   }, [states]);
   const bases = useBaseImages(image, layers, config.config?.Labels?.[BASE_LABEL]);
-  const { scan, start: startScan } = useVulnScan(store, states);
+  const { scan, start: startScan } = useVulnScan(store, states, useMemo(() => owners.map((o) => o.layer.size), [owners]), loaded.private);
   // Whatever asks for layers (a tab, the Layers timeline, the scan), the card
   // that shows the download is the same and is always here.
   const reading = useDelayed(states.some((s) => s.status === 'queued' || s.status === 'loading'), READING_DELAY);
@@ -180,6 +181,19 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
     setHistoryView((view) => ({ ...view, path }));
     setTab('history');
   };
+
+  // What each tab counts, once it is known.
+  const counts: Partial<Record<Tab, number | null>> = {
+    layers: owners.length,
+    environment: envVars.length,
+    packages: packages?.packages.length ?? null,
+    vulnerabilities: scan.status === 'done' ? scan.result.findings.length : null,
+    secrets: fileSecrets === null ? null : baseSecrets.length + fileSecrets,
+  };
+  const tabItems: TabItem[] = TAB_IDS.map((id) => {
+    const count = counts[id];
+    return { id, label: TAB_INFO[id].label, icon: TAB_INFO[id].icon, ...(count == null ? {} : { count: count.toLocaleString() }) };
+  });
 
   return (
     <>
@@ -217,38 +231,24 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
         <code>docker pull {ref}</code>
         <CopyButton text={`docker pull ${ref}`} label="Copy pull command" />
       </div>
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`panel-${t.id}`} className="tab" onClick={() => setTab(t.id)}>
-            <span className="tab-inner">
-              {t.icon}
-              {t.label}
-              {t.id === 'layers' && <span className="counter">{owners.length}</span>}
-              {t.id === 'environment' && <span className="counter">{envVars.length}</span>}
-              {t.id === 'packages' && packages && <span className="counter">{packages.packages.length.toLocaleString()}</span>}
-              {t.id === 'vulnerabilities' && scan.status === 'done' && <span className="counter">{scan.result.findings.length.toLocaleString()}</span>}
-              {t.id === 'secrets' && fileSecrets !== null && <span className="counter">{(baseSecrets.length + fileSecrets).toLocaleString()}</span>}
-            </span>
-          </button>
-        ))}
-      </div>
+      <TabBar tabs={tabItems} value={tab} onChange={(id) => setTab(id as Tab)} ariaLabel="Sections of the image" />
       {reading && <div className="load-global"><LoadProgress owners={owners} states={states} /></div>}
-      <section role="tabpanel" id="panel-layers" aria-labelledby="tab-layers" hidden={tab !== 'layers'}>
+      <section role="tabpanel" id="panel-layers" aria-label="Layers" hidden={tab !== 'layers'}>
         <LayersTab steps={steps} store={store} states={states} bases={bases} image={image} onOpenLayer={openLayer} />
       </section>
-      <section role="tabpanel" id="panel-files" aria-labelledby="tab-files" hidden={tab !== 'files'}>
+      <section role="tabpanel" id="panel-files" aria-label="Files" hidden={tab !== 'files'}>
         <FilesTab image={image} owners={owners} store={store} states={states} active={tab === 'files'} view={filesView} onView={setFilesView} onHistory={openHistory} />
       </section>
-      <section role="tabpanel" id="panel-compare" aria-labelledby="tab-compare" hidden={tab !== 'compare'}>
+      <section role="tabpanel" id="panel-compare" aria-label="Compare" hidden={tab !== 'compare'}>
         <CompareTab image={image} owners={owners} store={store} states={states} active={tab === 'compare'} view={compareView} onView={setCompareView} onHistory={openHistory} />
       </section>
-      <section role="tabpanel" id="panel-history" aria-labelledby="tab-history" hidden={tab !== 'history'}>
+      <section role="tabpanel" id="panel-history" aria-label="History" hidden={tab !== 'history'}>
         <HistoryTab image={image} owners={owners} store={store} states={states} active={tab === 'history'} bases={bases} view={historyView} onView={setHistoryView} />
       </section>
-      <section role="tabpanel" id="panel-environment" aria-labelledby="tab-environment" hidden={tab !== 'environment'}>
+      <section role="tabpanel" id="panel-environment" aria-label="Environment" hidden={tab !== 'environment'}>
         <EnvTab vars={envVars} />
       </section>
-      <section role="tabpanel" id="panel-packages" aria-labelledby="tab-packages" hidden={tab !== 'packages'}>
+      <section role="tabpanel" id="panel-packages" aria-label="Packages" hidden={tab !== 'packages'}>
         <PackagesTab
           image={image}
           digest={digest}
@@ -261,16 +261,16 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
           onOpenLayer={openLayer}
         />
       </section>
-      <section role="tabpanel" id="panel-vulnerabilities" aria-labelledby="tab-vulnerabilities" hidden={tab !== 'vulnerabilities'}>
-        <VulnerabilitiesTab owners={owners} states={states} scan={scan} onScan={startScan} onOpenLayer={openLayer} />
+      <section role="tabpanel" id="panel-vulnerabilities" aria-label="Vulnerabilities" hidden={tab !== 'vulnerabilities'}>
+        <VulnerabilitiesTab owners={owners} scan={scan} onScan={startScan} onOpenLayer={openLayer} />
       </section>
-      <section role="tabpanel" id="panel-secrets" aria-labelledby="tab-secrets" hidden={tab !== 'secrets'}>
+      <section role="tabpanel" id="panel-secrets" aria-label="Secrets" hidden={tab !== 'secrets'}>
         <SecretsTab image={image} owners={owners} steps={steps} base={baseSecrets} store={store} states={states} active={tab === 'secrets'} onOpenLayer={openLayer} onHistory={openHistory} />
       </section>
-      <section role="tabpanel" id="panel-config" aria-labelledby="tab-config" hidden={tab !== 'config'}>
+      <section role="tabpanel" id="panel-config" aria-label="Config" hidden={tab !== 'config'}>
         <ConfigTab config={config} />
       </section>
-      <section role="tabpanel" id="panel-tags" aria-labelledby="tab-tags" hidden={tab !== 'tags'}>
+      <section role="tabpanel" id="panel-tags" aria-label="Tags" hidden={tab !== 'tags'}>
         <TagsTab image={image} active={tab === 'tags'} />
       </section>
     </>

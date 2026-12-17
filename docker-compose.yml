@@ -23,6 +23,10 @@ services:
       # and gcr.io. Useful on a network without internet access.
       # CARGOPEEK_DISABLE_BASES: "true"
       #
+      # Turn off the vulnerability check, which asks api.osv.dev from the browser
+      # about the packages of an image. Useful on a network without internet access.
+      # CARGOPEEK_DISABLE_VULNS: "true"
+      #
       # A certificate authority of your own, mounted below.
       # NODE_EXTRA_CA_CERTS: /certs/ca.pem
     # volumes:

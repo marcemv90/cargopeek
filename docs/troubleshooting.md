@@ -24,6 +24,7 @@ quickest place to look. See [Logs](self-hosting/docker.md#logs).
 | **Could not reach the registry** | Connection refused, DNS failure or a TLS error. A self-hosted instance logs the cause. For a private certificate authority see [Private registries](self-hosting/private-registries.md#certificates-from-a-private-ca). |
 | **Cross-site requests are not allowed** | Something other than the cargopeek page, such as another website, called the gateway from a browser. |
 | **Search is turned off on this server** | The instance has `CARGOPEEK_DISABLE_SEARCH` set. |
+| **The check for vulnerabilities is turned off on this server** | The instance has `CARGOPEEK_DISABLE_VULNS` set, so no package name is sent to OSV.dev. |
 | **Base image detection is turned off on this server** | The instance has `CARGOPEEK_DISABLE_BASES` set. The Layers tab shows the flat list of steps. Never shown to a visitor: the page just skips the lookup. |
 | **Could not reach api.osv.dev** | The vulnerability scan could not connect to OSV.dev from the browser, after three tries. Check the connection, a firewall or proxy that blocks `api.osv.dev`, or a Content Security Policy added by a reverse proxy that does not allow `connect-src https:`. The other tabs are not affected. |
 | **OSV answered NNN** | OSV.dev refused or failed. `429` and `5xx` are tried three times first. Try again later. |
@@ -41,7 +42,10 @@ layers already read are kept.
 
 **The Vulnerabilities tab finds nothing, or fewer than expected.** It only
 checks what it can read from the layers: Debian, Ubuntu, Alpine, AlmaLinux,
-Rocky Linux and Azure Linux system packages, Python and npm packages. The line
+Rocky Linux and Azure Linux system packages, and the libraries of Python, Node.js,
+Java (through the Maven descriptor inside JAR, WAR and EAR files), Go, Ruby, PHP
+and .NET applications. A Java archive built by Gradle or Ant has no descriptor,
+so it is counted but not identified. The line
 above the list says how many components were checked and what was skipped, for
 example an image of Red Hat, Fedora or SUSE (the [Packages tab](usage/packages.md)
 still lists what it has installed).

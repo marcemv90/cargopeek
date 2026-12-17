@@ -21,7 +21,7 @@ const file = (path: string, extra: Partial<FileDelta> = {}): FileDelta => ({
 });
 
 const filesOf = (files: FileDelta[], extra: Partial<ImageFiles['diff']> = {}): ImageFiles =>
-  ({ diff: { files, other: { total: 0, items: [] }, unverified: 0, ...extra }, accounts: [{} as never, {} as never] });
+  ({ diff: { files, other: { total: 0, items: [] }, unverified: 0, ...extra }, accounts: [{} as never, {} as never], trees: [{} as never, {} as never] });
 
 // The text of a document that is not inside a block of code or a code span.
 const outsideCode = (md: string): string =>

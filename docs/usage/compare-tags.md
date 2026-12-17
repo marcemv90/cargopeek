@@ -4,17 +4,14 @@ A new tag of an image can stop working with your compose file or your Kubernetes
 manifests, and the release notes do not always say so: an environment variable
 that held a password now holds the path of a file with it, the entrypoint script
 reads other variables, the default command or the user changed. **Compare tags**
-puts two tags of one repository side by side and lists exactly those things.
+puts two tags of one repository side by side and lists exactly those things, and
+then every other difference in its own tab, with the same sections as the page of
+one image: each one shows how the two images differ instead of what one holds.
 
-It does not compare the whole filesystem. Between two tags almost every library
-and binary differs, and that says nothing. It looks at what decides how the
-container starts and what it is told:
-
-- how the image starts: entrypoint, command, user, working directory, ports,
-  volumes, healthcheck, stop signal, `ONBUILD` and labels;
-- the environment variables;
-- the packages that were added, removed, upgraded or downgraded;
-- the entrypoint and the scripts it runs, and the configuration files.
+Between two tags almost every library and binary differs, and that says nothing
+by itself. So the **Overview** starts with what decides how the container starts
+and what it is told, and the **Files** tab lists the entrypoint, the scripts and
+the configuration before everything else.
 
 ## Opening it
 
@@ -29,7 +26,31 @@ In the picker, you can type a tag that is not in the list, or a whole reference
 Both sides use the same platform. On a multi-architecture image it is the one
 you had open, or `linux/amd64`.
 
-## What to check
+## The tabs
+
+The row of tabs works as in the [image page](getting-started.md#tabs): it never
+scrolls, and on a narrow window it shrinks to icons and a counter, then to a menu.
+Each counter is the number of differences in that section. The tab is in the
+address (`&tab=vulnerabilities`), so a link opens the same one.
+
+| Tab | What it shows |
+| --- | --- |
+| **Overview** | What to check, a card per section with how much of it differs (a click opens the tab), and the two images side by side. |
+| [Layers](#layers) | The build steps of both images, lined up. |
+| [Files](#files) | Every file that differs, the ones that matter first. |
+| [Environment](#environment-variables) | Each variable that was added, removed or changed. |
+| [Packages](#packages) | The packages that differ. |
+| [Vulnerabilities](#vulnerabilities) | What the new tag brings, what it fixes and what stays. |
+| [Secrets](#secrets) | Credentials that are new in the new tag, or no longer there. |
+| [Config](#how-the-image-starts) | Entrypoint, command, user, ports, volumes, healthcheck and labels. |
+
+The tabs that need the layers (Files, Packages, Vulnerabilities, and the files
+part of Secrets) say so while the layers download, and fill in when they are read.
+Layers, Environment and Config are there at once.
+
+## Overview
+
+### What to check
 
 The first box says in plain words what is most likely to need an edit on your
 side, warnings first. Wherever there are two texts to compare, the change is
@@ -53,6 +74,29 @@ opens that file's diff.
 | Packages were removed | Whatever calls them (a script, a healthcheck) will fail. |
 | The base distribution changed | Another distribution, or another major release of it, brings other libraries. |
 
+### How the image starts
+
+The **Config** tab lists the settings that differ: entrypoint, command, user,
+working directory, exposed ports, volumes, healthcheck, stop signal, `ONBUILD`
+and labels, each with its value on both sides. Build labels (the ones that every
+build rewrites, such as the commit and the date) are hidden behind **Show build
+labels**.
+
+## Layers
+
+The history of the two images, one step to a row, lined up on what each step does
+(the instruction and its arguments). The chips filter the rows:
+
+| Status | Meaning |
+| --- | --- |
+| **Unchanged** | The same instruction, and the same layer (or no layer, for a metadata step). Hidden until you ask. |
+| **Rebuilt** | The same instruction that wrote another layer: its result changed. A base image that moved, a `COPY` of files that changed, a `RUN` that gave other output. |
+| **Changed** | An instruction that replaces another of the same kind (an `ENV` with a new value, a `RUN` with one more package). The words that differ are marked on each side. |
+| **Added**, **Removed** | A step that only one image has. |
+
+The line above the rows counts the steps that differ, the layers both images
+share and the compressed size of each. No layer is read for this tab.
+
 ## Environment variables
 
 Each variable that was added, removed or changed is a row, with its value on
@@ -70,9 +114,10 @@ guess that one replaced the other. Names that look like credentials carry a
 
 ## Packages
 
-Once the layers are read, a section lists the packages that differ between the
-two images: the ones the package managers installed (deb, apk, rpm, Python and
-npm, see [Packages](packages.md)). Each row is a package with its version on each
+Once the layers are read, the tab lists the packages that differ between the
+two images: the ones the package managers installed and the libraries of the
+applications (deb, apk, rpm, Python, npm, Java, Go, Ruby, PHP and .NET, see
+[Packages](packages.md)). Each row is a package with its version on each
 side and a status: **added**, **removed**, **upgraded**, **downgraded** or
 **changed** (an npm package that sits at different versions in several folders).
 A summary on top counts each, and the chips filter by status. In a row, the part
@@ -85,10 +130,12 @@ for `amd64` and for `i386` are two packages. An image that cannot be read for it
 packages (SUSE's NDB database, say) is named above the table, and its packages
 are not part of the comparison.
 
-## Scripts and configuration files
+## Files
 
-Once the layers are read, the last section lists the files that differ and
-matter. Each one has a kind:
+Once the layers are read, the tab lists every file that differs. The chips pick
+a kind (**All**, **Entrypoint**, **Script**, **Configuration**, **Other**) and a
+change (added, modified, deleted), and the box filters by path. The ones that
+matter come first, and the list shows 200 at a time. Each one has a kind:
 
 | Kind | What it is |
 | --- | --- |
@@ -97,8 +144,8 @@ matter. Each one has a kind:
 | Configuration | Everything under `/etc` that is not a distribution file, and files like `.conf`, `.cnf`, `.ini`, `.toml`, `.properties`, `.env`, `.yaml`. JSON and XML only under `etc/`, a `config` or `conf` directory, or with a name such as `appsettings.json`. |
 
 Everything else (libraries, binaries, package data, samples and tests, `node_modules`,
-`site-packages`) is counted at the bottom: **N other files differ** and **List
-them** shows them. Files over 256 kB are not compared.
+`site-packages`) is **Other**: it is listed, after the files that matter, and
+the **Other** chip shows only them. Files over 256 kB are not compared.
 
 Click a path to see how it differs: the headers (permissions, owner, size, link
 target) and a line diff of the contents. For a script, the window also says
@@ -120,13 +167,45 @@ file name; the content is not.
   and no execute permission, say) and has the same size on both sides cannot be
   told apart. The page says how many.
 
+## Vulnerabilities
+
+The [scan of one image](vulnerabilities.md) runs on both tags (it starts by itself
+under the same rules: not for a large download, not for an image from a private
+host, not when the server turned it off) and the tab compares the two results.
+A vulnerability is the same in both images when it is the same CVE in the same
+package, whatever version of the package each has, so an upgrade that did not fix
+it leaves it **unchanged**, with both versions shown.
+
+| Status | Meaning |
+| --- | --- |
+| **New** | The new tag has it and the old one did not. |
+| **Fixed** | The old tag had it and the new one does not. |
+| **Unchanged** | Both have it. |
+
+The first chip, **Differences**, shows what is new and what is fixed. Each row
+keeps the links, and the fix, of the single image tab. The second tag is looked up
+after the first, so most of its records come from the cache.
+
+## Secrets
+
+The credentials of each image (see [Secrets](secrets.md)) side by side: the ones
+in the environment and in the build commands are there at once, and those in the
+files join the list when the layers are read. A finding is the same in both tags
+when it is the same kind of secret in the same place (the same variable, the same
+file, the same command) with the same masked sample, so a file that grew above it
+does not make it new. **New** and **Gone** are what changed. A secret that is gone
+from the new tag may still be readable in a layer the two images share, because
+anyone who pulls the image gets every layer. Values are masked, and nothing leaves
+your browser.
+
 ## Sharing the comparison
 
-- The address of the page holds both images, the platform and the diff that is
-  open, so a link opens the same comparison, and the same file's diff.
-- **Copy as Markdown** copies the whole comparison as text for a pull request or
+- The address of the page holds both images, the platform, the tab and the diff
+  that is open, so a link opens the same comparison, and the same file's diff.
+- **Copy as Markdown** copies the comparison as text for a pull request or
   a ticket: the two images, what to check (with each diff as a block of code), how
-  the image starts, the environment, the packages and the files. Long tables stop
+  the image starts, the environment, the packages and the files. The build steps,
+  the vulnerabilities and the secrets are not in it. Long tables stop
   at 100 rows and say how many are left. If the layers are not all read yet, the
   packages and the files say so instead of being left out silently. In a browser
   with no clipboard (a page opened over plain HTTP on another host) the text is
@@ -141,7 +220,8 @@ escaped, so a value cannot turn into a link, a heading or a mention.
 
 ## Download and cost
 
-The comparison needs every layer of both images, because the filesystem of an
+The files, the packages, the vulnerabilities and the files part of the secrets
+need every layer of both images, because the filesystem of an
 image is the result of applying all of its layers. cargopeek reads the layers of
 the two tags **as one list in which a layer that both have appears once**, and
 the layers are cached in your browser, so the base image is read once however
@@ -149,12 +229,15 @@ many tags you compare. The same 500 MB confirmation as in the
 [Files tab](files.md) applies to what is left to read, and the progress card
 shows above the page while it works.
 
-The sections about how the image starts and the environment need no layers, and
-are there at once.
+The Layers, Environment and Config tabs, and the environment and the build
+commands in Secrets, need no layers and are there at once. The layers are read
+whichever tab is open, because the Overview and the counters use them.
 
 ## Limits
 
-- Two tags are compared by their config and files, not by their build steps.
+- The build steps are lined up by what they say, so a step that was reworded shows
+  as removed and added when the two have nothing in common, and a changed one is
+  paired with the next step of the same kind.
 - Environment variables a script reads are found by name in the text (`$NAME`,
   `${NAME}`, a quoted `'NAME'` as in `file_env 'MYSQL_USER'`, `process.env.NAME`,
   `os.environ["NAME"]`, `getenv("NAME")`...). A shell variable that is not

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { compareQuery, imageLink, imageQuery, readableQuery } from '../src/links';
-import { TAB_IDS, readView, writeView } from '../src/lib/viewurl';
+import { COMPARE_TAB_IDS, TAB_IDS, readCompareView, readView, writeCompareView, writeView } from '../src/lib/viewurl';
 import type { ViewState } from '../src/lib/viewurl';
 
 // Build steps 1 and 2 have no layer: the layers are made by steps 3, 4, 6 and 7.
@@ -81,4 +81,25 @@ test('puts a path in the query as a value that cannot end itself', () => {
   expect(imageQuery(next)).toBe(`/image?${query}`);
   expect(compareQuery(params('from=a:1&to=b:2&file=/x'))).toBe('/compare?from=a:1&to=b:2&file=/x');
   expect(imageLink('ghcr.io/o/r:1', { tab: 'files' })).toBe('/image?ref=ghcr.io/o/r:1&tab=files');
+});
+
+test('reads the tab of the tag comparison, and a file that names no tab opens Files', () => {
+  expect(readCompareView(params('from=a:1&to=a:2'))).toEqual({ tab: 'overview', file: null });
+  expect(readCompareView(params('tab=vulnerabilities'))).toEqual({ tab: 'vulnerabilities', file: null });
+  expect(readCompareView(params('tab=files&file=/etc/app.conf'))).toEqual({ tab: 'files', file: 'etc/app.conf' });
+  expect(readCompareView(params('file=etc/app.conf'))).toEqual({ tab: 'files', file: 'etc/app.conf' });
+  // A tab that is not one of ours is the overview, and a file belongs to the Files tab alone.
+  expect(readCompareView(params('tab=nope'))).toEqual({ tab: 'overview', file: null });
+  expect(readCompareView(params('tab=secrets&file=etc/x'))).toEqual({ tab: 'secrets', file: null });
+  // The tabs of the image page are not tabs of the comparison.
+  expect(COMPARE_TAB_IDS.filter((id) => !(TAB_IDS as readonly string[]).includes(id))).toEqual(['overview']);
+});
+
+test('writes the tab of the tag comparison and leaves the rest of the address alone', () => {
+  const base = 'from=nginx:1.25&to=nginx:1.26&platform=linux/arm64';
+  expect(writeCompareView(params(base), { tab: 'overview', file: null }).toString()).toBe(params(base).toString());
+  expect(writeCompareView(params(base), { tab: 'secrets', file: 'etc/x' }).toString()).toBe(`${params(base).toString()}&tab=secrets`);
+  expect(writeCompareView(params(`${base}&tab=files&file=a`), { tab: 'files', file: 'etc/app.conf' }).toString()).toBe(`${params(base).toString()}&tab=files&file=etc%2Fapp.conf`);
+  const round = writeCompareView(params(base), { tab: 'files', file: 'usr/bin/x' });
+  expect(readCompareView(round)).toEqual({ tab: 'files', file: 'usr/bin/x' });
 });

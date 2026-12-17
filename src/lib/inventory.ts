@@ -1,13 +1,14 @@
 // What is installed in an image, from the package lists of its layers, grouped
 // the way vulnerability databases name things.
-import { osEcosystem, parseOsRelease } from './packages';
+import { SYSTEM_KINDS, osEcosystem, parseOsRelease } from './packages';
 import type { OsRelease, PackageKind, PackageSource, Pkg } from './packages';
 import type { IndexResult } from './protocol';
 
 // A thing OSV is asked about. For OS packages it is the source package, so
 // libssl3 and openssl are one component.
 export interface Component {
-  // OSV ecosystem: "Debian:12", "Ubuntu:22.04:LTS", "Alpine:v3.19", "PyPI", "npm".
+  // OSV ecosystem: "Debian:12", "Ubuntu:22.04:LTS", "Alpine:v3.19", "PyPI", "npm",
+  // "Maven", "Go", "RubyGems", "Packagist", "NuGet".
   ecosystem: string;
   kind: PackageKind;
   name: string;
@@ -89,9 +90,21 @@ function replay(layers: readonly IndexResult[]): Replay {
   return { sources: [...sources.values()], firstLayer, osRelease };
 }
 
-// The package databases that are in the image but gave no packages, in words.
-const unreadNotices = (sources: readonly PackageSource[]): string[] =>
-  sources.filter((s) => s.unsupported).map((s) => `The rpm database /${s.path} was not read: ${s.unsupported}.`);
+// What is in the image but gave no packages, in words: package databases that could not
+// be read, and Java archives that do not say which libraries they are.
+function unreadNotices(sources: readonly PackageSource[]): string[] {
+  const notices = sources.filter((s) => s.unsupported).map((s) => `The rpm database /${s.path} was not read: ${s.unsupported}.`);
+  const unnamed = sources.filter((s) => s.unidentified);
+  if (unnamed.length) {
+    const example = `/${unnamed[0].path}`;
+    notices.push(
+      unnamed.length === 1
+        ? `The Java archive ${example} does not say which Maven library it is (it has no META-INF/maven descriptor, which Gradle and Ant builds do not write), so it is not listed or checked.`
+        : `${unnamed.length.toLocaleString()} Java archives do not say which Maven library they are (they have no META-INF/maven descriptor, which Gradle and Ant builds do not write), so they are not listed or checked. One is ${example}.`,
+    );
+  }
+  return notices;
+}
 
 // An installed package with where the image gets it from.
 export interface InstalledPackage extends Pkg {
@@ -126,7 +139,7 @@ export function listPackages(layers: readonly IndexResult[]): PackageList {
   return { packages, os: osRelease === null ? null : parseOsRelease(osRelease), notices: unreadNotices(sources) };
 }
 
-const KIND_NAME: Record<PackageKind, string> = { deb: 'Debian', apk: 'Alpine', rpm: 'rpm', pypi: 'Python', npm: 'npm' };
+const KIND_NAME: Record<PackageKind, string> = { deb: 'Debian', apk: 'Alpine', rpm: 'rpm', pypi: 'Python', npm: 'npm', maven: 'Java', go: 'Go', gem: 'Ruby', composer: 'PHP', nuget: '.NET' };
 
 export function buildInventory(layers: readonly IndexResult[]): Inventory {
   const { sources, firstLayer, osRelease } = replay(layers);
@@ -178,11 +191,17 @@ export function buildInventory(layers: readonly IndexResult[]): Inventory {
   };
 }
 
+// The OSV ecosystem of each kind of library an application carries. They are published
+// for every system, unlike the packages of a distribution.
+const LIBRARY_ECOSYSTEM: Partial<Record<PackageKind, string>> = {
+  pypi: 'PyPI', npm: 'npm', maven: 'Maven', go: 'Go', gem: 'RubyGems', composer: 'Packagist', nuget: 'NuGet',
+};
+
 // Language packages are published for every system; OS packages need the
 // ecosystem of the release they were built for.
 function ecosystemOf(pkg: Pkg, os: string | null): string | null {
-  if (pkg.kind === 'pypi') return 'PyPI';
-  if (pkg.kind === 'npm') return 'npm';
+  const library = LIBRARY_ECOSYSTEM[pkg.kind];
+  if (library) return library;
   if (!os) return null;
   const family = os.split(':')[0];
   switch (pkg.kind) {
@@ -192,6 +211,8 @@ function ecosystemOf(pkg: Pkg, os: string | null): string | null {
       return family === 'Alpine' ? os : null;
     case 'rpm':
       return family === 'AlmaLinux' || family === 'Rocky Linux' || family === 'Azure Linux' ? os : null;
+    default:
+      return null;
   }
 }
 
@@ -200,6 +221,9 @@ function ecosystemOf(pkg: Pkg, os: string | null): string | null {
 // installed, with its epoch. Azure Linux names the source package and writes the
 // version without epoch and without the release tag (`.azl3`, `.cm2`).
 function osvPackage(pkg: Pkg, ecosystem: string): { name: string; version: string } {
+  // Go and Composer write "v1.2.3", and the advisories of both write "1.2.3".
+  if (pkg.kind === 'go' || pkg.kind === 'composer') return { name: pkg.name, version: pkg.version.replace(/^v(?=\d)/, '') };
+  if (!SYSTEM_KINDS.includes(pkg.kind)) return { name: pkg.name, version: pkg.version };
   if (pkg.kind === 'rpm') {
     if (!ecosystem.startsWith('Azure Linux')) return { name: pkg.name, version: pkg.version };
     const version = (pkg.sourceVersion ?? pkg.version).replace(/^\d+:/, '').replace(/\.(?:azl|cm)\d+$/, '');

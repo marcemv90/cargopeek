@@ -45,10 +45,14 @@ export interface Policy {
   // Looks up which public repositories hold the layers of an image, to name
   // its base images. Sends layer digests to those registries.
   bases: boolean;
+  // Lets the page check the packages of an image against OSV.dev on its own. The
+  // page calls OSV straight from the browser, so this only tells it whether it may:
+  // it sends the names and versions of the packages it found.
+  vulns: boolean;
 }
 
 // What the public deployment uses: nothing is trusted.
-export const STRICT: Policy = { trusted: [], search: true, bases: true };
+export const STRICT: Policy = { trusted: [], search: true, bases: true, vulns: true };
 
 const ENTRY = /^(?:(https?):\/\/)?(\*\.)?(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::(\d{1,5}))?$/i;
 
@@ -74,6 +78,7 @@ export function policyFromEnv(env: Record<string, string | undefined> = process.
     trusted: parseTrusted(env.CARGOPEEK_PRIVATE_HOSTS),
     search: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_SEARCH ?? '').trim()),
     bases: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_BASES ?? '').trim()),
+    vulns: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_VULNS ?? '').trim()),
   };
 }
 
@@ -285,6 +290,8 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
     if (site && site !== 'same-origin') throw new HttpError(403, 'Cross-site requests are not allowed');
 
     const params = new URL(request.url, 'http://localhost').searchParams;
+    // What the page may do on this server. Nothing is fetched.
+    if (params.get('kind') === 'config') return json(200, { vulnerabilities: policy.vulns }, { 'cache-control': 'public, max-age=300' });
     const { kind, url, internal } = buildTarget(params, policy);
     const scope: Scope = { policy, internal };
     const headers = { 'user-agent': 'cargopeek', accept: kind === 'manifests' ? ACCEPT : '*/*' };
@@ -311,6 +318,9 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
       const value = res.headers[name];
       if (value) out[name] = String(value);
     }
+    // The registry is one of the private hosts. The page uses it to leave things that
+    // send something about the image to a third party for the user to ask for.
+    if (internal) out['x-cargopeek-private'] = '1';
     return new Response(Readable.toWeb(res) as unknown as ReadableStream, { status: 200, headers: out });
   } catch (err) {
     const { status, message } = err as Partial<HttpError>;

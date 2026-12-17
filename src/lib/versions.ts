@@ -279,6 +279,135 @@ export function compareLoose(a: string, b: string): number {
   return 0;
 }
 
+// Maven: the rules of `ComparableVersion` (Maven 3.9), which is what the advisories'
+// ranges are written against. A version is a list of numbers and words; "-" starts a
+// sub-list, "." and the change between digits and letters separate items. A word
+// is ranked "alpha" < "beta" < "milestone" < "rc" < "snapshot" < "" (also "ga",
+// "final", "release") < "sp", then any other word, by its letters. Zeros and "" at
+// the end of a list mean nothing, so 1.0 equals 1.0.0 and 1.0-ga.
+type MavenItem = { t: 'int'; v: bigint } | { t: 'str'; v: string } | { t: 'list'; items: MavenItem[] };
+
+const MAVEN_QUALIFIERS = ['alpha', 'beta', 'milestone', 'rc', 'snapshot', '', 'sp'];
+const MAVEN_ALIAS: Record<string, string> = { ga: '', final: '', release: '', cr: 'rc' };
+const MAVEN_RELEASE = String(MAVEN_QUALIFIERS.indexOf(''));
+
+function mavenWord(value: string, beforeDigit: boolean): MavenItem {
+  // "1.0a1" is alpha 1, "1.0b2" beta 2 and "1.0m3" milestone 3: only one letter, only before a digit.
+  const short = beforeDigit && value.length === 1 ? ({ a: 'alpha', b: 'beta', m: 'milestone' } as Record<string, string>)[value] : undefined;
+  const word = short ?? value;
+  return { t: 'str', v: MAVEN_ALIAS[word] ?? word };
+}
+
+// Known words rank by position; an unknown one ranks after all of them, by its letters.
+const mavenRank = (word: string): string => {
+  const at = MAVEN_QUALIFIERS.indexOf(word);
+  return at === -1 ? `${MAVEN_QUALIFIERS.length}-${word}` : String(at);
+};
+
+const mavenIsNull = (item: MavenItem): boolean => (item.t === 'int' ? item.v === 0n : item.t === 'str' ? mavenRank(item.v) === MAVEN_RELEASE : item.items.length === 0);
+
+function mavenParse(version: string): MavenItem {
+  const text = version.toLowerCase();
+  const root: MavenItem & { t: 'list' } = { t: 'list', items: [] };
+  const lists: (MavenItem & { t: 'list' })[] = [root];
+  let list = root;
+  const nest = () => {
+    const inner: MavenItem & { t: 'list' } = { t: 'list', items: [] };
+    list.items.push(inner);
+    lists.push(inner);
+    list = inner;
+  };
+  const item = (digits: boolean, token: string): MavenItem => (digits ? { t: 'int', v: BigInt(token) } : mavenWord(token, false));
+  let digits = false;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '.' || c === '-') {
+      list.items.push(i === start ? { t: 'int', v: 0n } : item(digits, text.slice(start, i)));
+      start = i + 1;
+      if (c === '-') nest();
+    } else if (isDigit(c)) {
+      if (!digits && i > start) {
+        // 1.0.0.x1 < 1.0.0-x2: a word before a number starts a sub-list.
+        if (list.items.length) nest();
+        list.items.push(mavenWord(text.slice(start, i), true));
+        start = i;
+        nest();
+      }
+      digits = true;
+    } else {
+      if (digits && i > start) {
+        list.items.push({ t: 'int', v: BigInt(text.slice(start, i)) });
+        start = i;
+        nest();
+      }
+      digits = false;
+    }
+  }
+  if (text.length > start) {
+    if (!digits && list.items.length) nest();
+    list.items.push(item(digits, text.slice(start)));
+  }
+  // The deepest list first: trailing nothings go, and a list that is nothing goes with them.
+  for (const inner of lists.reverse()) {
+    for (let i = inner.items.length - 1; i >= 0; i--) {
+      if (mavenIsNull(inner.items[i])) inner.items.splice(i, 1);
+      else if (inner.items[i].t !== 'list') break;
+    }
+  }
+  return root;
+}
+
+const cmpText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+// `other` is null when the other side has run out of items.
+function mavenCompare(a: MavenItem, other: MavenItem | null): number {
+  if (a.t === 'int') {
+    if (!other) return a.v === 0n ? 0 : 1;
+    return other.t === 'int' ? (a.v < other.v ? -1 : a.v > other.v ? 1 : 0) : 1;
+  }
+  if (a.t === 'str') {
+    if (!other) return cmpText(mavenRank(a.v), MAVEN_RELEASE);
+    if (other.t === 'str') return cmpText(mavenRank(a.v), mavenRank(other.v));
+    return -1;
+  }
+  if (!other) {
+    for (const inner of a.items) {
+      const result = mavenCompare(inner, null);
+      if (result) return result;
+    }
+    return 0;
+  }
+  if (other.t === 'int') return -1;
+  if (other.t === 'str') return 1;
+  for (let i = 0; i < Math.max(a.items.length, other.items.length); i++) {
+    const left = a.items[i] ?? null;
+    const right = other.items[i] ?? null;
+    const result = left === null ? (right === null ? 0 : -mavenCompare(right, null)) : mavenCompare(left, right);
+    if (result) return result;
+  }
+  return 0;
+}
+
+export const compareMaven = (a: string, b: string): number => mavenCompare(mavenParse(a.trim()), mavenParse(b.trim()));
+
+// RubyGems: numbers and words, "1.2.3.rc1". A word before the end makes a
+// pre-release, so it sorts below the number that a shorter version has in its place.
+export function compareGem(a: string, b: string): number {
+  const x = a.trim().toLowerCase().match(/\d+|[a-z]+/g) ?? [];
+  const y = b.trim().toLowerCase().match(/\d+|[a-z]+/g) ?? [];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const p = x[i] ?? '0';
+    const q = y[i] ?? '0';
+    if (p === q) continue;
+    const numeric = isDigit(p[0]);
+    if (numeric !== isDigit(q[0])) return numeric ? 1 : -1;
+    const diff = numeric ? Number(p) - Number(q) : cmpText(p, q);
+    if (diff) return sign(diff);
+  }
+  return 0;
+}
+
 // The comparison that goes with an OSV ecosystem name.
 export function compareVersions(ecosystem: string, a: string, b: string): number {
   const family = ecosystem.split(':')[0];
@@ -304,7 +433,14 @@ export function compareVersions(ecosystem: string, a: string, b: string): number
     case 'npm':
     case 'Go':
     case 'crates.io':
+    // Composer and NuGet write semver, NuGet with a fourth number at times.
+    case 'Packagist':
+    case 'NuGet':
       return compareSemver(a, b);
+    case 'Maven':
+      return compareMaven(a, b);
+    case 'RubyGems':
+      return compareGem(a, b);
     default:
       return compareLoose(a, b);
   }

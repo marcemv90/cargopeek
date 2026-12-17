@@ -59,6 +59,10 @@ opens the tab without it.
 
 ## Tabs
 
+The row of tabs never scrolls and never wraps. When the window is too narrow for
+every name, the tab in view keeps its name and the others show their icon and
+their counter (the name is the tooltip); on a phone the row becomes one menu.
+
 | Tab | Use it to |
 | --- | --- |
 | [Layers](layers.md) | See each build step, which base image each layer comes from, and what it adds. |
@@ -67,11 +71,11 @@ opens the tab without it.
 | [History](history.md) | Follow one file through every layer that changes it. |
 | [Environment](environment.md) | See the environment variables and how each one changed across the build. |
 | [Packages](packages.md) | List what the package managers installed, with versions, sizes and licenses, and download a software bill of materials. |
-| [Vulnerabilities](vulnerabilities.md) | List the known CVEs of the installed packages. |
+| [Vulnerabilities](vulnerabilities.md) | List the known CVEs of the installed packages and of the libraries of the applications. It starts by itself. |
 | [Secrets](secrets.md) | Find tokens, passwords and private keys left in the environment, the build commands and the files. |
 | [Config](config.md) | Read entrypoint, user, ports and the rest of the runtime configuration. |
 | [Tags](tags.md) | Find a tag among thousands. |
-| [Compare tags](compare-tags.md) | See what a new tag changes in the entrypoint, the environment, the packages, the scripts and the configuration. |
+| [Compare tags](compare-tags.md) | See what a new tag changes, with the same sections as an image (layers, files, environment, packages, vulnerabilities, secrets, config) and an overview of what to check. |
 
 ## Theme
 
@@ -83,7 +87,9 @@ browser.
 
 Opening an image only fetches its manifest and config, a few kilobytes. Layers
 are downloaded when you ask for them: when you open a small step in the Layers
-tab, press **Analyze**, press **Scan for vulnerabilities**, or open a tab that
-needs the files (Files, Compare, History, Packages, Secrets). Layers are read once and cached in
+tab, press **Analyze**, or open a tab that needs the files (Files, Compare,
+History, Packages, Secrets). The [vulnerability scan](vulnerabilities.md) starts
+by itself and reads every layer, unless the image is large or comes from a
+private host of a self-hosted instance, in which case it waits for a button. Layers are read once and cached in
 the browser, so coming back to the same image is fast. See
 [Architecture](../concepts/architecture.md) for details.
