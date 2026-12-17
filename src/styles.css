@@ -413,6 +413,7 @@ td.owner { white-space: nowrap; }
 
 /* Loading card (Files) */
 
+.load-global { margin-bottom: 16px; }
 .loadcard { border: 1px solid var(--borderColor-default); border-radius: var(--cp-radius); background: var(--bgColor-default); overflow: hidden; }
 .loadcard-head { display: flex; align-items: center; gap: 24px; padding: 20px 20px 16px; background: var(--bgColor-muted); border-bottom: 1px solid var(--borderColor-default); }
 .loadcard-info { flex: 1; min-width: 0; }

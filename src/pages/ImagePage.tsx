@@ -11,6 +11,7 @@ import type { FilesView } from '../components/FilesTab';
 import { HistoryTab } from '../components/HistoryTab';
 import type { HistoryView } from '../components/HistoryTab';
 import { LayersTab } from '../components/LayersTab';
+import { LoadProgress } from '../components/LoadProgress';
 import { SearchForm } from '../components/SearchForm';
 import { SecretsTab } from '../components/SecretsTab';
 import { TagsTab } from '../components/TagsTab';
@@ -18,6 +19,7 @@ import { VulnerabilitiesTab } from '../components/VulnerabilitiesTab';
 import { CopyButton } from '../components/ui/CopyButton';
 import { SelectMenu } from '../components/ui/SelectMenu';
 import { BASE_LABEL, useBaseImages } from '../hooks/useBaseImages';
+import { useDelayed } from '../hooks/useDelayed';
 import { useLayerStore } from '../hooks/useLayerStore';
 import { useVulnScan } from '../hooks/useVulnScan';
 import type { OwnerStep } from '../hooks/useLayerStore';
@@ -43,6 +45,10 @@ const TABS = [
   { id: 'tags', label: 'Tags', icon: <TagIcon /> },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
+
+// A layer already in the cache is read in a few milliseconds: the progress card
+// only shows when the reading lasts longer than this.
+const READING_DELAY = 300;
 
 type State =
   | { status: 'loading' }
@@ -107,6 +113,9 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
   }, [states]);
   const bases = useBaseImages(image, layers, config.config?.Labels?.[BASE_LABEL]);
   const { scan, start: startScan } = useVulnScan(store, states);
+  // Whatever asks for layers (a tab, the Layers timeline, the scan), the card
+  // that shows the download is the same and is always here.
+  const reading = useDelayed(states.some((s) => s.status === 'queued' || s.status === 'loading'), READING_DELAY);
 
   const size = layers.reduce((sum, l) => sum + l.size, 0);
   const ref = formatRef(image);
@@ -170,6 +179,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
           </button>
         ))}
       </div>
+      {reading && <div className="load-global"><LoadProgress owners={owners} states={states} /></div>}
       <section role="tabpanel" id="panel-layers" aria-labelledby="tab-layers" hidden={tab !== 'layers'}>
         <LayersTab steps={steps} store={store} states={states} bases={bases} image={image} onOpenLayer={openLayer} />
       </section>

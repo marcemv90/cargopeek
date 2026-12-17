@@ -12,7 +12,6 @@ import { formatSize } from '../lib/image';
 import type { LayerState } from '../lib/layer-store';
 import { recordLink, remediationLink } from '../links';
 import { LayerLink } from './LayerLink';
-import { LoadProgress } from './LoadProgress';
 import { opKind } from './op';
 import { ProgressBar } from './ui/ProgressBar';
 import { SelectMenu } from './ui/SelectMenu';
@@ -54,7 +53,12 @@ export function VulnerabilitiesTab({ owners, states, scan, onScan, onOpenLayer }
       );
     }
     case 'reading':
-      return <LoadProgress owners={owners} states={states} />;
+      // The progress of the download is the card the page shows above the tabs.
+      return (
+        <div className="box" aria-live="polite">
+          <div className="box-body"><p><span className="spinner" /> Reading the layers to list the installed packages...</p></div>
+        </div>
+      );
     case 'layer-error':
       return (
         <div className="error-box">

@@ -13,9 +13,12 @@ the layers of the selected platform, showing progress while it does.
 ![Reading layers](../assets/screenshots/progress-dark.png#only-dark)
 
 The card shows the share of bytes read, how many layers are done, the current
-download speed and the time left. Each layer has its own row and bar. The layers
-are shared with the [Layers tab](layers.md): anything read in one tab is not
-downloaded again for the other.
+download speed and the time left. Each layer has its own row and bar. It appears
+above the tab content whenever layers are being downloaded, whichever tab you are
+in, so you can leave the Files tab and still see how it goes (a read that takes
+less than a third of a second, such as a layer already in the cache, does not
+show it). The layers are shared with the [Layers tab](layers.md): anything read
+in one tab is not downloaded again for the other.
 
 Next to the numbers, a small crane takes the three layers of a grey container
 one by one and rebuilds it on a conveyor belt in the colours of the cargopeek
