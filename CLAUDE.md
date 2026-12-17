@@ -118,8 +118,8 @@ No emojis.
   `env` (ENV steps replayed into variables with their history), `bases`
   (candidate repositories, prefix search by blob existence, groups of layers,
   where each step goes),
-  Tag comparison: `tagdiff` (config diff, environment diff with rename
-  detection, plain-words hints), `relevance` (which files matter: entrypoint,
+  Tag comparison: `tagdiff` (config diff, environment diff by name,
+  plain-words hints), `relevance` (which files matter: entrypoint,
   script, configuration; the paths an image starts; the variables a script
   reads), `imagediff` (what differs among those files between two merged
   filesystems, and the file hints), `pair` (the layers of two images as one list,
@@ -404,9 +404,19 @@ No emojis.
   the usual `bin` directories) and the targets of the links among them
   (`followLinks`, because `/entrypoint.sh` is often a link). A script that lost
   its executable bit no longer looks like one, so `diffImages` classifies by
-  either side. Environment renames are a guess (`findRenames`: `_FILE` suffix
-  first, then the same value with a shared word or a long unique value, then
-  names sharing most words) and each name takes part in one pair. `envReferences`
+  either side. The environment is compared by name and nothing else: a variable
+  that went away and one that appeared are two rows (deleted, added), never a
+  rename. An earlier version paired them (`_FILE` suffix, same value, shared words)
+  and said "now read from a file"; a name says nothing about what the image does
+  with the value, and a guess that is wrong misleads more than two plain rows.
+  A modified variable marks what differs inside each value (`inlineDiff` in
+  `lib/diff.ts`: tokens of words, spaces and single characters, a slash with the
+  word after it, Myers on what is left after the common start and end, `null` when
+  the two share no word or are too different), drawn by `shown` in `TagSections`
+  with `word is-del` and `word is-add` spans (Primer `diffBlob-*Word-bgColor`).
+  `listDelta` (`env.ts`, used by the Environment tab) only reads a value as a list
+  when every entry is an absolute path: `CATALINA_OPTS=... -XX:-Use...` has a
+  colon and is not one. `envReferences`
   reads names from text (`$NAME`, quoted `'NAME'`, `process.env`, `os.environ`,
   `getenv`...) and leaves out shell variables. A tag that does not exist gives
   the registry's 404 as an error box and a console line: not a bug.
@@ -728,10 +738,10 @@ File viewer (v0.2, seventh slice):
 
 Tag comparison, progress card and theme menu (v0.2, eighth slice):
 - What it does: `#/compare` puts two tags of one repository side by side: a box
-  of plain-words things to check (entrypoint, command, user, variable renamed or
-  moved to a file, volume, port, removed script...), the two images, how they
-  start, the environment (renames such as `MYSQL_PASSWORD` to
-  `MYSQL_PASSWORD_FILE` on one row) and the entrypoint, scripts and configuration
+  of plain-words things to check (entrypoint, command, user, variable removed or
+  added, volume, port, removed script...), the two images, how they
+  start, the environment (each changed variable with its two values and the part
+  that differs marked) and the entrypoint, scripts and configuration
   that differ, each with a diff window that also lists the variables the script
   now mentions. Entry points: a button on the image page and **Compare** on each
   tag row. Swap, change either tag, type a tag or a reference. Docs:
@@ -791,8 +801,7 @@ Diffs in the tag comparison hints (v0.2, tenth slice):
   and the command (`instructionText`: the instruction on a line and each argument on
   its own, indented, so the diff points at the argument), the user, working
   directory, stop signal, a port or volume added or removed, the healthcheck, an
-  environment variable removed, added or renamed (`NAME=value` lines, a rename is the
-  old line against the new one), and the platform. A hint about one file (`Hint.path`:
+  environment variable removed or added (`NAME=value` lines), and the platform. A hint about one file (`Hint.path`:
   entrypoint script changed, removed or new, lost its executable bit, a script
   removed) has a **View changes** button that opens the diff window of that file:
   the page (`Compared`) owns which path is open (`open` and `onOpen` of `TagFiles`),
@@ -809,8 +818,33 @@ Diffs in the tag comparison hints (v0.2, tenth slice):
 - Not verified: real images, Firefox and Safari.
 - Not done: the diff of a changed script inline in its hint (it is one click away:
   loading the files of every hint on open would read layers nobody asked about), the
-  variables a changed script reads gathered in one list, modified (not renamed)
+  variables a changed script reads gathered in one list, modified
   variables as hints (the Environment table lists them).
+
+Environment table of the tag comparison (v0.2, eleventh slice):
+- What changed: no more renames. `DB_PASS` going away while `DB_PASS_FILE` appears
+  is a deleted row and an added row, and the "now read from a file" note and the
+  "became" hint are gone (the same claim in two places). A modified variable marks
+  its changed part inside each value instead of listing `+`/`-` entries under it: it
+  had shown `CATALINA_OPTS` twice (the value, then its pieces split on every colon
+  as if it were a `PATH`) with no hint of which was which. The same split was in the
+  Environment tab (`listDelta`), fixed there too. An empty value shows `(empty)`.
+  `.env-list` was also defined twice in `styles.css` (the Environment tab list and
+  the removed `+`/`-` note), so that tab had the note's 12 px font and gap; the
+  second rule is gone.
+- Verified in the sandbox: typecheck, 352 unit tests (`test/inline.test.ts`, the rows
+  of `envRows`, `listDelta` with `-XX:`, a URL and `host:port`), `mkdocs build
+  --strict`, and in `vite preview` with the production CSP (no console output) on a
+  throwaway registry with two `demo/db` tags (`CATALINA_OPTS` with a new option,
+  versions, a `PATH` with a new first entry, a URL with a new port, a password and a
+  `_FILE` variable that are a deleted row and an added row, an empty value): light,
+  dark and 390 px. The Environment tab was compared with the previous build: only
+  its grey note text changed size (12 to 14 px).
+- Not verified: real images, Firefox and Safari. The Environment tab's list of
+  events of one variable with a colon in its value was only covered by unit tests
+  (the demo image has no `ENV` steps).
+- Not done: marks are colour only (the `title` of each says removed or added), no
+  word marks in the Environment tab's evolution of one variable.
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test

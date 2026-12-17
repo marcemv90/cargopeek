@@ -1,7 +1,8 @@
 // The parts of the tag comparison that need no layer: what to check, the two
 // images side by side, how they start and their environment.
-import { AlertIcon, ArrowRightIcon, CheckCircleIcon, InfoIcon, KeyIcon } from '@primer/octicons-react';
+import { AlertIcon, CheckCircleIcon, InfoIcon, KeyIcon } from '@primer/octicons-react';
 import { useMemo, useState } from 'react';
+import type { Segment } from '../lib/diff';
 import { formatSize, platformName } from '../lib/image';
 import type { LoadedImage } from '../lib/load';
 import { formatRef } from '../lib/ref';
@@ -84,7 +85,19 @@ export function Overview({ from, to, a, b, shared }: { from: ImageRef; to: Image
   );
 }
 
-const shown = (value: string | null) => (value === null ? <span className="muted">not set</span> : <code>{value}</code>);
+// A value in a cell. `parts` marks what differs from the other side: `kind` says
+// whether that part was removed (before) or added (after).
+const shown = (value: string | null, parts?: readonly Segment[], kind?: 'del' | 'add') => {
+  if (value === null) return <span className="muted">not set</span>;
+  if (value === '') return <span className="muted">(empty)</span>;
+  if (!parts || !kind) return <code>{value}</code>;
+  const title = kind === 'del' ? 'Removed: not in the new value' : 'Added: not in the old value';
+  return (
+    <code>
+      {parts.map((part, i) => (part.changed ? <span key={i} className={`word is-${kind}`} title={title}>{part.text}</span> : part.text))}
+    </code>
+  );
+};
 
 export function ConfigSection({ changes }: { changes: readonly ConfigChange[] }) {
   const [builds, setBuilds] = useState(false);
@@ -125,12 +138,6 @@ export function ConfigSection({ changes }: { changes: readonly ConfigChange[] })
   );
 }
 
-const RENAME_NOTE = {
-  file: (towards: boolean) => (towards ? 'now read from a file' : 'now the value itself'),
-  value: () => 'same value, new name',
-  name: () => 'probably renamed',
-} as const;
-
 export function EnvSection({ env, same }: { env: EnvDiff; same: number }) {
   const rows = useMemo(() => envRows(env), [env]);
   return (
@@ -149,18 +156,12 @@ export function EnvSection({ env, same }: { env: EnvDiff; same: number }) {
               {rows.map((row) => (
                 <tr key={row.key}>
                   <th scope="row" className="row-head">
-                    <span className="env-names">
-                      <code>{row.name}</code>
-                      {row.renamedTo && <><ArrowRightIcon size={12} className="muted" /><code>{row.renamedTo}</code></>}
-                    </span>
+                    <span className="env-names"><code>{row.name}</code></span>
                     {row.secret && <span className="label label-attention"><KeyIcon size={12} /> possible secret</span>}
                   </th>
-                  <td className="value-cell">{shown(row.before)}{row.list && row.list.removed.length > 0 && <ListNote kind="removed" entries={row.list.removed} />}</td>
-                  <td className="value-cell">{shown(row.after)}{row.list && row.list.added.length > 0 && <ListNote kind="added" entries={row.list.added} />}</td>
-                  <td>
-                    <span className={`change ${row.status === 'renamed' ? 'modified' : row.status}`}>{row.status === 'renamed' ? 'renamed' : row.status}</span>
-                    {row.reason && <span className="muted env-note">{RENAME_NOTE[row.reason](row.towardsFile)}</span>}
-                  </td>
+                  <td className="value-cell">{shown(row.before, row.inline?.before, 'del')}</td>
+                  <td className="value-cell">{shown(row.after, row.inline?.after, 'add')}</td>
+                  <td><span className={`change ${row.status}`}>{row.status}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -169,8 +170,4 @@ export function EnvSection({ env, same }: { env: EnvDiff; same: number }) {
       )}
     </section>
   );
-}
-
-function ListNote({ kind, entries }: { kind: 'added' | 'removed'; entries: string[] }) {
-  return <div className={`env-list is-${kind}`}>{entries.map((entry) => <code key={entry}>{kind === 'added' ? '+ ' : '- '}{entry}</code>)}</div>;
 }

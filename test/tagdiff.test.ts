@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { diffText } from '../src/lib/diff';
-import { buildHints, diffConfig, diffEnv, envRows, findRenames, instructionText } from '../src/lib/tagdiff';
+import { buildHints, diffConfig, diffEnv, envRows, instructionText } from '../src/lib/tagdiff';
 import type { Hint } from '../src/lib/tagdiff';
-
-const map = (...entries: [string, string][]) => new Map(entries);
 
 describe('diffConfig', () => {
   it('reports nothing for equal configs, and for unset against empty', () => {
@@ -73,67 +71,20 @@ describe('diffEnv', () => {
     expect(diffEnv(['A='], []).changes[0]).toMatchObject({ status: 'deleted', before: '' });
   });
 
-  it('shows which entries of a list came and went', () => {
-    const { changes } = diffEnv(['PATH=/a:/b:/c'], ['PATH=/a:/c:/d']);
-    expect(changes[0].list).toEqual({ added: ['/d'], removed: ['/b'] });
-  });
-
   it('flags credentials by name, but not a pointer to a file', () => {
     const { changes } = diffEnv(['DB_PASSWORD=x'], ['DB_PASSWORD_FILE=/run/secrets/db', 'API_TOKEN=y']);
     const by = Object.fromEntries(changes.map((c) => [c.name, c.secret]));
     expect(by).toEqual({ DB_PASSWORD: true, DB_PASSWORD_FILE: false, API_TOKEN: true });
   });
 
-  it('finds the password that became a file, as in the real case', () => {
-    const { changes, renames } = diffEnv(
-      ['MYSQL_ROOT_PASSWORD=changeme', 'MYSQL_USER=app', 'PATH=/bin'],
-      ['MYSQL_ROOT_PASSWORD_FILE=/run/secrets/root', 'MYSQL_USER=app', 'PATH=/bin'],
-    );
-    expect(changes).toHaveLength(2);
-    expect(renames).toEqual([{ from: 'MYSQL_ROOT_PASSWORD', to: 'MYSQL_ROOT_PASSWORD_FILE', reason: 'file', towardsFile: true }]);
-  });
-});
-
-describe('findRenames', () => {
-  it('understands the file suffix both ways and the variants of it', () => {
-    expect(findRenames(map(['A_PASSWORD', 'x']), map(['A_PASSWORD_FILE', '/p']))).toEqual([
-      { from: 'A_PASSWORD', to: 'A_PASSWORD_FILE', reason: 'file', towardsFile: true },
+  it('does not pair a variable that went away with one that appeared', () => {
+    // MYSQL_PASSWORD and MYSQL_PASSWORD_FILE look related, but a name says nothing
+    // about what the image does with the value: one is gone, the other is new.
+    const { changes } = diffEnv(['MYSQL_ROOT_PASSWORD=changeme', 'KEEP=1'], ['MYSQL_ROOT_PASSWORD_FILE=/run/secrets/root', 'KEEP=1']);
+    expect(changes.map((c) => [c.name, c.status])).toEqual([
+      ['MYSQL_ROOT_PASSWORD', 'deleted'],
+      ['MYSQL_ROOT_PASSWORD_FILE', 'added'],
     ]);
-    expect(findRenames(map(['A_PASSWORD__FILE', '/p']), map(['A_PASSWORD', 'x']))).toEqual([
-      { from: 'A_PASSWORD__FILE', to: 'A_PASSWORD', reason: 'file', towardsFile: false },
-    ]);
-    expect(findRenames(map(['A_KEY', 'x']), map(['A_KEY_FILE_PATH', '/p']))[0]).toMatchObject({ reason: 'file' });
-  });
-
-  it('uses each name once', () => {
-    // one new name, two candidates: only the exact one takes it
-    const out = findRenames(map(['DB_PASS', 'x'], ['DB_PASSWORD', 'y']), map(['DB_PASSWORD_FILE', '/p']));
-    expect(out).toEqual([{ from: 'DB_PASSWORD', to: 'DB_PASSWORD_FILE', reason: 'file', towardsFile: true }]);
-    // two new names for one old: one pair
-    expect(findRenames(map(['A_B_C', '1']), map(['A_B_C_D', '1'], ['A_B_C_E', '2']))).toHaveLength(1);
-  });
-
-  it('pairs the same value under a name that shares a word', () => {
-    const out = findRenames(map(['APP_DATA_DIR', '/var/lib/app']), map(['APP_STATE_DIR', '/var/lib/app']));
-    expect(out).toEqual([{ from: 'APP_DATA_DIR', to: 'APP_STATE_DIR', reason: 'value', towardsFile: false }]);
-  });
-
-  it('does not pair unrelated variables that share a short value', () => {
-    expect(findRenames(map(['ENABLE_A', 'true']), map(['OTHER_B', 'true']))).toEqual([]);
-    expect(findRenames(map(['A', '8080']), map(['B', '8080']))).toEqual([]);
-  });
-
-  it('pairs a long unique value whatever the names', () => {
-    expect(findRenames(map(['OLD', '/opt/app/conf.d']), map(['NEW', '/opt/app/conf.d']))).toHaveLength(1);
-    // two removed share the value, so it says nothing
-    expect(findRenames(map(['OLD1', '/opt/app/conf.d'], ['OLD2', '/opt/app/conf.d']), map(['NEW', '/opt/app/conf.d']))).toEqual([]);
-  });
-
-  it('pairs names that share most of their words', () => {
-    const out = findRenames(map(['JAVA_OPTS_EXTRA', '-Xmx1g']), map(['JAVA_OPTS_MORE', '-Xmx2g']));
-    expect(out).toEqual([]);
-    const out2 = findRenames(map(['SERVER_HTTP_PORT', '80']), map(['SERVER_HTTP_PORT_NUMBER', '8080']));
-    expect(out2).toEqual([{ from: 'SERVER_HTTP_PORT', to: 'SERVER_HTTP_PORT_NUMBER', reason: 'name', towardsFile: false }]);
   });
 });
 
@@ -152,11 +103,13 @@ describe('buildHints', () => {
     expect(hints[0].detail).toContain('Kubernetes');
   });
 
-  it('says that a password became a file', () => {
+  it('says a variable is gone and another is set, without guessing they are the same', () => {
     const hints = hintsFor({}, {}, ['MYSQL_PASSWORD=x'], ['MYSQL_PASSWORD_FILE=/run/secrets/p']);
-    expect(hints).toHaveLength(1);
-    expect(hints[0]).toMatchObject({ severity: 'warning', section: 'env', title: 'MYSQL_PASSWORD became MYSQL_PASSWORD_FILE' });
-    expect(hints[0].detail).toContain('path of a file');
+    expect(hints.map((h) => [h.severity, h.title])).toEqual([
+      ['warning', 'MYSQL_PASSWORD is no longer set'],
+      ['info', 'MYSQL_PASSWORD_FILE is now set'],
+    ]);
+    expect(JSON.stringify(hints)).not.toMatch(/renamed|became|path of a file/);
   });
 
   it('reports removed variables as a warning and added ones as information', () => {
@@ -218,12 +171,6 @@ describe('the diff of a hint', () => {
     ]);
   });
 
-  it('shows a variable that became a file as the old line and the new one', () => {
-    const [hint] = hintsFor({}, {}, ['MYSQL_PASSWORD=x'], ['MYSQL_PASSWORD_FILE=/run/secrets/p']);
-    expect(hint.diff).toEqual({ before: 'MYSQL_PASSWORD=x', after: 'MYSQL_PASSWORD_FILE=/run/secrets/p' });
-    expect(lines(hint)).toEqual({ del: ['MYSQL_PASSWORD=x'], add: ['MYSQL_PASSWORD_FILE=/run/secrets/p'] });
-  });
-
   it('shows a variable that went away and one that came', () => {
     const hints = hintsFor({}, {}, ['OLD_FLAG=1'], ['NEW_FLAG=2']);
     const by = Object.fromEntries(hints.map((h) => [h.title, lines(h)]));
@@ -242,17 +189,39 @@ describe('the diff of a hint', () => {
 });
 
 describe('envRows', () => {
-  it('puts a rename on one row, then the rest by name', () => {
+  it('has one row per variable, in name order', () => {
     const rows = envRows(diffEnv(
       ['MYSQL_PASSWORD=secret', 'OLD=1', 'KEEP=1', 'CHANGED=a'],
       ['MYSQL_PASSWORD_FILE=/run/secrets/p', 'NEW=1', 'KEEP=1', 'CHANGED=b'],
     ));
-    expect(rows.map((r) => [r.name, r.renamedTo, r.status, r.before, r.after])).toEqual([
-      ['MYSQL_PASSWORD', 'MYSQL_PASSWORD_FILE', 'renamed', 'secret', '/run/secrets/p'],
-      ['CHANGED', null, 'modified', 'a', 'b'],
-      ['NEW', null, 'added', null, '1'],
-      ['OLD', null, 'deleted', '1', null],
+    expect(rows.map((r) => [r.name, r.status, r.before, r.after])).toEqual([
+      ['CHANGED', 'modified', 'a', 'b'],
+      ['MYSQL_PASSWORD', 'deleted', 'secret', null],
+      ['MYSQL_PASSWORD_FILE', 'added', null, '/run/secrets/p'],
+      ['NEW', 'added', null, '1'],
+      ['OLD', 'deleted', '1', null],
     ]);
-    expect(rows[0]).toMatchObject({ reason: 'file', towardsFile: true, secret: true });
+    expect(rows[1].secret).toBe(true);
+  });
+
+  // What a cell marks: the text of the changed segments of one side.
+  const marked = (side: { text: string; changed: boolean }[] | undefined) => side?.filter((s) => s.changed).map((s) => s.text);
+
+  it('marks the part of a modified value that changed, on each side', () => {
+    const rows = envRows(diffEnv(
+      ['DOMIBUS_VERSION=5.2.1-JEE10', 'TOMCAT_VERSION=10.1.52', 'CATALINA_OPTS=-Ddomibus.config.location=/data/tomcat/conf/domibus'],
+      ['DOMIBUS_VERSION=5.2.2-JEE10', 'TOMCAT_VERSION=10.1.61', 'CATALINA_OPTS=-Ddomibus.config.location=/data/tomcat/conf/domibus -XX:-UseBASE64Intrinsics'],
+    ));
+    const by = Object.fromEntries(rows.map((r) => [r.name, r]));
+    expect([marked(by.DOMIBUS_VERSION.inline?.before), marked(by.DOMIBUS_VERSION.inline?.after)]).toEqual([['1'], ['2']]);
+    expect([marked(by.TOMCAT_VERSION.inline?.before), marked(by.TOMCAT_VERSION.inline?.after)]).toEqual([['52'], ['61']]);
+    // The option that was added is the only thing marked, once, and nothing is marked before.
+    expect(marked(by.CATALINA_OPTS.inline?.before)).toEqual([]);
+    expect(marked(by.CATALINA_OPTS.inline?.after)).toEqual([' -XX:-UseBASE64Intrinsics']);
+  });
+
+  it('marks nothing for a variable that was added or removed, or whose value is entirely new', () => {
+    const rows = envRows(diffEnv(['GONE=a', 'EMPTY=', 'PASSWORD=changeit'], ['NEW=b', 'EMPTY=x', 'PASSWORD=secret-activemq']));
+    expect(rows.every((r) => r.inline === null)).toBe(true);
   });
 });

@@ -66,7 +66,7 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
 - **[Compare tags](usage/compare-tags.md)**
 
     What a new tag changes that can break a deployment: the entrypoint and
-    command, the environment (a password that became `_FILE`), the scripts and
+    command, the environment (what each variable changed from and to), the scripts and
     the configuration files.
 
 </div>

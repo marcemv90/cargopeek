@@ -63,9 +63,11 @@
   --diffBlob-additionLine-bgColor: var(--bgColor-success-muted);
   --diffBlob-additionNum-bgColor: #aceebb;
   --diffBlob-additionNum-fgColor: var(--fgColor-default);
+  --diffBlob-additionWord-bgColor: #aceebb;
   --diffBlob-deletionLine-bgColor: var(--bgColor-danger-muted);
   --diffBlob-deletionNum-bgColor: #ffcecb;
   --diffBlob-deletionNum-fgColor: var(--fgColor-default);
+  --diffBlob-deletionWord-bgColor: #ffcecb;
   --diffBlob-hunkLine-bgColor: var(--bgColor-accent-muted);
   --diffBlob-hunkLine-fgColor: var(--fgColor-muted);
   --diffBlob-hunkNum-bgColor-rest: #b6e3ff;
@@ -169,9 +171,11 @@
   --diffBlob-additionLine-bgColor: var(--bgColor-success-muted);
   --diffBlob-additionNum-bgColor: #3fb9504d;
   --diffBlob-additionNum-fgColor: var(--fgColor-default);
+  --diffBlob-additionWord-bgColor: #2ea04366;
   --diffBlob-deletionLine-bgColor: var(--bgColor-danger-muted);
   --diffBlob-deletionNum-bgColor: #f851494d;
   --diffBlob-deletionNum-fgColor: var(--fgColor-default);
+  --diffBlob-deletionWord-bgColor: #f8514966;
   --diffBlob-hunkLine-bgColor: var(--bgColor-accent-muted);
   --diffBlob-hunkLine-fgColor: var(--fgColor-muted);
   --diffBlob-hunkNum-bgColor-rest: #0c2d6b;
@@ -276,9 +280,11 @@
     --diffBlob-additionLine-bgColor: var(--bgColor-success-muted);
     --diffBlob-additionNum-bgColor: #3fb9504d;
     --diffBlob-additionNum-fgColor: var(--fgColor-default);
+    --diffBlob-additionWord-bgColor: #2ea04366;
     --diffBlob-deletionLine-bgColor: var(--bgColor-danger-muted);
     --diffBlob-deletionNum-bgColor: #f851494d;
     --diffBlob-deletionNum-fgColor: var(--fgColor-default);
+    --diffBlob-deletionWord-bgColor: #f8514966;
     --diffBlob-hunkLine-bgColor: var(--bgColor-accent-muted);
     --diffBlob-hunkLine-fgColor: var(--fgColor-muted);
     --diffBlob-hunkNum-bgColor-rest: #0c2d6b;
