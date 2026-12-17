@@ -124,6 +124,9 @@ No emojis.
   `useSyncExternalStore`; `useUnitStore` is the same for a list of
   `{ image, layer }`, which is what the tag comparison feeds it), `useTagList`
   (the tag pages of a repository, shared by `TagsTab` and `TagPicker`),
+  `useViewAddress` (the state of a page and its address as one thing, with a history
+  entry per place: both pages use it), `useDocumentTitle` and `ui/PageTitle` (the
+  title of the tab, which is what the history list under Back shows),
   `useDelayed` (true once something has been on for a while: keeps the progress
   card from flashing for a cached layer), `useBaseImages` (names the base image of each run of
   layers, in the background), `useThroughput` (download speed), `useFeatures`
@@ -133,7 +136,8 @@ No emojis.
   `useScanGate` (reads the layers when the scan may start by itself, or when the
   user asks; says why it waits) and `useOsvCheck` (an inventory to findings).
 - `src/lib/`: framework-free logic: `ref` (parse references), `image`
-  (manifest and history to steps), `load` (resolve platform and config),
+  (manifest and history to steps), `load` (resolve platform and config; an image read
+  in the last five minutes is kept in memory, `forgetImages` clears it for tests),
   `api` (gateway client, direct blob download), `tar`, `fs` (layer merge,
   whiteouts, owners), `accounts` (uid and gid to names from the image's
   `/etc/passwd` and `/etc/group`), `layers` (worker client, IndexedDB cache),
@@ -175,7 +179,8 @@ No emojis.
   groups, `resolveGuess`), `golang` (the module list a Go
   program embeds, read from the ELF `.go.buildinfo`). Link: `viewurl` (the view of
   the image page as query parameters, validated on the way in; the tab and open
-  file of the comparison page: `readCompareView`, `writeCompareView`). Tag
+  file of the comparison page: `readCompareView`, `writeCompareView`; and what
+  the browser history does with a change of view: `chooseMove`, `overlayKeys`). Tag
   comparison, beyond the above: `layerdiff` (the two histories lined up by
   instruction: same, rebuilt, changed, added, removed), `vulndiff`, `secretdiff`
   (new, fixed or gone, unchanged, by the same id, package or place). Markdown: `markdown` (the tag
@@ -282,9 +287,11 @@ No emojis.
   tag, no link written by the image (a bare URL in plain text is auto-linked by
   the renderer, as its own text).
 - The address of the image page holds the view (`tab`, `layer`, `dir`, `file`,
-  `from`, `to`, `diff`, `path`). What comes from it is checked in `readView`
+  `line`, `from`, `to`, `diff`, `path`). What comes from it is checked in `readView`
   before use: a tab must be one of `TAB_IDS`, a layer a step number the image
-  has, a path is only looked up in the filesystem of the image. It is written
+  has, a line a plain whole number, a path is only looked up in the filesystem of
+  the image. Each tab reads only its own parameters (the `layer` of the Secrets
+  viewer is not the `layer` the Files tab lists). It is written
   with `imageQuery` and `compareQuery` in `links.ts`, the only place that builds
   app URLs.
 - SBOM: built in the browser and saved as a blob download (`saveFile`, no
@@ -384,16 +391,32 @@ No emojis.
   (an npm package in two folders) give changed with both lists. The comparison
   runs per kind (deb, apk, rpm, PEP 440, semver). The hints cap their diff at 15
   lines and say "Showing 15 of N".
-- The view in the address (`viewurl`, `ImagePage`, `ComparePage`): the state is
-  initialised from the address and then the address follows the state with
-  `navigate(..., { replace: true })`, and the state follows the address when the
-  address changes from outside (back, an edited hash). Two refs keep them from
-  chasing each other: `synced` holds the last query that was applied or written,
-  `searchNow` the query of the render in progress; an effect applies the address
-  only when it differs from `synced`, the other writes only when its result
-  differs from `searchNow`. Only the parameters of the open tab are written. A
-  layer is the step number its badge shows (`step.number`), not an index among
-  the layers (`owners[i].layer.index`).
+- The view in the address (`viewurl`, `useViewAddress`, `ImagePage`, `ComparePage`):
+  the state is initialised from the address, the address follows the state, and the
+  state follows the address when it changes from outside (back, forward, an edited
+  hash). It is one hook, `useViewAddress`, and the page memoises its `view` on the
+  fields the address holds only (a filter's text is not one), or typing would be a
+  move. `synced` is the query of the entry the user is on as far as the page knows:
+  the last one it applied or wrote. It is not the router's location, which can be a
+  render behind: the History button of the file viewer does `close(); onHistory()`,
+  and the dialog's `close` event comes after the click, so a rule that read the
+  router's address pushed the same view twice (found in a browser, not by a test).
+  `chooseMove` decides what a change does to the history: **push** for a place the
+  user goes to (a tab, a folder, a layer, a path, a window opening), so Back walks
+  back through them and does not leave the app (it used to `replace` everything, and
+  Back left); **replace** when the address already means the view and only spells it
+  differently (an unknown tab, a layer the image does not have), so tidying adds no
+  entry; **back** (`navigate(-1)`) when a window closes and the entry before it is
+  the one it opened from (`state.from`, written by the push, so it survives a
+  reload), so closing is Back and no copy of the view is stacked; a window that was
+  not opened here (a pasted link) closes in place. `overlayKeys` says which
+  parameters make a window, per tab (`file`; `diff`; `layer`, `file` and `line`).
+  Every window over a panel must be in the address: the file viewer opened from a
+  Secrets finding used to be local state, and Back changed the tab under it, leaving
+  an open `<dialog>` in a hidden panel that made the whole page inert. Windows that
+  are not in a panel (`TagPicker`) are still local state. Only the parameters of the
+  open tab are written. A layer is the step number its badge shows (`step.number`),
+  not an index among the layers (`owners[i].layer.index`).
 - Application libraries: found while the layer is indexed, with the same
   per-file lists as the system packages. Java: `META-INF/maven/*/*/pom.properties`
   inside the archive (`readJavaArchive`), nested archives up to depth 3, each up to
@@ -1146,6 +1169,30 @@ Java libraries by file name (v0.2, fourteenth slice):
   of a third party that receives file hashes: it needs the owner's agreement first),
   taking a group from the image itself (a descriptor of the same artifact elsewhere),
   Rust binaries.
+
+Navigation and history (v0.2, fifteenth slice):
+- What it does: the Back button walks back through the tabs, folders, layers, paths and
+  windows of the image page and the tag comparison, instead of leaving the app. Closing the
+  file viewer or a diff is one step back. The file a Secrets finding opens is in the
+  address (`layer`, `file`, `line`), so a link opens it with the line marked. Each place has
+  its own tab title. An image read in the last five minutes is not asked of the registry
+  again (Back from the comparison shows it at once, and StrictMode no longer doubles the
+  requests). Docs: the back button section of `docs/usage/getting-started.md`.
+- Verified in the sandbox: typecheck, 477 tests (`chooseMove` and `overlayKeys`, the
+  Secrets viewer in the address, the cache of `loadImage`), `npm run build`,
+  `mkdocs build --strict`, and in Chromium on the production build with the CSP (no
+  violations, no console output) on a throwaway registry with two tags: Back and Forward
+  through four tabs and out to the home page, a folder trail with the viewer open and
+  closed (Escape, the close button, Back), the History button of the viewer, the diff of
+  the Compare tab, a pasted link with a window open (closes in place, Back leaves), an
+  unknown tab tidied with no new entry, the tag comparison (tabs, a diff opened from the
+  list and from a hint, swap), the Secrets viewer (Back closes it and the page answers,
+  Forward reopens it, a link marks the line, a hostile link opens nothing), and the titles.
+- Not verified: Firefox and Safari (the behaviour of `navigate(-1)` and `history.state`
+  is the same in the router, but only Chromium ran), a very long session (the stack of
+  entries is the browser's), and the tag picker windows, which are not in the history.
+- Not done: scroll position on Back (the router has no scroll restoration), a link to the
+  tag comparison with the picker open.
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test

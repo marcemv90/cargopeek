@@ -1,5 +1,6 @@
 import { FileDirectoryIcon, GearIcon, StackIcon, TagIcon } from '@primer/octicons-react';
 import { SearchForm } from '../components/SearchForm';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const FEATURES = [
   { icon: <StackIcon size={24} />, title: 'Layers', text: 'See every build step and what it writes: files, directories, deletions and the biggest paths.' },
@@ -9,6 +10,7 @@ const FEATURES = [
 ];
 
 export function Home() {
+  useDocumentTitle(null);
   return (
     <>
       <section className="hero">

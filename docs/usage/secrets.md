@@ -58,6 +58,8 @@ the line that holds the secret marked and scrolled into view, so there is nothin
 to search for. The marks are the ones of any [file preview](files.md#previewing-a-file):
 click another line number to mark it instead, or **Clear** to remove them.
 **History** follows the path through the layers, with a diff of every version.
+The open file is in the address of the page (layer, path and line), so the back
+button closes it and a link to it opens the same file with the same line marked.
 
 Use the severity chips, the **Source** menu and the filter box to narrow the list.
 The counter on the tab shows the total once every layer is read.

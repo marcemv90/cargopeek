@@ -4,7 +4,7 @@
 import {
   ArrowSwitchIcon, DiffIcon, FileDirectoryIcon, GearIcon, LinkIcon, ListUnorderedIcon, LockIcon, ShieldIcon, StackIcon, TerminalIcon,
 } from '@primer/octicons-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { LayersGate } from '../components/LayersGate';
@@ -18,13 +18,16 @@ import { ConfigSection, EnvSection, Hints, Overview, Summary } from '../componen
 import type { SummaryItem } from '../components/TagSections';
 import { TagVulns } from '../components/TagVulns';
 import { CopyButton } from '../components/ui/CopyButton';
+import { PageTitle } from '../components/ui/PageTitle';
 import { CopyTextButton } from '../components/ui/CopyTextButton';
 import { TabBar } from '../components/ui/TabBar';
 import type { TabItem } from '../components/ui/TabBar';
 import { useDelayed } from '../hooks/useDelayed';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useUnitStore } from '../hooks/useLayerStore';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import { usePairScan } from '../hooks/useVulnScan';
+import { useViewAddress } from '../hooks/useViewAddress';
 import { buildEnvHistory } from '../lib/env';
 import { platformName } from '../lib/image';
 import { compareImages, fileHints } from '../lib/imagediff';
@@ -83,6 +86,7 @@ function ChooseTag({ from, platform }: { from: ImageRef; platform: string | null
   const [picking, setPicking] = useState(true);
   return (
     <>
+      <PageTitle text={`Compare ${formatRef(from)}`} />
       <Title from={from} />
       <div className="box">
         <div className="box-body">
@@ -137,6 +141,7 @@ function PairView({ from, to, platform }: { from: ImageRef; to: ImageRef; platfo
     <>
       <Title from={from} />
       <Sides from={from} to={to} platform={platform} />
+      {state.status !== 'ready' && <PageTitle text={`Compare ${formatRef(from)} with ${formatRef(to)}`} />}
       {state.status === 'loading' && <p className="status"><span className="spinner" /> Loading {formatRef(from)} and {formatRef(to)}...</p>}
       {state.status === 'error' && <div className="error-box"><p>{state.message}</p></div>}
       {state.status === 'ready' && <Compared from={from} to={to} a={state.a} b={state.b} />}
@@ -174,6 +179,9 @@ function Sides({ from, to, platform }: { from: ImageRef; to: ImageRef; platform:
     </>
   );
 }
+
+// The window over the Files tab of the comparison is the diff of one file.
+const FILE_WINDOW = ['file'] as const;
 
 const unchangedEnv = (a: readonly string[] | undefined, b: readonly string[] | undefined): number => {
   const left = new Set(a ?? []);
@@ -214,26 +222,13 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
   const reading = useDelayed(states.some((s) => s.status === 'queued' || s.status === 'loading'), READING_DELAY);
 
   // The tab in view, and the file whose diff is open in the Files tab (opened from the
-  // list or from a hint). Both are in the address, so a link opens them, and the address
-  // follows them: the state starts from the address, the address follows the state, and
-  // the state follows the address when it changes from outside (back, an edited hash).
-  const navigate = useNavigate();
+  // list or from a hint). Both are in the address, so a link opens them, Back walks back
+  // through them, and the state follows the address when it changes from outside.
   const [params] = useSearchParams();
   const [view, setView] = useState<CompareView>(() => readCompareView(params));
-  const search = params.toString();
-  const searchNow = useRef(search);
-  searchNow.current = search;
-  const synced = useRef(search);
-  useEffect(() => {
-    if (search === synced.current) return;
-    synced.current = search;
-    setView(readCompareView(new URLSearchParams(search)));
-  }, [search]);
-  useEffect(() => {
-    const next = writeCompareView(new URLSearchParams(searchNow.current), view);
-    synced.current = next.toString();
-    if (synced.current !== searchNow.current) navigate(compareQuery(next), { replace: true });
-  }, [view, navigate]);
+  useViewAddress({ view, read: readCompareView, write: (next, query) => writeCompareView(query, next), to: compareQuery, overlays: () => FILE_WINDOW, apply: setView });
+  // Each place in the history has its own name: the two tags and the tab in view.
+  useDocumentTitle(`Compare ${formatRef(from)} with ${formatRef(to)} - ${TAB_INFO[view.tab].label}`);
   const setTab = (tab: CompareTab) => setView({ tab, file: null });
   // A file only opens in the Files tab, so opening one goes there.
   const openFile = (file: string | null) => setView({ tab: 'files', file });
