@@ -12,6 +12,7 @@
   --bgColor-done-muted: #fbefff;
   --bgColor-inset: var(--bgColor-muted);
   --bgColor-muted: #f6f8fa;
+  --bgColor-neutral-emphasis: #59636e;
   --bgColor-neutral-muted: #818b981f;
   --bgColor-success-emphasis: #1f883d;
   --bgColor-success-muted: #dafbe1;
@@ -85,6 +86,7 @@
   --bgColor-done-muted: #ab7df826;
   --bgColor-inset: #010409;
   --bgColor-muted: #151b23;
+  --bgColor-neutral-emphasis: #656c76;
   --bgColor-neutral-muted: #656c7633;
   --bgColor-success-emphasis: #238636;
   --bgColor-success-muted: #2ea04326;
@@ -159,6 +161,7 @@
     --bgColor-done-muted: #ab7df826;
     --bgColor-inset: #010409;
     --bgColor-muted: #151b23;
+    --bgColor-neutral-emphasis: #656c76;
     --bgColor-neutral-muted: #656c7633;
     --bgColor-success-emphasis: #238636;
     --bgColor-success-muted: #2ea04326;
