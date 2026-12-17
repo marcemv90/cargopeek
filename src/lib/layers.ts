@@ -22,7 +22,14 @@ function runWorker<T>(message: Request, onProgress?: ((received: number) => void
       if ('error' in data) reject(new Error(data.error));
       else resolve(data.result as T);
     };
-    worker.onerror = () => { finish(); reject(new Error('Layer worker failed')); };
+    // The worker catches its own errors and sends them as messages, so this is
+    // the script itself failing: it did not load (the page was open while a new
+    // version replaced the file, a proxy or an extension blocked it) or it threw
+    // while starting. A script that does not load gives an empty message.
+    worker.onerror = (event) => {
+      finish();
+      reject(new Error(event.message ? `Layer worker failed: ${event.message}` : 'The layer worker could not start. Reload the page; if it keeps failing, check that nothing blocks the script.'));
+    };
     worker.postMessage({ id: ++sequence, ...message } satisfies WorkerRequest);
   });
 }

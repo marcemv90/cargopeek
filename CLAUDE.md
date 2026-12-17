@@ -112,7 +112,8 @@ No emojis.
   `/etc/passwd` and `/etc/group`), `layers` (worker client, IndexedDB cache),
   `worker` (download, decompress, tar, with `fzstd` from npm), `indexer` (one
   layer's tar stream to an `IndexResult`: entries, account files, os-release and
-  package lists; the worker calls it), `protocol` (worker messages),
+  package lists; the worker calls it), `sha256` (SHA-256 in plain JavaScript, for
+  the file hashes when `crypto.subtle` is missing), `protocol` (worker messages),
   `layer-store` (shared, prioritised layer queue),
   `env` (ENV steps replayed into variables with their history), `bases`
   (candidate repositories, prefix search by blob existence, groups of layers,
@@ -407,6 +408,22 @@ No emojis.
   reads names from text (`$NAME`, quoted `'NAME'`, `process.env`, `os.environ`,
   `getenv`...) and leaves out shell variables. A tag that does not exist gives
   the registry's 404 as an error box and a console line: not a bug.
+- The layer worker must not need an API that only exists in a secure context. A
+  self-hosted instance on an internal host over plain HTTP is not one, and there
+  `crypto.subtle` is `undefined`: `contentHash` falls back to `sha256.ts` (same
+  digest, tested against Node's). The first version of the tag comparison used
+  `crypto.subtle` directly and every layer with a script or a configuration file
+  failed with "Cannot read properties of undefined (reading 'digest')" there; try
+  any new browser API from `http://<non-loopback ip>:4173`, not only from
+  localhost. The copy buttons use `navigator.clipboard?.`, which only degrades.
+- `worker.onerror` (`runWorker` in `layers.ts`) is not a layer error: the worker
+  sends its own errors as messages, so this is the script not loading or throwing
+  while it starts, for every layer at once and before any byte arrives. A tab left
+  open across a deploy asks for the old `worker-<hash>.js`, which no longer exists
+  (the static server answers `text/html`, a module worker refuses that type): the
+  card shows 0 B and every layer in error. The message says to reload and gives the
+  ErrorEvent message when the browser has one. Reproduce it by renaming
+  `dist/assets/worker-*.js` while a page is open in `vite preview`.
 - Tags: a registry can hold thousands of machine-made tags (commit ids such as
   `amd64-3f9c...`, cosign `sha256-....sig`). `distroless/static-debian12` has
   18,471 tags, 24 of them real. They are hidden behind a toggle (`classifyTag`
@@ -714,6 +731,11 @@ Tag comparison, progress card and theme menu (v0.2, eighth slice):
   gathered in one list (they are in each diff window), a link that opens one file
   of the comparison, more than two tags, screenshots of the page in the docs
   (`scripts/docs-screenshots.mjs` needs a machine with internet).
+- After the merge: opened over plain HTTP from another host (no secure context),
+  every layer with a script failed because of `crypto.subtle` (see Gotchas); fixed
+  with `sha256.ts` and checked from `http://192.0.2.2:4173` in Chromium (Files and
+  the tag comparison). The "Layer worker failed" error of a page left open across
+  a deploy was reproduced and now says what to do.
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
