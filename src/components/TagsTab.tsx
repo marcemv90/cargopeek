@@ -60,7 +60,7 @@ export function TagsTab({ image, active }: { image: ImageRef; active: boolean })
       {variants.length > 0 && (
         <div className="chips" role="group" aria-label="Variant">
           <button className="chip" aria-pressed={variant === ''} onClick={() => reset(setVariant)('')}><FilterIcon size={12} /> All</button>
-          <button className="chip" aria-pressed={variant === 'plain'} onClick={() => reset(setVariant)('plain')}>Plain</button>
+          <button className="chip" aria-pressed={variant === 'plain'} title="Tags with no suffix after the version, such as 1.27.3 and not 1.27.3-alpine" onClick={() => reset(setVariant)('plain')}>No variant</button>
           {variants.map((v) => (
             <button key={v.name} className="chip" aria-pressed={variant === v.name} onClick={() => reset(setVariant)(v.name)}>
               {v.name} <span className="count">{v.count.toLocaleString()}</span>

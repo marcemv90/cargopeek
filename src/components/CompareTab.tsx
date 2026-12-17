@@ -43,7 +43,7 @@ const LIMIT = 1000;
 
 export function CompareTab({ image, owners, store, states, active, view, onView, onHistory }: Props) {
   return (
-    <LayersGate owners={owners} store={store} states={states} active={active} purpose="Comparing layers">
+    <LayersGate owners={owners} store={store} states={states} active={active} purpose="Comparing two steps">
       {(layers) => <Comparer image={image} owners={owners} layers={layers} view={view} onView={onView} onHistory={onHistory} />}
     </LayersGate>
   );
@@ -84,10 +84,10 @@ function Comparer({ image, owners, layers, view, onView, onHistory }: {
     <div>
       <div className="toolbar">
         <span className="toolbar-label">From</span>
-        <SelectMenu ariaLabel="From layer" value={String(view.from)} options={options} searchable={owners.length > 8} onChange={(v) => onView({ ...view, from: Number(v), open: null })} />
-        <button className="btn btn-icon" aria-label="Swap the layers" title="Swap the layers" onClick={() => onView({ ...view, from: view.to, to: view.from, open: null })}><ArrowSwitchIcon /></button>
+        <SelectMenu ariaLabel="From step" value={String(view.from)} options={options} searchable={owners.length > 8} onChange={(v) => onView({ ...view, from: Number(v), open: null })} />
+        <button className="btn btn-icon" aria-label="Swap the two steps" title="Swap the two steps" onClick={() => onView({ ...view, from: view.to, to: view.from, open: null })}><ArrowSwitchIcon /></button>
         <span className="toolbar-label">To</span>
-        <SelectMenu ariaLabel="To layer" value={String(view.to)} options={options} searchable={owners.length > 8} onChange={(v) => onView({ ...view, to: Number(v), open: null })} />
+        <SelectMenu ariaLabel="To step" value={String(view.to)} options={options} searchable={owners.length > 8} onChange={(v) => onView({ ...view, to: Number(v), open: null })} />
         <div className="input-wrap">
           <SearchIcon size={16} />
           <input className="input" type="search" placeholder="Find in changes" aria-label="Find in changes" value={view.query} onChange={(e) => onView({ ...view, query: e.target.value })} />
@@ -95,8 +95,8 @@ function Comparer({ image, owners, layers, view, onView, onHistory }: {
       </div>
       <p className="muted list-note">
         {same
-          ? 'Both sides are the same layer, so nothing differs. Pick two different layers.'
-          : `What the filesystem gained, lost and rewrote between the state after layer ${from.number} and the state after layer ${to.number}.`}
+          ? 'Both sides are the same step, so nothing differs. Pick two different steps.'
+          : `What the filesystem gained, lost and rewrote between the state after step ${from.number} and the state after step ${to.number}.`}
       </p>
       {!same && (
         <>
@@ -114,7 +114,7 @@ function Comparer({ image, owners, layers, view, onView, onHistory }: {
             ))}
           </div>
           {matching.length === 0 ? (
-            <div className="box"><p className="empty">{comparison.changes.length ? 'No change matches.' : 'The filesystem is the same at both layers.'}</p></div>
+            <div className="box"><p className="empty">{comparison.changes.length ? 'No change matches.' : 'The filesystem is the same after both steps.'}</p></div>
           ) : (
             <>
               {shown.length < matching.length && <p className="muted list-note">Showing the first {shown.length.toLocaleString()} of {matching.length.toLocaleString()} changes.</p>}
@@ -187,7 +187,7 @@ function DiffDialog({ change, image, owners, accounts, from, to, onHistory, onCl
             <button className="btn btn-invisible btn-icon btn-sm" aria-label="Close" onClick={close}><XIcon /></button>
           </header>
           <div className="dialog-body">
-            <p className="muted file-diff-note">Layer {from.number} to layer {to.number}</p>
+            <p className="muted file-diff-note">Step {from.number} to step {to.number}</p>
             <FileDiff image={image} owners={owners} accounts={accounts} path={change.path} before={change.before} after={change.after} />
           </div>
         </>

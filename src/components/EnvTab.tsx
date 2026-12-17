@@ -3,19 +3,22 @@
 // so no layer is downloaded.
 import { ChevronRightIcon, KeyIcon, SearchIcon } from '@primer/octicons-react';
 import { useMemo, useState } from 'react';
-import { envAt, listDelta, looksSecret } from '../lib/env';
+import { envAt, listDelta } from '../lib/env';
 import type { EnvEvent, EnvVar } from '../lib/env';
+import type { Finding } from '../lib/secrets';
 import { CopyButton } from './ui/CopyButton';
 import { SelectMenu } from './ui/SelectMenu';
 import type { MenuOption } from './ui/SelectMenu';
 
 interface Props {
   vars: EnvVar[];
+  // What the Secrets tab found in the environment: it is the one verdict on what is a secret.
+  secrets: readonly Finding[];
 }
 
 const END = 'end';
 
-export function EnvTab({ vars }: Props) {
+export function EnvTab({ vars, secrets }: Props) {
   const [query, setQuery] = useState('');
   // A step number as text, or END for the finished image.
   const [at, setAt] = useState(END);
@@ -46,6 +49,9 @@ export function EnvTab({ vars }: Props) {
       .filter((r) => !needle || r.name.toLowerCase().includes(needle) || r.value.toLowerCase().includes(needle))
       .map((r) => ({ ...r, variable: byName.get(r.name)! }));
   }, [vars, step, query]);
+
+  // A value is flagged when the Secrets tab reports the step that set it.
+  const flagged = useMemo(() => new Set(secrets.filter((f) => f.source === 'env' && f.name !== null).map((f) => `${f.name}|${f.step ?? ''}`)), [secrets]);
 
   const toggle = (name: string) => {
     const next = new Set(open);
@@ -88,13 +94,15 @@ export function EnvTab({ vars }: Props) {
                     </button>
                     <code className="env-value">{r.value || <span className="muted">(empty)</span>}</code>
                     <span className="env-side">
-                      {looksSecret(r.name, r.value) && (
-                        <span className="label label-attention" title="The name suggests a credential. Anyone who can pull the image can read it.">
+                      {flagged.has(`${r.name}|${r.step ?? ''}`) && (
+                        <span className="label label-attention" title="The Secrets tab reports this value. Anyone who can pull the image can read it.">
                           <KeyIcon size={12} /> possible secret
                         </span>
                       )}
                       {r.changes > 1 && <span className="label">{r.changes} changes</span>}
-                      {r.step === null ? <span className="label" title="No ENV step sets it: it comes from the base image or the builder.">default</span> : <span className="badge" title={`Set by step ${r.step}`}>{r.step}</span>}
+                      {r.step === null
+                        ? <span className="label" title="No ENV step sets it: it comes from the base image or the builder.">default</span>
+                        : <span className="env-step" title={`The value comes from step ${r.step}`}>step <span className="badge">{r.step}</span></span>}
                       <CopyButton text={`${r.name}=${r.value}`} label={`Copy ${r.name}`} />
                     </span>
                   </div>

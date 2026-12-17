@@ -1,6 +1,7 @@
 // What the image page shows, as the query of its address: the tab, and for the tabs
 // that have one the layer, folder, file or path in view. A link to the page then
-// opens the same view, and the back button and a reload keep it. Framework-free.
+// opens the same view, the back button walks back through the views and a reload keeps
+// the one in view. Framework-free.
 //
 // A layer is written as the number of the build step that made it, the number its
 // badge shows, not its position among the layers. Everything that comes from the
@@ -21,10 +22,13 @@ export interface ViewState {
   // whose diff is open.
   compare: { from: number; to: number; open: string | null };
   history: { path: string | null };
+  // The file a finding points at, open in the viewer: the layer whose copy it is, its
+  // path and the line to mark (0 for none).
+  secrets: { layer: number; path: string; line: number } | null;
 }
 
 // The parameters this module owns. Any other (`ref`, `platform`) is left alone.
-const KEYS = ['tab', 'layer', 'dir', 'file', 'from', 'to', 'diff', 'path'] as const;
+const KEYS = ['tab', 'layer', 'dir', 'file', 'line', 'from', 'to', 'diff', 'path'] as const;
 
 interface Numbered { number: number }
 
@@ -41,23 +45,28 @@ export const pathParam = (value: string | null): string | null => {
   return path ? path : null;
 };
 
+// A line number as written in the address: a whole number, 0 for none.
+const lineOf = (value: string | null): number => (value !== null && /^\d{1,7}$/.test(value) ? Number(value) : 0);
+
 // The view an address asks for, over `defaults` for what it does not say or says
-// wrongly.
+// wrongly. Each tab reads its own parameters only: a `layer` that opens a file in the
+// Secrets tab is not the layer the Files tab lists.
 export function readView(params: URLSearchParams, steps: readonly Numbered[], defaults: ViewState): ViewState {
   const tab = TAB_IDS.find((id) => id === params.get('tab')) ?? 'layers';
+  const secretLayer = tab === 'secrets' ? layerOf(params.get('layer'), steps) : null;
+  const secretPath = tab === 'secrets' ? pathParam(params.get('file')) : null;
   return {
     tab,
-    files: {
-      layer: layerOf(params.get('layer'), steps),
-      path: pathParam(params.get('dir')) ?? '',
-      file: pathParam(params.get('file')),
-    },
+    files: tab === 'files'
+      ? { layer: layerOf(params.get('layer'), steps), path: pathParam(params.get('dir')) ?? '', file: pathParam(params.get('file')) }
+      : defaults.files,
     compare: {
-      from: layerOf(params.get('from'), steps) ?? defaults.compare.from,
-      to: layerOf(params.get('to'), steps) ?? defaults.compare.to,
-      open: pathParam(params.get('diff')),
+      from: (tab === 'compare' ? layerOf(params.get('from'), steps) : null) ?? defaults.compare.from,
+      to: (tab === 'compare' ? layerOf(params.get('to'), steps) : null) ?? defaults.compare.to,
+      open: tab === 'compare' ? pathParam(params.get('diff')) : null,
     },
-    history: { path: pathParam(params.get('path')) },
+    history: { path: tab === 'history' ? pathParam(params.get('path')) : null },
+    secrets: secretLayer !== null && secretPath !== null ? { layer: secretLayer, path: secretPath, line: lineOf(params.get('line')) } : null,
   };
 }
 
@@ -83,8 +92,63 @@ export function writeView(params: URLSearchParams, view: ViewState, steps: reado
     set('diff', view.compare.open);
   } else if (view.tab === 'history') {
     set('path', view.history.path);
+  } else if (view.tab === 'secrets' && view.secrets) {
+    const { layer, path, line } = view.secrets;
+    if (number(layer)) {
+      set('layer', number(layer));
+      set('file', path);
+      if (line > 0) out.set('line', String(line));
+    }
   }
   return out;
+}
+
+// The parameters that make up the window over the view of an address, if it has one:
+// the viewer of the Files tab, the diff of the Compare tab, the viewer a finding opens.
+// What closes it is what leaves the address without them.
+export function overlayKeys(params: URLSearchParams): readonly string[] {
+  switch (params.get('tab')) {
+    case 'files': return ['file'];
+    case 'compare': return ['diff'];
+    case 'secrets': return ['layer', 'file', 'line'];
+    default: return [];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// How the browser history follows the view.
+//
+// A view the user moved to is a place: it gets its own entry, so Back returns to the
+// tab, folder or layer they came from and does not leave the app. Two cases are not:
+//  - the address already means this view and only spells it differently (an unknown
+//    tab, a layer the image does not have, parameters in another order): it is tidied
+//    in place, the user went nowhere;
+//  - a window over the view (the file viewer, a diff) closing: the entry that opened it
+//    is the one to go back to, so closing is Back and no copy of the view is stacked on
+//    top of it. A window that was not opened from here (a pasted link) is closed in place.
+// Everything is compared as the query that URLSearchParams writes.
+
+export type Move = 'stay' | 'push' | 'replace' | 'back';
+
+export interface MoveRules {
+  // The query a view is written as, for any query: what it reads to, written again.
+  canon: (query: string) => string;
+  // The parameters that make up a window over the view, for an address.
+  overlays: (params: URLSearchParams) => readonly string[];
+  // The query of the entry this one was pushed from, when it was pushed by the page.
+  from: string | null;
+}
+
+export function chooseMove(current: string, next: string, { canon, overlays, from }: MoveRules): Move {
+  if (next === current) return 'stay';
+  const now = canon(current);
+  if (now === next) return 'replace';
+  const bare = new URLSearchParams(now);
+  const keys = overlays(bare);
+  const open = keys.some((key) => bare.has(key));
+  for (const key of keys) bare.delete(key);
+  if (open && bare.toString() === next) return from !== null && canon(from) === next ? 'back' : 'replace';
+  return 'push';
 }
 
 // ---------------------------------------------------------------------------

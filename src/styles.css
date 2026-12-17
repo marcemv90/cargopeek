@@ -149,7 +149,7 @@ main { padding-top: 24px; padding-bottom: 64px; }
 }
 
 .label {
-  display: inline-flex; align-items: center; gap: 4px; padding: 0 7px;
+  display: inline-flex; align-items: center; vertical-align: middle; gap: 4px; padding: 0 7px;
   border: 1px solid var(--borderColor-default); border-radius: 2em;
   color: var(--fgColor-muted); font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap;
 }
@@ -160,15 +160,15 @@ main { padding-top: 24px; padding-bottom: 64px; }
 
 /* Layer number */
 .badge {
-  display: inline-grid; place-items: center; flex: none; min-width: 26px; height: 22px; padding: 0 6px;
+  display: inline-grid; place-items: center; flex: none; min-width: 30px; height: 22px; padding: 0 6px;
   background: var(--bgColor-neutral-muted); border-radius: 11px;
   color: var(--fgColor-default); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
 }
 
 /* Dockerfile instruction chips */
 .op {
-  display: inline-block; flex: none; padding: 0 6px;
-  border-radius: 4px; font: 600 11px/18px var(--cp-mono); letter-spacing: 0.02em; text-transform: uppercase;
+  display: inline-block; flex: none; min-width: 48px; padding: 0 5px; text-align: center;
+  border-radius: 4px; font: 600 11px/18px var(--cp-mono); letter-spacing: 0; text-transform: uppercase;
   background: var(--bgColor-neutral-muted); color: var(--fgColor-muted);
 }
 .op-run { background: var(--bgColor-accent-muted); color: var(--fgColor-accent); }
@@ -388,7 +388,7 @@ main { padding-top: 24px; padding-bottom: 64px; }
 .step-card.is-open { border-color: var(--borderColor-emphasis); }
 
 .step-head {
-  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto 120px auto; align-items: center; gap: 12px;
+  display: grid; grid-template-columns: 30px 84px minmax(0, 1fr) auto 120px auto; align-items: center; gap: 12px;
   width: 100%; padding: 10px 12px; background: none; border: 0; border-radius: var(--cp-radius); text-align: left; cursor: pointer;
 }
 .step-head:hover { background: var(--bgColor-muted); }
@@ -397,7 +397,7 @@ main { padding-top: 24px; padding-bottom: 64px; }
 .step-card.is-open .chev { transform: rotate(90deg); }
 .step-size { color: var(--fgColor-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 /* One version of a file in the History tab: the change takes the place of the size bar. */
-.step-head.is-event { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; }
+.step-head.is-event { grid-template-columns: 30px 84px minmax(0, 1fr) auto auto auto; }
 .step-head.is-event .step-size { min-width: 64px; }
 
 .size-bar { display: block; height: 6px; background: var(--controlTrack-bgColor-rest); border-radius: 999px; overflow: hidden; }
@@ -502,7 +502,7 @@ td.owner { white-space: nowrap; }
 }
 
 .loadrow {
-  display: grid; grid-template-columns: 20px auto auto minmax(0, 1fr) 64px 120px; align-items: center; gap: 12px;
+  display: grid; grid-template-columns: 20px 30px 84px minmax(0, 1fr) 64px 120px; align-items: center; gap: 12px;
   padding: 8px 20px; border-top: 1px solid var(--borderColor-muted);
 }
 .loadrow:first-child { border-top: 0; }
@@ -527,13 +527,13 @@ thead th { border-top: 0; background: var(--bgColor-muted); color: var(--fgColor
 tbody tr:hover { background: var(--bgColor-muted); }
 td.cmd { max-width: 380px; overflow: hidden; color: var(--fgColor-muted); text-overflow: ellipsis; white-space: nowrap; font-family: var(--cp-mono); font-size: 12px; }
 
-.file-name { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
+.file-name { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; vertical-align: middle; }
 .file-name svg { color: var(--fgColor-muted); }
 .file-name.is-dir svg { color: var(--fgColor-accent); }
 .file-name button { padding: 0; overflow-wrap: anywhere; background: none; border: 0; color: var(--fgColor-default); text-align: left; cursor: pointer; }
 .file-name button:hover { color: var(--fgColor-accent); text-decoration: underline; }
 
-.change { display: inline-flex; padding: 0 7px; border: 1px solid var(--borderColor-default); border-radius: 2em; font-size: 12px; font-weight: 500; line-height: 18px; }
+.change { display: inline-flex; vertical-align: middle; padding: 0 7px; border: 1px solid var(--borderColor-default); border-radius: 2em; font-size: 12px; font-weight: 500; line-height: 18px; }
 .change.added { border-color: var(--borderColor-success-muted); background: var(--bgColor-success-muted); color: var(--fgColor-success); }
 .change.modified { border-color: var(--borderColor-attention-muted); background: var(--bgColor-attention-muted); color: var(--fgColor-attention); }
 .change.deleted { border-color: var(--borderColor-danger-muted); background: var(--bgColor-danger-muted); color: var(--fgColor-danger); }
@@ -745,6 +745,14 @@ dl { margin: 0; }
 .vuln-id { flex: none; font-family: var(--cp-mono); font-size: 13px; font-weight: 600; }
 .vuln-title { min-width: 0; overflow-wrap: anywhere; }
 .vuln-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: 12px; }
+/* Where something is: a place (a component, a variable, a path) and the step that put it there. Two fixed columns, so the step lines up from one row to the next. */
+.where { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); align-items: center; gap: 4px 16px; margin-top: 4px; font-size: 12px; }
+.where-place { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.where-place code.where-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where-place .where-version, .where-place .where-extra { flex: none; }
+.env-step { display: inline-flex; align-items: center; gap: 6px; color: var(--fgColor-muted); font-size: 12px; white-space: nowrap; }
+.where-verb { display: inline-block; min-width: 80px; text-align: right; }
+.where-step { grid-column: 2; display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--fgColor-muted); white-space: nowrap; }
 .vuln-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 100%; }
 .vuln-side .label { max-width: 100%; overflow: hidden; }
 .vuln-side .label code { overflow: hidden; text-overflow: ellipsis; }
@@ -769,6 +777,8 @@ dl { margin: 0; }
 .group-toggle .args { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; margin-left: auto; }
 .group-layer { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; color: var(--fgColor-muted); font-size: 12px; }
+.side-layer { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--fgColor-muted); font-size: 12px; white-space: nowrap; }
+.side-count, .side-fix { display: inline-flex; align-items: center; }
 .vuln-group .vuln-list { border-top: 1px solid var(--borderColor-muted); }
 .vuln-group .vuln-row { padding-left: 40px; }
 .vuln-group .list-foot { padding-left: 40px; }
@@ -795,8 +805,20 @@ dl { margin: 0; }
   font-family: var(--cp-mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .secret-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.step-ref { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+/* The sample takes the whole row, under the place and the buttons, so every box has the same width. */
+.secret-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 24px; }
+.secret-row .secret-snippet { grid-column: 1 / -1; }
+.step-ref { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; height: 22px; padding: 0 8px 0 0; border: 1px solid transparent; }
 .step-ref code { min-width: 0; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fgColor-muted); }
+
+/* Wide screens: the cells at the right of a group are columns, so the same thing is at the same place in every group. */
+@media (min-width: 1000px) {
+  .group-side { flex-wrap: nowrap; justify-content: flex-start; gap: 12px; }
+  .group-side.by-component .side-layer { width: 340px; }
+  .group-side.by-component .side-count { width: 140px; }
+  .group-side.by-component .side-fix { width: 190px; }
+  .group-side.by-layer .side-count { width: 220px; justify-content: flex-end; }
+}
 
 /* Small screens */
 
@@ -825,6 +847,10 @@ dl { margin: 0; }
   .group-side { justify-content: flex-start; margin-left: 0; }
   .vuln-group .vuln-row, .vuln-group .list-foot { padding-left: 16px; }
   .layer-link code, .step-ref code { max-width: 160px; }
+  .where { grid-template-columns: minmax(0, 1fr); }
+  .where-step { grid-column: 1; }
+  .where-verb { text-align: left; }
+  .secret-row { grid-template-columns: minmax(0, 1fr); gap: 8px 0; }
   .secret-actions { justify-content: flex-start; }
 }
 
@@ -897,7 +923,10 @@ dl { margin: 0; }
 .layer-row.is-changed .layer-side { align-items: flex-start; }
 .layer-row.is-changed .layer-side code { max-height: 10em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.summary-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+/* Equal columns, so every card has the same width whatever it says. */
+.summary-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 900px) { .summary-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 380px) { .summary-list { grid-template-columns: minmax(0, 1fr); } }
 .summary-card {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; height: 100%; padding: 12px 16px;
   background: var(--bgColor-default); border: 1px solid var(--borderColor-default); border-left-width: 3px; border-radius: var(--cp-radius);

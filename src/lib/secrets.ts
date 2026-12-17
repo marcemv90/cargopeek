@@ -215,6 +215,7 @@ const COMMAND_RULES: ContentRule[] = [
 const EXTRA_TITLES: Record<string, { title: string; severity: Severity }> = {
   'config-secret': { title: 'Password or secret in a configuration', severity: 'high' },
   'env-name': { title: 'Secret in an environment variable', severity: 'high' },
+  'env-setting': { title: 'Password or secret in an environment variable', severity: 'high' },
   'build-arg': { title: 'Secret passed as a build argument', severity: 'high' },
 };
 
@@ -510,7 +511,9 @@ interface ValueHit {
 // What one `NAME=value` holds. A format the scan knows wins over the name.
 function valueHits(name: string, value: string, nameRule: string, commands = false): ValueHit[] {
   const found = candidates('', value, { settings: true, commands });
-  if (found.length) return distinct(found).map((c) => ({ rule: c.rule, snippet: `${name}=${snippetOf(value, c, found)}` }));
+  // A setting found inside a variable (`JAVA_OPTS=-Dapp.password=...`) is not in a configuration file.
+  const named = (rule: string) => (nameRule === 'env-name' && rule === 'config-secret' ? 'env-setting' : rule);
+  if (found.length) return distinct(found).map((c) => ({ rule: named(c.rule), snippet: `${name}=${snippetOf(value, c, found)}` }));
   return looksSecret(name, value) ? [{ rule: nameRule, snippet: `${name}=${MASK}` }] : [];
 }
 

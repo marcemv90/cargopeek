@@ -47,15 +47,30 @@ The address of the page contains the image, the platform and what you are
 looking at, for example
 `#/image?ref=nginx:latest&platform=linux/arm64&tab=files&layer=3&file=etc/nginx/nginx.conf`.
 Send it to a colleague and they open the same view: the tab, the layer, the
-folder and the file open in the viewer, the two layers of the Compare tab and the
-file whose diff is open, the path of the History tab. The back button and a
-reload keep the view too. The part after `#` never leaves the browser, so a
+folder and the file open in the viewer, the two steps of the Layer diff tab and the
+file whose diff is open, the path of the History tab, the file a Secrets finding
+opened and its line. A reload keeps the view too. The part after `#` never leaves the browser, so a
 static host does not see which images you look at. The link button in the image
 header, next to **Compare with another tag**, copies the address.
 
 A layer is written as the number of its step, the one its badge shows in the
 [Layers tab](layers.md). A link to a layer or a path that the image does not have
 opens the tab without it.
+
+## The back button
+
+Every place you go to is an entry in the browser's history, so the back button
+walks back through what you did: the tab you came from, the folder above, the layer
+you looked at before. The forward button goes the other way. A window that opens
+over the page, the file viewer or the diff of the Layer diff tab, is a place too:
+back closes it, and closing it with **Escape**, the close button or a click
+outside takes you to the same entry, so it does not leave a copy of the view
+behind. Each entry has its own title, the image and the tab, which is what the
+browser lists under the back button.
+
+An image you have just read is kept in memory for a few minutes, so going back to
+it from the comparison shows it at once and does not ask the registry again.
+Reloading the page reads it again.
 
 ## Tabs
 
@@ -87,7 +102,7 @@ browser.
 
 Opening an image only fetches its manifest and config, a few kilobytes. Layers
 are downloaded when you ask for them: when you open a small step in the Layers
-tab, press **Analyze**, or open a tab that needs the files (Files, Compare,
+tab, press **Read this layer** or **Read all layers**, or open a tab that needs the files (Files, Layer diff,
 History, Packages, Secrets). The [vulnerability scan](vulnerabilities.md) starts
 by itself and reads every layer, unless the image is large or comes from a
 private host of a self-hosted instance, in which case it waits for a button. Layers are read once and cached in

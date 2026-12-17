@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { buildTarget, checkUrl, isPublicAddress, GET } from '../api/registry';
 import { createTree, applyLayer, computeSizes, findNode, formatMode } from '../src/lib/fs';
 import { buildSteps, cleanCommand } from '../src/lib/image';
-import { loadImage } from '../src/lib/load';
+import { forgetImages, loadImage } from '../src/lib/load';
 import { imageLink } from '../src/links';
 import { parseRef, formatRef } from '../src/lib/ref';
 import { readTar } from '../src/lib/tar';
@@ -145,6 +145,8 @@ test('gateway rejects unsafe targets', async () => {
 
 // loadImage talks to the gateway through fetch; answer it from a table.
 function gateway(table: Record<string, unknown>) {
+  // What loadImage kept from another table is not this registry's answer.
+  forgetImages();
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const ref = new URL(url, 'http://x').searchParams.get('ref')!;
     if (!(ref in table)) return new Response(JSON.stringify({ error: 'Image, tag or blob not found' }), { status: 404 });

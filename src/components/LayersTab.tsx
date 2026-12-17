@@ -6,6 +6,7 @@ import type { BasesState } from '../hooks/useBaseImages';
 import { assignSteps, baseName } from '../lib/bases';
 import type { BaseGroup } from '../lib/bases';
 import { accountsOf } from '../lib/fs';
+import { plural } from '../lib/plural';
 import { formatSize } from '../lib/image';
 import type { Step } from '../lib/image';
 import type { LayerState, LayerStore } from '../lib/layer-store';
@@ -44,6 +45,7 @@ export function LayersTab({ steps, store, states, bases, image, onOpenLayer }: P
     [steps, states],
   );
   const pendingBytes = pending.reduce((sum, s) => sum + s.layer!.size, 0);
+  const layerCount = steps.filter((s) => s.layer).length;
 
   const toggle = (step: Step) => {
     const next = new Set(open);
@@ -75,12 +77,15 @@ export function LayersTab({ steps, store, states, bases, image, onOpenLayer }: P
     <div>
       <div className="toolbar">
         <p className="muted grow">
-          Open a step to see what its layer adds to the filesystem.
+          {steps.length === layerCount
+            ? `${plural(steps.length, 'step', 'steps')}.`
+            : `${plural(steps.length, 'step', 'steps')}, ${layerCount.toLocaleString()} of them ${layerCount === 1 ? 'writes' : 'write'} a layer.`}
+          {' '}Open one to see what it adds to the filesystem.
           {bases.status === 'working' && <span className="lookup"><span className="spinner" /> Looking for base images...</span>}
         </p>
         {pending.length > 0 && (
-          <button className="btn" disabled={!store} onClick={() => store?.loadAll()}>
-            Analyze all layers ({formatSize(pendingBytes)})
+          <button className="btn" disabled={!store} title="Downloads every layer that is still pending and reads it in your browser. Nothing is uploaded." onClick={() => store?.loadAll()}>
+            Read all layers ({formatSize(pendingBytes)})
           </button>
         )}
       </div>
@@ -148,7 +153,7 @@ function StepCard({ step, max, isOpen, state, accounts, store, onToggle, onOpenL
           <span className="badge">{step.number}</span>
           <span className={`op op-${opKind(step.op)}`}>{step.op}</span>
           <code title={step.args}>{step.args}</code>
-          <span className="step-size">{layer ? formatSize(layer.size) : ''}</span>
+          <span className="step-size" title={layer ? 'Size of the layer as the registry stores it, compressed' : undefined}>{layer ? formatSize(layer.size) : ''}</span>
           <span className="size-bar">{layer && <span style={{ width: `${(layer.size / max) * 100}%` }} />}</span>
           <ChevronRightIcon className="chev" />
         </button>
@@ -183,7 +188,7 @@ function LayerAdds({ size, state, accounts, onAnalyze }: { size: number; state: 
     return (
       <div>
         <h3>What this layer adds</h3>
-        <button className="btn btn-primary" onClick={onAnalyze}>Analyze layer ({formatSize(size)})</button>
+        <button className="btn btn-primary" onClick={onAnalyze}>Read this layer ({formatSize(size)})</button>
       </div>
     );
   }
@@ -223,7 +228,7 @@ function Summary({ entries, accounts }: { entries: Extract<LayerState, { status:
     { label: 'Files', value: summary.files.toLocaleString() },
     { label: 'Directories', value: summary.dirs.toLocaleString() },
     { label: 'Links', value: summary.links.toLocaleString() },
-    { label: 'Data written', value: formatSize(summary.bytes) },
+    { label: 'Data written, uncompressed', value: formatSize(summary.bytes) },
   ];
   if (summary.removed || summary.cleared) {
     stats.push({ label: 'Paths removed', value: (summary.removed + summary.cleared).toLocaleString(), removed: true });

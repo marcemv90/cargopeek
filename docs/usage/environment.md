@@ -17,10 +17,10 @@ Each row is one variable, sorted by name:
 | Part | Meaning |
 | --- | --- |
 | Name and value | The value the image ends up with, in full. |
-| Number badge | The step that last set it, numbered as in the [Layers tab](layers.md). |
+| `step N` | The step that last set it, numbered as in the [Layers tab](layers.md). |
 | `default` | No `ENV` step sets it. It comes from the base image or from the builder, for example the `PATH` of a base image whose history is not recorded. |
 | `N changes` | More than one `ENV` step sets this variable. |
-| `possible secret` | The name looks like a credential (`PASSWORD`, `TOKEN`, `API_KEY`, `SECRET` and similar). It is a guess from the name. The [Secrets tab](secrets.md) lists these, and the ones whose value has a known format, with the step of each. |
+| `possible secret` | The [Secrets tab](secrets.md) reports this value: the name looks like a credential (`PASSWORD`, `TOKEN`, `API_KEY`, `SECRET` and similar), the value has the format of a known token, or it holds a setting such as `-Dapp.password=...`. It is a guess, and it is the same verdict as in the Secrets tab. |
 
 Type in **Find a variable** to filter by name or value. The copy button on a row
 copies `NAME=value`.

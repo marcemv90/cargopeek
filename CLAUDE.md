@@ -86,18 +86,18 @@ No emojis.
   Files, Environment, Packages, Vulnerabilities, Secrets, Config; the tab and the
   open file are in the address, and so are the Markdown and link buttons).
 - `src/components/`: `SearchForm`, `LayersTab` (timeline, what each layer
-  adds), `FilesTab` (+ `LoadProgress`, `CargoScene`, `ui/PercentRing`), `FilePreview` (the file viewer window: header, search bar, marks; `CodeView` draws the text, the numbers and the marks), `CompareTab` (two layers,
-  list of changes, diff dialog), `HistoryTab` (path search, timeline of one
+  adds), `FilesTab` (+ `LoadProgress`, `CargoScene`, `ui/PercentRing`), `FilePreview` (the file viewer window: header, search bar, marks; `CodeView` draws the text, the numbers and the marks), `CompareTab` (the "Layer diff" tab, id `compare` in the
+  address: two steps, list of changes, diff dialog), `HistoryTab` (path search, timeline of one
   path), `FileDiff` (headers and line diff of one path, shared by both) with `DiffTable` (the table of a diff, also used by the hints of the tag comparison),
   `LayersGate` (size warning and retry until every layer is read; Files,
   Compare and History render inside it; the progress card is the page's, not
   the gate's), `layerOptions` (menu rows for
   picking a layer), `EnvTab` (variables and how each changed, no layers
-  needed), `PackagesTab` (every installed package: filter, type, layer, sort,
+  needed; it takes the Secrets findings of the environment and flags what they report), `PackagesTab` (every installed package: filter, type, layer, sort,
   the SBOM download; inside a `LayersGate`), `VulnerabilitiesTab`, `SecretsTab` (environment and history findings
   at once, file findings once `LayersGate` has every layer, through its
   `partial` prop), `LayerLink` (the button that opens a layer in Files),
-  `ConfigTab`, `TagsTab`, `TagPicker` (modal to pick the tag to compare with),
+  `ConfigTab` (the environment is a count and a button to the Environment tab), `TagsTab`, `TagPicker` (modal to pick the tag to compare with),
   `TagSections` (what to check, the two images, how they start, the environment:
   no layers needed), `TagPackages` (the packages that differ, with status chips
   and the inline marks of the version; it takes the diff, so it needs no gate),
@@ -124,6 +124,9 @@ No emojis.
   `useSyncExternalStore`; `useUnitStore` is the same for a list of
   `{ image, layer }`, which is what the tag comparison feeds it), `useTagList`
   (the tag pages of a repository, shared by `TagsTab` and `TagPicker`),
+  `useViewAddress` (the state of a page and its address as one thing, with a history
+  entry per place: both pages use it), `useDocumentTitle` and `ui/PageTitle` (the
+  title of the tab, which is what the history list under Back shows),
   `useDelayed` (true once something has been on for a while: keeps the progress
   card from flashing for a cached layer), `useBaseImages` (names the base image of each run of
   layers, in the background), `useThroughput` (download speed), `useFeatures`
@@ -133,7 +136,8 @@ No emojis.
   `useScanGate` (reads the layers when the scan may start by itself, or when the
   user asks; says why it waits) and `useOsvCheck` (an inventory to findings).
 - `src/lib/`: framework-free logic: `ref` (parse references), `image`
-  (manifest and history to steps), `load` (resolve platform and config),
+  (manifest and history to steps), `load` (resolve platform and config; an image read
+  in the last five minutes is kept in memory, `forgetImages` clears it for tests),
   `api` (gateway client, direct blob download), `tar`, `fs` (layer merge,
   whiteouts, owners), `accounts` (uid and gid to names from the image's
   `/etc/passwd` and `/etc/group`), `layers` (worker client, IndexedDB cache),
@@ -175,7 +179,8 @@ No emojis.
   groups, `resolveGuess`), `golang` (the module list a Go
   program embeds, read from the ELF `.go.buildinfo`). Link: `viewurl` (the view of
   the image page as query parameters, validated on the way in; the tab and open
-  file of the comparison page: `readCompareView`, `writeCompareView`). Tag
+  file of the comparison page: `readCompareView`, `writeCompareView`; and what
+  the browser history does with a change of view: `chooseMove`, `overlayKeys`). Tag
   comparison, beyond the above: `layerdiff` (the two histories lined up by
   instruction: same, rebuilt, changed, added, removed), `vulndiff`, `secretdiff`
   (new, fixed or gone, unchanged, by the same id, package or place). Markdown: `markdown` (the tag
@@ -282,9 +287,11 @@ No emojis.
   tag, no link written by the image (a bare URL in plain text is auto-linked by
   the renderer, as its own text).
 - The address of the image page holds the view (`tab`, `layer`, `dir`, `file`,
-  `from`, `to`, `diff`, `path`). What comes from it is checked in `readView`
+  `line`, `from`, `to`, `diff`, `path`). What comes from it is checked in `readView`
   before use: a tab must be one of `TAB_IDS`, a layer a step number the image
-  has, a path is only looked up in the filesystem of the image. It is written
+  has, a line a plain whole number, a path is only looked up in the filesystem of
+  the image. Each tab reads only its own parameters (the `layer` of the Secrets
+  viewer is not the `layer` the Files tab lists). It is written
   with `imageQuery` and `compareQuery` in `links.ts`, the only place that builds
   app URLs.
 - SBOM: built in the browser and saved as a blob download (`saveFile`, no
@@ -384,16 +391,32 @@ No emojis.
   (an npm package in two folders) give changed with both lists. The comparison
   runs per kind (deb, apk, rpm, PEP 440, semver). The hints cap their diff at 15
   lines and say "Showing 15 of N".
-- The view in the address (`viewurl`, `ImagePage`, `ComparePage`): the state is
-  initialised from the address and then the address follows the state with
-  `navigate(..., { replace: true })`, and the state follows the address when the
-  address changes from outside (back, an edited hash). Two refs keep them from
-  chasing each other: `synced` holds the last query that was applied or written,
-  `searchNow` the query of the render in progress; an effect applies the address
-  only when it differs from `synced`, the other writes only when its result
-  differs from `searchNow`. Only the parameters of the open tab are written. A
-  layer is the step number its badge shows (`step.number`), not an index among
-  the layers (`owners[i].layer.index`).
+- The view in the address (`viewurl`, `useViewAddress`, `ImagePage`, `ComparePage`):
+  the state is initialised from the address, the address follows the state, and the
+  state follows the address when it changes from outside (back, forward, an edited
+  hash). It is one hook, `useViewAddress`, and the page memoises its `view` on the
+  fields the address holds only (a filter's text is not one), or typing would be a
+  move. `synced` is the query of the entry the user is on as far as the page knows:
+  the last one it applied or wrote. It is not the router's location, which can be a
+  render behind: the History button of the file viewer does `close(); onHistory()`,
+  and the dialog's `close` event comes after the click, so a rule that read the
+  router's address pushed the same view twice (found in a browser, not by a test).
+  `chooseMove` decides what a change does to the history: **push** for a place the
+  user goes to (a tab, a folder, a layer, a path, a window opening), so Back walks
+  back through them and does not leave the app (it used to `replace` everything, and
+  Back left); **replace** when the address already means the view and only spells it
+  differently (an unknown tab, a layer the image does not have), so tidying adds no
+  entry; **back** (`navigate(-1)`) when a window closes and the entry before it is
+  the one it opened from (`state.from`, written by the push, so it survives a
+  reload), so closing is Back and no copy of the view is stacked; a window that was
+  not opened here (a pasted link) closes in place. `overlayKeys` says which
+  parameters make a window, per tab (`file`; `diff`; `layer`, `file` and `line`).
+  Every window over a panel must be in the address: the file viewer opened from a
+  Secrets finding used to be local state, and Back changed the tab under it, leaving
+  an open `<dialog>` in a hidden panel that made the whole page inert. Windows that
+  are not in a panel (`TagPicker`) are still local state. Only the parameters of the
+  open tab are written. A layer is the step number its badge shows (`step.number`),
+  not an index among the layers (`owners[i].layer.index`).
 - Application libraries: found while the layer is indexed, with the same
   per-file lists as the system packages. Java: `META-INF/maven/*/*/pom.properties`
   inside the archive (`readJavaArchive`), nested archives up to depth 3, each up to
@@ -552,7 +575,13 @@ No emojis.
   the replay made up that the config lacks is dropped. A variable with no `ENV`
   step is shown as `default` (event with `step: null`). `looksSecret` is a guess
   from the name only, and ignores names that point at a credential
-  (`*_FILE`, `*_PATH`, `*_CONFIG`...) and empty values.
+  (`*_FILE`, `*_PATH`, `*_CONFIG`...) and empty values. The "possible secret"
+  label of a variable is not `looksSecret` on its own: it is the Secrets scan
+  (`scanEnv`) reporting that variable at the step that set the value shown, so the
+  two tabs never disagree (`JAVA_OPTS=-Dapp.password=...` and a token with a known
+  format are flagged in both). A setting found inside a variable has its own rule,
+  `env-setting` ("Password or secret in an environment variable"), because it is
+  not in a configuration file.
 - Tag comparison tabs (`ComparePage`): the page computes each comparison once and
   hands it to its tab and to the counters and the Overview cards. The layers are
   read from the page, not from a tab: a `LayersGate` with `active` and a child that
@@ -1146,6 +1175,71 @@ Java libraries by file name (v0.2, fourteenth slice):
   of a third party that receives file hashes: it needs the owner's agreement first),
   taking a group from the image itself (a descriptor of the same artifact elsewhere),
   Rust binaries.
+
+Navigation and history (v0.2, fifteenth slice):
+- What it does: the Back button walks back through the tabs, folders, layers, paths and
+  windows of the image page and the tag comparison, instead of leaving the app. Closing the
+  file viewer or a diff is one step back. The file a Secrets finding opens is in the
+  address (`layer`, `file`, `line`), so a link opens it with the line marked. Each place has
+  its own tab title. An image read in the last five minutes is not asked of the registry
+  again (Back from the comparison shows it at once, and StrictMode no longer doubles the
+  requests). Docs: the back button section of `docs/usage/getting-started.md`.
+- Verified in the sandbox: typecheck, 477 tests (`chooseMove` and `overlayKeys`, the
+  Secrets viewer in the address, the cache of `loadImage`), `npm run build`,
+  `mkdocs build --strict`, and in Chromium on the production build with the CSP (no
+  violations, no console output) on a throwaway registry with two tags: Back and Forward
+  through four tabs and out to the home page, a folder trail with the viewer open and
+  closed (Escape, the close button, Back), the History button of the viewer, the diff of
+  the Compare tab, a pasted link with a window open (closes in place, Back leaves), an
+  unknown tab tidied with no new entry, the tag comparison (tabs, a diff opened from the
+  list and from a hint, swap), the Secrets viewer (Back closes it and the page answers,
+  Forward reopens it, a link marks the line, a hostile link opens nothing), and the titles.
+- Not verified: Firefox and Safari (the behaviour of `navigate(-1)` and `history.state`
+  is the same in the router, but only Chromium ran), a very long session (the stack of
+  entries is the browser's), and the tag picker windows, which are not in the history.
+- Not done: scroll position on Back (the router has no scroll restoration), a link to the
+  tag comparison with the picker open.
+
+Consistency and wording (v0.2, sixteenth slice):
+- What it does: (1) one pattern for "a place and the step that put it there": `.where`
+  is a grid of two fixed columns (the place: a component, a variable, a path; then
+  `.where-verb` and the step chip), used by the Vulnerabilities rows, the Secrets rows
+  and the two tag comparison lists, so the step starts at the same x on every row. The
+  badge has a minimum width for two digits, the `.op` chip a minimum for four letters,
+  and in the fixed-column lists (Layers, History, the progress card) the badge and chip
+  have their own columns (`30px 84px`, wide enough for `HEALTHCHECK`), so the instruction text starts at one x.
+  `.step-ref` has the same box as `.layer-link` (a transparent border), or the two
+  would be a pixel apart. The component view of Vulnerabilities has columns for the
+  step, the count and the fix at 1000 px and wider. The Secrets row is a grid with the
+  buttons at the right and the sample under both, so every sample box is as wide as
+  the next. The Files table shows the instruction as a chip, like everywhere else.
+  The cards of the tag Overview are four equal columns. (2) Words: a number from a
+  badge is a **step** (Files column "Step", "after step 7", "last written by step 8",
+  "introduced in", "set in", "run in", "written in"), a **layer** is what a step writes
+  (the header says "5 layers, 8 steps" when they differ, and the Layers tab counter
+  says so in its tooltip). Every tab counter has a tooltip that says what it counts
+  (`TabItem.countTitle`). The image tab `compare` is called "Layer diff" so that
+  "Compare" means two tags only. (3) Less repetition: the Secrets rows of a variable
+  no longer repeat the `ENV` instruction, the Config tab no longer lists the
+  environment, the Environment flag is the Secrets verdict. (4) The Overview card of an
+  image pair with no package database says "No packages listed", not "0 packages are
+  the same"; "Analyze" became "Read this layer" and "Read all layers", the size
+  confirmation button "Download and read (size)", the `Plain` tag chip "No variant",
+  and the home page has a card for every tab.
+- Verified in the sandbox: typecheck, 477 tests, `npm run build`, `mkdocs build --strict`,
+  and in Chromium on the production build with the CSP (no violations, no console
+  output), on the throwaway registry and on `gcr.io/distroless/base-debian12` with the
+  `api.osv.dev` answers faked in the browser: the x of the instruction, the step badge
+  and the chip measured to be one value on every row of the Layers, Secrets and
+  Vulnerabilities tabs (by vulnerability and by component), the width of the sample
+  boxes and of the Overview cards, the flags of the Environment tab against the Secrets
+  tab, the wording above, the Back button scripts of the previous slice with the new tab
+  name; light, dark and 390 px by eye.
+- Not verified: Firefox and Safari, and a screen reader on the counter tooltips (a `title`
+  is not read everywhere). The long instruction chips (`HEALTHCHECK`, `ENTRYPOINT`) were
+  checked by changing the text of the chips of a page, not on an image that has them.
+- Not done: the screenshots of `docs/assets/screenshots/` (they show the old tab name
+  and the old rows; `scripts/docs-screenshots.mjs` needs internet).
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test

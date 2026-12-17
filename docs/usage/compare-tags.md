@@ -202,6 +202,8 @@ your browser.
 
 - The address of the page holds both images, the platform, the tab and the diff
   that is open, so a link opens the same comparison, and the same file's diff.
+  Each tab you open and each diff is an entry in the browser's history, so the back
+  button returns to the tab before, and closes a diff that is open.
 - **Copy as Markdown** copies the comparison as text for a pull request or
   a ticket: the two images, what to check (with each diff as a block of code), how
   the image starts, the environment, the packages and the files. The build steps,

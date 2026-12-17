@@ -79,7 +79,7 @@ nav:
       - Getting started: usage/getting-started.md
       - Layers: usage/layers.md
       - Files: usage/files.md
-      - Compare: usage/compare.md
+      - Layer diff: usage/compare.md
       - History: usage/history.md
       - Environment: usage/environment.md
       - Packages: usage/packages.md

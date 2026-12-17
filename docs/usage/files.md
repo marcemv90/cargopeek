@@ -46,8 +46,8 @@ enter it, use the breadcrumb (`root / usr / lib`) to go back up.
 | Column | Meaning |
 | --- | --- |
 | Name | File or directory. Symbolic and hard links show their target. |
-| Layer | The number of the layer that last wrote this path. Hover for its instruction. |
-| Instruction | The instruction of that layer, so you see which `RUN` or `COPY` produced the file. |
+| Step | The number of the build step that last wrote this path, as in the [Layers tab](layers.md). Hover for its instruction. |
+| Instruction | The instruction of that step, so you see which `RUN` or `COPY` produced the file. |
 | Mode | Permissions in `ls -l` form, for example `drwx------`. |
 | Owner | `user:group` names when the image has them, otherwise `uid:gid`. Hover for the numbers. |
 | Size | Size of the file. Directories show zero. |
@@ -148,7 +148,7 @@ term.
   file.
 
 The search box opens only on a file that is shown as text. In a binary or empty
-file, and in the diff of the [Compare tab](compare.md), **Ctrl+F** is left to the
+file, and in the diff of the [Layer diff tab](compare.md), **Ctrl+F** is left to the
 browser.
 
 ## Whiteouts and the merge

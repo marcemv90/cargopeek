@@ -4,7 +4,7 @@
 import {
   ArrowSwitchIcon, DiffIcon, FileDirectoryIcon, GearIcon, LinkIcon, ListUnorderedIcon, LockIcon, ShieldIcon, StackIcon, TerminalIcon,
 } from '@primer/octicons-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { LayersGate } from '../components/LayersGate';
@@ -18,13 +18,16 @@ import { ConfigSection, EnvSection, Hints, Overview, Summary } from '../componen
 import type { SummaryItem } from '../components/TagSections';
 import { TagVulns } from '../components/TagVulns';
 import { CopyButton } from '../components/ui/CopyButton';
+import { PageTitle } from '../components/ui/PageTitle';
 import { CopyTextButton } from '../components/ui/CopyTextButton';
 import { TabBar } from '../components/ui/TabBar';
 import type { TabItem } from '../components/ui/TabBar';
 import { useDelayed } from '../hooks/useDelayed';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useUnitStore } from '../hooks/useLayerStore';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import { usePairScan } from '../hooks/useVulnScan';
+import { useViewAddress } from '../hooks/useViewAddress';
 import { buildEnvHistory } from '../lib/env';
 import { platformName } from '../lib/image';
 import { compareImages, fileHints } from '../lib/imagediff';
@@ -48,6 +51,7 @@ import type { CompareTab, CompareView } from '../lib/viewurl';
 import { countChanges, diffFindings } from '../lib/vulndiff';
 import { compareLink, compareQuery, imageLink } from '../links';
 import { Home } from './Home';
+import { plural } from '../lib/plural';
 
 // A layer already in the cache is read in a few milliseconds: the progress card
 // only shows when the reading lasts longer than this.
@@ -83,6 +87,7 @@ function ChooseTag({ from, platform }: { from: ImageRef; platform: string | null
   const [picking, setPicking] = useState(true);
   return (
     <>
+      <PageTitle text={`Compare ${formatRef(from)}`} />
       <Title from={from} />
       <div className="box">
         <div className="box-body">
@@ -137,6 +142,7 @@ function PairView({ from, to, platform }: { from: ImageRef; to: ImageRef; platfo
     <>
       <Title from={from} />
       <Sides from={from} to={to} platform={platform} />
+      {state.status !== 'ready' && <PageTitle text={`Compare ${formatRef(from)} with ${formatRef(to)}`} />}
       {state.status === 'loading' && <p className="status"><span className="spinner" /> Loading {formatRef(from)} and {formatRef(to)}...</p>}
       {state.status === 'error' && <div className="error-box"><p>{state.message}</p></div>}
       {state.status === 'ready' && <Compared from={from} to={to} a={state.a} b={state.b} />}
@@ -175,6 +181,9 @@ function Sides({ from, to, platform }: { from: ImageRef; to: ImageRef; platform:
   );
 }
 
+// The window over the Files tab of the comparison is the diff of one file.
+const FILE_WINDOW = ['file'] as const;
+
 const unchangedEnv = (a: readonly string[] | undefined, b: readonly string[] | undefined): number => {
   const left = new Set(a ?? []);
   return (b ?? []).filter((entry) => left.has(entry)).length;
@@ -202,7 +211,6 @@ const TAB_INFO: Record<CompareTab, { label: string; icon: ReactNode }> = {
   config: { label: 'Config', icon: <GearIcon /> },
 };
 
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 type Ready = Extract<LayerState, { status: 'ready' }>;
 
 function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedImage; b: LoadedImage }) {
@@ -214,26 +222,13 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
   const reading = useDelayed(states.some((s) => s.status === 'queued' || s.status === 'loading'), READING_DELAY);
 
   // The tab in view, and the file whose diff is open in the Files tab (opened from the
-  // list or from a hint). Both are in the address, so a link opens them, and the address
-  // follows them: the state starts from the address, the address follows the state, and
-  // the state follows the address when it changes from outside (back, an edited hash).
-  const navigate = useNavigate();
+  // list or from a hint). Both are in the address, so a link opens them, Back walks back
+  // through them, and the state follows the address when it changes from outside.
   const [params] = useSearchParams();
   const [view, setView] = useState<CompareView>(() => readCompareView(params));
-  const search = params.toString();
-  const searchNow = useRef(search);
-  searchNow.current = search;
-  const synced = useRef(search);
-  useEffect(() => {
-    if (search === synced.current) return;
-    synced.current = search;
-    setView(readCompareView(new URLSearchParams(search)));
-  }, [search]);
-  useEffect(() => {
-    const next = writeCompareView(new URLSearchParams(searchNow.current), view);
-    synced.current = next.toString();
-    if (synced.current !== searchNow.current) navigate(compareQuery(next), { replace: true });
-  }, [view, navigate]);
+  useViewAddress({ view, read: readCompareView, write: (next, query) => writeCompareView(query, next), to: compareQuery, overlays: () => FILE_WINDOW, apply: setView });
+  // Each place in the history has its own name: the two tags and the tab in view.
+  useDocumentTitle(`Compare ${formatRef(from)} with ${formatRef(to)} - ${TAB_INFO[view.tab].label}`);
   const setTab = (tab: CompareTab) => setView({ tab, file: null });
   // A file only opens in the Files tab, so opening one goes there.
   const openFile = (file: string | null) => setView({ tab: 'files', file });
@@ -308,9 +303,24 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
     secrets: files ? secretCounts.new + secretCounts.gone : null,
     config: configChanges,
   };
+  // What each number counts, said when the pointer rests on it.
+  const countTitles: Partial<Record<CompareTab, (n: number) => string>> = {
+    layers: (n) => plural(n, 'build step differs', 'build steps differ'),
+    files: (n) => plural(n, 'file differs', 'files differ'),
+    environment: (n) => plural(n, 'variable differs', 'variables differ'),
+    packages: (n) => plural(n, 'package differs', 'packages differ'),
+    vulnerabilities: (n) => `${plural(n, 'vulnerability', 'vulnerabilities')} new or fixed`,
+    secrets: (n) => `${plural(n, 'secret', 'secrets')} new or gone`,
+    config: (n) => plural(n, 'setting differs', 'settings differ'),
+  };
   const tabItems: TabItem[] = COMPARE_TAB_IDS.map((id) => {
     const count = counts[id];
-    return { id, label: TAB_INFO[id].label, icon: TAB_INFO[id].icon, ...(count == null ? {} : { count: count.toLocaleString() }) };
+    return {
+      id,
+      label: TAB_INFO[id].label,
+      icon: TAB_INFO[id].icon,
+      ...(count == null ? {} : { count: count.toLocaleString(), countTitle: countTitles[id]?.(count) }),
+    };
   });
 
   const summary: SummaryItem[] = [
@@ -332,7 +342,8 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
     packages
       ? {
         tab: 'packages', label: 'Packages', icon: TAB_INFO.packages.icon, tone: packages.diff.changes.length ? 'attention' : 'success',
-        text: packages.diff.changes.length ? plural(packages.diff.changes.length, 'package differs', 'packages differ') : 'Same packages', detail: `${plural(packages.diff.same, 'package is', 'packages are')} the same`,
+        text: packages.diff.changes.length ? plural(packages.diff.changes.length, 'package differs', 'packages differ') : packages.diff.same ? 'Same packages' : 'No packages listed',
+        detail: packages.diff.changes.length || packages.diff.same ? `${plural(packages.diff.same, 'package is', 'packages are')} the same` : 'Neither image has a package database cargopeek reads',
       }
       : { tab: 'packages', label: 'Packages', icon: TAB_INFO.packages.icon, tone: 'neutral', text: 'Reading the layers', pending: true },
     vulnCounts
@@ -346,7 +357,8 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
       },
     {
       tab: 'secrets', label: 'Secrets', icon: TAB_INFO.secrets.icon, tone: secretCounts.new ? 'danger' : secretCounts.gone ? 'success' : 'neutral', pending: !files,
-      text: `${secretCounts.new.toLocaleString()} new, ${secretCounts.gone.toLocaleString()} gone`, detail: files ? undefined : 'Files still to read',
+      text: secretCounts.new || secretCounts.gone ? `${secretCounts.new.toLocaleString()} new, ${secretCounts.gone.toLocaleString()} gone` : files ? 'No change' : 'Reading the layers',
+      detail: files ? (secretCounts.new || secretCounts.gone ? undefined : `${plural(secretCounts.same, 'secret is', 'secrets are')} in both`) : 'Files still to read',
     },
     {
       tab: 'config', label: 'Config', icon: TAB_INFO.config.icon, tone: configChanges ? 'attention' : 'success',

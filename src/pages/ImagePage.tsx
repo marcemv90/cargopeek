@@ -1,5 +1,5 @@
 import { ArrowSwitchIcon, CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, LinkIcon, ListUnorderedIcon, LockIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { CompareTab } from '../components/CompareTab';
@@ -18,12 +18,15 @@ import { SecretsTab } from '../components/SecretsTab';
 import { TagsTab } from '../components/TagsTab';
 import { VulnerabilitiesTab } from '../components/VulnerabilitiesTab';
 import { CopyButton } from '../components/ui/CopyButton';
+import { PageTitle } from '../components/ui/PageTitle';
 import { TabBar } from '../components/ui/TabBar';
 import type { TabItem } from '../components/ui/TabBar';
 import { SelectMenu } from '../components/ui/SelectMenu';
 import { BASE_LABEL, useBaseImages } from '../hooks/useBaseImages';
 import { useDelayed } from '../hooks/useDelayed';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useLayerStore } from '../hooks/useLayerStore';
+import { useViewAddress } from '../hooks/useViewAddress';
 import { useVulnScan } from '../hooks/useVulnScan';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import { buildEnvHistory } from '../lib/env';
@@ -34,15 +37,16 @@ import type { LoadedImage } from '../lib/load';
 import { DOCKER_HUB, formatRef, parseRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import { fileFindings, scanEnv, scanHistory } from '../lib/secrets';
-import { TAB_IDS, readView, writeView } from '../lib/viewurl';
+import { TAB_IDS, overlayKeys, readView, writeView } from '../lib/viewurl';
 import type { Tab, ViewState } from '../lib/viewurl';
 import { compareLink, imageLink, imageQuery } from '../links';
 import { Home } from './Home';
+import { plural } from '../lib/plural';
 
 const TAB_INFO: Record<Tab, { label: string; icon: ReactNode }> = {
   layers: { label: 'Layers', icon: <StackIcon /> },
   files: { label: 'Files', icon: <FileDirectoryIcon /> },
-  compare: { label: 'Compare', icon: <DiffIcon /> },
+  compare: { label: 'Layer diff', icon: <DiffIcon /> },
   history: { label: 'History', icon: <HistoryIcon /> },
   environment: { label: 'Environment', icon: <TerminalIcon /> },
   packages: { label: 'Packages', icon: <ListUnorderedIcon /> },
@@ -85,9 +89,9 @@ function ImageView({ image, wantedPlatform }: { image: ImageRef; wantedPlatform:
 
   let body: ReactNode;
   if (state.status === 'loading') {
-    body = <p className="status"><span className="spinner" /> Loading {formatRef(image)}...</p>;
+    body = <><PageTitle text={formatRef(image)} /><p className="status"><span className="spinner" /> Loading {formatRef(image)}...</p></>;
   } else if (state.status === 'error') {
-    body = <div className="error-box"><p>{state.message}</p></div>;
+    body = <><PageTitle text={formatRef(image)} /><div className="error-box"><p>{state.message}</p></div></>;
   } else {
     body = <ImageContent image={image} loaded={state.loaded} />;
   }
@@ -112,40 +116,40 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
     files: { layer: null, path: '', file: null },
     compare: { from: Math.max(0, owners.length - 2), to: Math.max(0, owners.length - 1), open: null },
     history: { path: null },
+    secrets: null,
   }), [owners]);
   const [initial] = useState(() => readView(params, owners, defaults));
   const [tab, setTab] = useState<Tab>(initial.tab);
   const [filesView, setFilesView] = useState<FilesView>({ ...initial.files, query: '' });
   const [compareView, setCompareView] = useState<CompareView>({ ...initial.compare, status: 'all', query: '' });
   const [historyView, setHistoryView] = useState<HistoryView>({ query: '', path: initial.history.path });
+  // The file a finding opened in the viewer: in the address, so Back closes it.
+  const [secretsOpen, setSecretsOpen] = useState(initial.secrets);
 
-  // The address follows the view, and the view follows the address when something
-  // else changes it (back, forward, a pasted link). `synced` is the query that the
-  // view is known to match: the one it wrote, or the one it last read.
-  const search = params.toString();
-  const searchNow = useRef(search);
-  searchNow.current = search;
-  const synced = useRef(search);
-  useEffect(() => {
-    if (search === synced.current) return;
-    synced.current = search;
-    const next = readView(new URLSearchParams(search), owners, defaults);
-    setTab(next.tab);
-    setFilesView((view) => ({ ...view, ...next.files }));
-    setCompareView((view) => ({ ...view, ...next.compare }));
-    setHistoryView((view) => ({ ...view, path: next.history.path }));
-  }, [search, owners, defaults]);
-  useEffect(() => {
-    const view: ViewState = {
-      tab,
-      files: { layer: filesView.layer, path: filesView.path, file: filesView.file },
-      compare: { from: compareView.from, to: compareView.to, open: compareView.open },
-      history: { path: historyView.path },
-    };
-    const next = writeView(new URLSearchParams(searchNow.current), view, owners).toString();
-    synced.current = next;
-    if (next !== searchNow.current) navigate(imageQuery(new URLSearchParams(next)), { replace: true });
-  }, [tab, filesView.layer, filesView.path, filesView.file, compareView.from, compareView.to, compareView.open, historyView.path, owners, navigate]);
+  // The address follows the view, a history entry per place the user goes to, and the
+  // view follows the address when something else changes it (Back, Forward, a pasted
+  // link). What the address holds is memoised so that typing in a filter is not a move.
+  const view = useMemo<ViewState>(() => ({
+    tab,
+    files: { layer: filesView.layer, path: filesView.path, file: filesView.file },
+    compare: { from: compareView.from, to: compareView.to, open: compareView.open },
+    history: { path: historyView.path },
+    secrets: secretsOpen,
+  }), [tab, filesView.layer, filesView.path, filesView.file, compareView.from, compareView.to, compareView.open, historyView.path, secretsOpen]);
+  useViewAddress({
+    view,
+    read: (query) => readView(query, owners, defaults),
+    write: (next, query) => writeView(query, next, owners),
+    to: imageQuery,
+    overlays: overlayKeys,
+    apply: (next) => {
+      setTab(next.tab);
+      setFilesView((current) => ({ ...current, ...next.files }));
+      setCompareView((current) => ({ ...current, ...next.compare }));
+      setHistoryView((current) => ({ ...current, path: next.history.path }));
+      setSecretsOpen(next.secrets);
+    },
+  });
   const envVars = useMemo(() => buildEnvHistory(steps, config.config?.Env), [steps, config]);
   const { store, states } = useLayerStore(image, owners);
   // What the config alone shows. The files add theirs once every layer is read.
@@ -167,6 +171,8 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
 
   const size = layers.reduce((sum, l) => sum + l.size, 0);
   const ref = formatRef(image);
+  // Each place in the history has its own name: the image and the tab in view.
+  useDocumentTitle(`${ref} - ${TAB_INFO[tab].label}`);
   // Reproducible builds set the date to the epoch, which says nothing.
   const date = config.created ? new Date(config.created) : null;
   const created = date && date.getFullYear() >= 1980 ? date : null;
@@ -190,9 +196,22 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
     vulnerabilities: scan.status === 'done' ? scan.result.findings.length : null,
     secrets: fileSecrets === null ? null : baseSecrets.length + fileSecrets,
   };
+  // What each number counts, said when the pointer rests on it.
+  const countTitles: Partial<Record<Tab, (n: number) => string>> = {
+    layers: (n) => `${plural(n, 'layer', 'layers')} in ${plural(steps.length, 'build step', 'build steps')}`,
+    environment: (n) => plural(n, 'variable', 'variables'),
+    packages: (n) => plural(n, 'package', 'packages'),
+    vulnerabilities: (n) => plural(n, 'known vulnerability', 'known vulnerabilities'),
+    secrets: (n) => plural(n, 'possible secret', 'possible secrets'),
+  };
   const tabItems: TabItem[] = TAB_IDS.map((id) => {
     const count = counts[id];
-    return { id, label: TAB_INFO[id].label, icon: TAB_INFO[id].icon, ...(count == null ? {} : { count: count.toLocaleString() }) };
+    return {
+      id,
+      label: TAB_INFO[id].label,
+      icon: TAB_INFO[id].icon,
+      ...(count == null ? {} : { count: count.toLocaleString(), countTitle: countTitles[id]?.(count) }),
+    };
   });
 
   return (
@@ -222,7 +241,9 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
           <span>{config.os}/{config.architecture}</span>
         )}
         <span>{formatSize(size)} compressed</span>
-        <span>{layers.length} {layers.length === 1 ? 'layer' : 'layers'}</span>
+        <span title="A layer is what a build step writes to the filesystem. Steps that only set metadata (ENV, CMD, LABEL...) write none.">
+          {plural(layers.length, 'layer', 'layers')}{steps.length !== layers.length && `, ${plural(steps.length, 'step', 'steps')}`}
+        </span>
         {created && <span><CalendarIcon size={16} />{created.toLocaleDateString()}</span>}
         {digest && <span className="mono" title={digest}>{digest.slice(7, 19)}</span>}
       </div>
@@ -239,14 +260,14 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
       <section role="tabpanel" id="panel-files" aria-label="Files" hidden={tab !== 'files'}>
         <FilesTab image={image} owners={owners} store={store} states={states} active={tab === 'files'} view={filesView} onView={setFilesView} onHistory={openHistory} />
       </section>
-      <section role="tabpanel" id="panel-compare" aria-label="Compare" hidden={tab !== 'compare'}>
+      <section role="tabpanel" id="panel-compare" aria-label="Layer diff" hidden={tab !== 'compare'}>
         <CompareTab image={image} owners={owners} store={store} states={states} active={tab === 'compare'} view={compareView} onView={setCompareView} onHistory={openHistory} />
       </section>
       <section role="tabpanel" id="panel-history" aria-label="History" hidden={tab !== 'history'}>
         <HistoryTab image={image} owners={owners} store={store} states={states} active={tab === 'history'} bases={bases} view={historyView} onView={setHistoryView} />
       </section>
       <section role="tabpanel" id="panel-environment" aria-label="Environment" hidden={tab !== 'environment'}>
-        <EnvTab vars={envVars} />
+        <EnvTab vars={envVars} secrets={baseSecrets} />
       </section>
       <section role="tabpanel" id="panel-packages" aria-label="Packages" hidden={tab !== 'packages'}>
         <PackagesTab
@@ -265,10 +286,10 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
         <VulnerabilitiesTab owners={owners} scan={scan} onScan={startScan} onOpenLayer={openLayer} />
       </section>
       <section role="tabpanel" id="panel-secrets" aria-label="Secrets" hidden={tab !== 'secrets'}>
-        <SecretsTab image={image} owners={owners} steps={steps} base={baseSecrets} store={store} states={states} active={tab === 'secrets'} onOpenLayer={openLayer} onHistory={openHistory} />
+        <SecretsTab image={image} owners={owners} steps={steps} base={baseSecrets} store={store} states={states} active={tab === 'secrets'} open={secretsOpen} onOpen={setSecretsOpen} onOpenLayer={openLayer} onHistory={openHistory} />
       </section>
       <section role="tabpanel" id="panel-config" aria-label="Config" hidden={tab !== 'config'}>
-        <ConfigTab config={config} />
+        <ConfigTab config={config} onEnvironment={() => setTab('environment')} />
       </section>
       <section role="tabpanel" id="panel-tags" aria-label="Tags" hidden={tab !== 'tags'}>
         <TagsTab image={image} active={tab === 'tags'} />

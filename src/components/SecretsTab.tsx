@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import { mergeLayers } from '../lib/fs';
-import type { Layer, Step } from '../lib/image';
+import type { Step } from '../lib/image';
 import type { LayerState, LayerStore } from '../lib/layer-store';
 import type { ImageRef } from '../lib/ref';
 import { SEVERITIES, countBySeverity, fileFindings, maskInstruction, sortFindings, withPresence } from '../lib/secrets';
@@ -19,6 +19,7 @@ import type { ReadyState } from './LayersGate';
 import { opKind } from './op';
 import { SelectMenu } from './ui/SelectMenu';
 import type { MenuOption } from './ui/SelectMenu';
+import { plural } from '../lib/plural';
 
 interface Props {
   image: ImageRef;
@@ -29,13 +30,24 @@ interface Props {
   store: LayerStore | null;
   states: readonly LayerState[];
   active: boolean;
+  // The file a finding opened in the viewer, if any. The page keeps it in the address.
+  open: OpenFile | null;
+  onOpen: (open: OpenFile | null) => void;
   onOpenLayer: (index: number) => void;
   onHistory: (path: string) => void;
 }
 
-export function SecretsTab({ image, owners, steps, base, store, states, active, onOpenLayer, onHistory }: Props) {
+// A file of a layer, and the line to mark in it (0 for none).
+export interface OpenFile {
+  layer: number;
+  path: string;
+  line: number;
+}
+
+export function SecretsTab({ image, owners, steps, base, store, states, active, open, onOpen, onOpenLayer, onHistory }: Props) {
+  const report = { image, owners, steps, base, open, onOpen, onOpenLayer, onHistory };
   // An image with no layers (a config only image) still has an environment.
-  if (!owners.length) return <Report image={image} owners={owners} steps={steps} base={base} layers={[]} status={null} onOpenLayer={onOpenLayer} onHistory={onHistory} />;
+  if (!owners.length) return <Report {...report} layers={[]} status={null} />;
   // The same component in both branches, so what the person chose stays when
   // the layers arrive and the findings in the files join the list.
   return (
@@ -45,15 +57,14 @@ export function SecretsTab({ image, owners, steps, base, store, states, active, 
       states={states}
       active={active}
       purpose="Looking for secrets in the files"
-      partial={(status) => <Report image={image} owners={owners} steps={steps} base={base} layers={null} status={status} onOpenLayer={onOpenLayer} onHistory={onHistory} />}
+      partial={(status) => <Report {...report} layers={null} status={status} />}
     >
-      {(layers) => <Report image={image} owners={owners} steps={steps} base={base} layers={layers} status={null} onOpenLayer={onOpenLayer} onHistory={onHistory} />}
+      {(layers) => <Report {...report} layers={layers} status={null} />}
     </LayersGate>
   );
 }
 
 const PAGE = 100;
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 export const SEVERITY_LABEL: Record<Severity, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
 const SOURCES: MenuOption[] = [
@@ -65,12 +76,11 @@ const SOURCES: MenuOption[] = [
 
 const searchable = (f: Finding): string => [f.title, f.name, f.path, f.snippet, f.rule].filter(Boolean).join(' ').toLowerCase();
 
-function Report({ image, owners, steps, base, layers, status, onOpenLayer, onHistory }: Omit<Props, 'store' | 'states' | 'active'> & { layers: readonly ReadyState[] | null; status: ReactNode }) {
+function Report({ image, owners, steps, base, layers, status, open, onOpen, onOpenLayer, onHistory }: Omit<Props, 'store' | 'states' | 'active'> & { layers: readonly ReadyState[] | null; status: ReactNode }) {
   const [text, setText] = useState('');
   const [source, setSource] = useState('all');
   const [severities, setSeverities] = useState<ReadonlySet<Severity>>(new Set());
   const [onlyFinal, setOnlyFinal] = useState(false);
-  const [preview, setPreview] = useState<{ layer: Layer; path: string; line: number } | null>(null);
 
   // Whether a file is still there needs the merged filesystem, which is only
   // worth building when some file has a finding.
@@ -99,6 +109,8 @@ function Report({ image, owners, steps, base, layers, status, onOpenLayer, onHis
 
   const step = (f: Finding): Step | undefined => (f.step === null ? undefined : steps[f.step - 1]);
   const owner = (layer: number | null): OwnerStep | undefined => (layer === null ? undefined : owners[layer]);
+  // The viewer is open while the address names a file of a layer this image has.
+  const preview = open && owners[open.layer] ? { layer: owners[open.layer].layer, path: open.path, line: open.line } : null;
 
   return (
     <div>
@@ -157,13 +169,13 @@ function Report({ image, owners, steps, base, layers, status, onOpenLayer, onHis
             stepOf={step}
             ownerOf={owner}
             onOpenLayer={onOpenLayer}
-            onView={(f) => { const o = owner(f.layer); if (o && f.path) setPreview({ layer: o.layer, path: f.path, line: f.line }); }}
+            onView={(f) => { if (f.layer !== null && owner(f.layer) && f.path) onOpen({ layer: f.layer, path: f.path, line: f.line }); }}
             onHistory={onHistory}
           />
         )}
       </div>
       {status}
-      {preview && <FilePreview key={preview.path} image={image} layer={preview.layer} path={preview.path} line={preview.line} onHistory={onHistory} onClose={() => setPreview(null)} />}
+      {preview && <FilePreview key={preview.path} image={image} layer={preview.layer} path={preview.path} line={preview.line} onHistory={onHistory} onClose={() => onOpen(null)} />}
     </div>
   );
 }
@@ -204,13 +216,14 @@ const PRESENCE: Record<'replaced' | 'deleted', Record<FindingSource, string>> = 
 
 // Instructions are shown with the secrets in them masked: the finding says
 // where one is, and the line that holds it must not give it away.
-export function StepRef({ step }: { step: Step }) {
+// `bare` leaves the instruction out, for a row that already says what it is about.
+export function StepRef({ step, bare = false }: { step: Step; bare?: boolean }) {
   const args = maskInstruction(step.op, step.args);
   return (
     <span className="step-ref" title={`Step ${step.number}: ${step.op} ${args}`}>
       <span className="badge">{step.number}</span>
       <span className={`op op-${opKind(step.op)}`}>{step.op}</span>
-      <code>{args}</code>
+      {!bare && <code>{args}</code>}
     </span>
   );
 }
@@ -224,36 +237,43 @@ function Row({ finding: f, step, owner, onOpenLayer, onView, onHistory }: {
   onHistory: (path: string) => void;
 }) {
   return (
-    <div className="vuln-row">
+    <div className="vuln-row secret-row">
       <div className="vuln-main">
         <div className="vuln-head">
           <span className={`label sev sev-${f.severity}`}>{SEVERITY_LABEL[f.severity]}</span>
           <span className="vuln-title">{f.title}</span>
           {f.sample && <span className="label" title="The path looks like a test, an example or documentation, so the severity is lowered.">Test or example</span>}
         </div>
-        <div className="vuln-meta">
+        <div className="where">
           {f.source === 'env' && (
             <>
-              <span className="muted">Variable</span>
-              <code>{f.name}</code>
-              {step ? <StepRef step={step} /> : <span className="muted">set by the base image</span>}
+              <span className="where-place">
+                <span className="muted">Variable</span>
+                <code className="where-name" title={f.name ?? undefined}>{f.name}</code>
+              </span>
+              <span className="where-step">
+                {step ? <><span className="where-verb">set in</span><StepRef step={step} bare /></> : <span className="muted">set by the base image</span>}
+              </span>
             </>
           )}
           {f.source === 'history' && step && (
             <>
-              <span className="muted">Build step</span>
-              {owner ? <LayerLink step={owner} args={maskInstruction(owner.op, owner.args)} onOpen={() => onOpenLayer(owner.layer.index)} /> : <StepRef step={step} />}
+              <span className="where-place"><span className="muted">Build step</span></span>
+              <span className="where-step">
+                <span className="where-verb">run in</span>{owner ? <LayerLink step={owner} args={maskInstruction(owner.op, owner.args)} onOpen={() => onOpenLayer(owner.layer.index)} /> : <StepRef step={step} />}
+              </span>
             </>
           )}
           {f.source === 'file' && (
             <>
-              <code>/{f.path}</code>
-              {f.line > 0 && <span className="muted">line {f.line.toLocaleString()}</span>}
-              {owner && <span className="group-layer">in <LayerLink step={owner} args={maskInstruction(owner.op, owner.args)} onOpen={() => onOpenLayer(owner.layer.index)} /></span>}
+              <span className="where-place">
+                <code className="where-name" title={`/${f.path}`}>/{f.path}</code>
+                {f.line > 0 && <span className="muted where-version">line {f.line.toLocaleString()}</span>}
+              </span>
+              {owner && <span className="where-step"><span className="where-verb">written in</span><LayerLink step={owner} args={maskInstruction(owner.op, owner.args)} onOpen={() => onOpenLayer(owner.layer.index)} /></span>}
             </>
           )}
         </div>
-        {f.snippet && <code className="secret-snippet">{f.snippet}</code>}
       </div>
       <div className="vuln-side">
         {(f.presence === 'replaced' || f.presence === 'deleted') && (
@@ -266,6 +286,7 @@ function Row({ finding: f, step, owner, onOpenLayer, onView, onHistory }: {
           </span>
         )}
       </div>
+      {f.snippet && <code className="secret-snippet">{f.snippet}</code>}
     </div>
   );
 }

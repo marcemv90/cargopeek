@@ -20,6 +20,14 @@ the largest layer of the image.
 Instructions such as `ENV`, `CMD`, `LABEL` or `WORKDIR` only change the image
 metadata. They have no layer, so they show no size, and opening them says so.
 
+!!! info "Steps and layers"
+    A **step** is one line of the build history and has the number you see in the
+    badge. A **layer** is what a step writes to the filesystem, so an image has
+    fewer layers than steps whenever it has metadata steps. The header says both
+    ("5 layers, 8 steps") and the tab counter counts layers: rest the pointer on
+    it for the same words. Everywhere else the number you see is the step number:
+    a column named *Step*, "introduced in step 4", "last written by step 7".
+
 !!! info "Where the instruction text comes from"
     The history is read from the image config. Images built by tools that do not
     record a history (some builders strip it) show one `LAYER` row per layer
@@ -100,12 +108,12 @@ names are complete. Hover an owner to see the raw `uid:gid`.
 
 ## When layers are downloaded
 
-A layer must be downloaded to be analysed. cargopeek keeps this under control:
+A layer must be downloaded to be read. cargopeek keeps this under control:
 
-- Layers up to **2 MB** are analysed as soon as you open their row.
-- Bigger layers wait for you to press **Analyze layer (size)**.
-- **Analyze all layers** at the top reads every layer that is still pending and
-  shows the total size on the button.
+- Layers up to **2 MB** are read as soon as you open their row.
+- Bigger layers wait for you to press **Read this layer (size)**.
+- **Read all layers** at the top downloads every layer that is still pending and
+  reads it in your browser. It shows the total size on the button.
 
 Results are cached in the browser by layer digest. A layer you have read once
 does not need to be downloaded again, even in another image that shares it.

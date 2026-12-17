@@ -57,7 +57,7 @@ and each step is a row.
 
 Open a row (or **Expand all**) to see what changed in that step: the header
 fields that differ, and a diff of the contents against the previous version, the
-same view as in the [Compare tab](compare.md#the-diff-of-a-file). For the layer
+same view as in the [Layer diff tab](compare.md#the-diff-of-a-file). For the layer
 that **adds** the file it shows the whole content, and for the one that
 **deletes** it, the content that was removed.
 
@@ -66,5 +66,5 @@ too, and the diff then says whether the contents are the same.
 
 !!! tip "Jump here from the other tabs"
     The preview of a file in the [Files tab](files.md) and the diff in the
-    [Compare tab](compare.md) both have a **History** button that opens this tab
+    [Layer diff tab](compare.md) both have a **History** button that opens this tab
     on that path.
