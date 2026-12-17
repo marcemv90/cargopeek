@@ -1,7 +1,8 @@
 import { CheckIcon, CopyIcon } from '@primer/octicons-react';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 
-export function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label, icon = <CopyIcon /> }: { text: string; label: string; icon?: ReactNode }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -16,7 +17,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
       title={copied ? 'Copied' : label}
       onClick={() => navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {})}
     >
-      {copied ? <CheckIcon className="text-success" /> : <CopyIcon />}
+      {copied ? <CheckIcon className="text-success" /> : icon}
     </button>
   );
 }

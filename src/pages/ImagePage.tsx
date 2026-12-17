@@ -1,5 +1,5 @@
-import { ArrowSwitchIcon, CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, ListUnorderedIcon, LockIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowSwitchIcon, CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, LinkIcon, ListUnorderedIcon, LockIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { CompareTab } from '../components/CompareTab';
@@ -32,22 +32,24 @@ import type { LoadedImage } from '../lib/load';
 import { DOCKER_HUB, formatRef, parseRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import { fileFindings, scanEnv, scanHistory } from '../lib/secrets';
-import { compareLink, imageLink } from '../links';
+import { TAB_IDS, readView, writeView } from '../lib/viewurl';
+import type { Tab, ViewState } from '../lib/viewurl';
+import { compareLink, imageLink, imageQuery } from '../links';
 import { Home } from './Home';
 
-const TABS = [
-  { id: 'layers', label: 'Layers', icon: <StackIcon /> },
-  { id: 'files', label: 'Files', icon: <FileDirectoryIcon /> },
-  { id: 'compare', label: 'Compare', icon: <DiffIcon /> },
-  { id: 'history', label: 'History', icon: <HistoryIcon /> },
-  { id: 'environment', label: 'Environment', icon: <TerminalIcon /> },
-  { id: 'packages', label: 'Packages', icon: <ListUnorderedIcon /> },
-  { id: 'vulnerabilities', label: 'Vulnerabilities', icon: <ShieldIcon /> },
-  { id: 'secrets', label: 'Secrets', icon: <LockIcon /> },
-  { id: 'config', label: 'Config', icon: <GearIcon /> },
-  { id: 'tags', label: 'Tags', icon: <TagIcon /> },
-] as const;
-type Tab = (typeof TABS)[number]['id'];
+const TAB_INFO: Record<Tab, { label: string; icon: ReactNode }> = {
+  layers: { label: 'Layers', icon: <StackIcon /> },
+  files: { label: 'Files', icon: <FileDirectoryIcon /> },
+  compare: { label: 'Compare', icon: <DiffIcon /> },
+  history: { label: 'History', icon: <HistoryIcon /> },
+  environment: { label: 'Environment', icon: <TerminalIcon /> },
+  packages: { label: 'Packages', icon: <ListUnorderedIcon /> },
+  vulnerabilities: { label: 'Vulnerabilities', icon: <ShieldIcon /> },
+  secrets: { label: 'Secrets', icon: <LockIcon /> },
+  config: { label: 'Config', icon: <GearIcon /> },
+  tags: { label: 'Tags', icon: <TagIcon /> },
+};
+const TABS = TAB_IDS.map((id) => ({ id, ...TAB_INFO[id] }));
 
 // A layer already in the cache is read in a few milliseconds: the progress card
 // only shows when the reading lasts longer than this.
@@ -100,12 +102,49 @@ function ImageView({ image, wantedPlatform }: { image: ImageRef; wantedPlatform:
 function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage }) {
   const navigate = useNavigate();
   const { digest, layers, platforms, platform, config, steps } = loaded;
-  const [tab, setTab] = useState<Tab>('layers');
-  const [filesView, setFilesView] = useState<FilesView>({ layer: null, query: '', path: '' });
+  const [params] = useSearchParams();
   const owners = useMemo(() => steps.filter((s): s is OwnerStep => s.layer !== null), [steps]);
-  // Starts on the last layer against the one before it.
-  const [compareView, setCompareView] = useState<CompareView>(() => ({ from: Math.max(0, owners.length - 2), to: Math.max(0, owners.length - 1), status: 'all', query: '', open: null }));
-  const [historyView, setHistoryView] = useState<HistoryView>({ query: '', path: null });
+  // The view starts from the address, so a link opens what it was copied from.
+  // Without one it starts on the last layer against the one before it.
+  const defaults = useMemo<ViewState>(() => ({
+    tab: 'layers',
+    files: { layer: null, path: '', file: null },
+    compare: { from: Math.max(0, owners.length - 2), to: Math.max(0, owners.length - 1), open: null },
+    history: { path: null },
+  }), [owners]);
+  const [initial] = useState(() => readView(params, owners, defaults));
+  const [tab, setTab] = useState<Tab>(initial.tab);
+  const [filesView, setFilesView] = useState<FilesView>({ ...initial.files, query: '' });
+  const [compareView, setCompareView] = useState<CompareView>({ ...initial.compare, status: 'all', query: '' });
+  const [historyView, setHistoryView] = useState<HistoryView>({ query: '', path: initial.history.path });
+
+  // The address follows the view, and the view follows the address when something
+  // else changes it (back, forward, a pasted link). `synced` is the query that the
+  // view is known to match: the one it wrote, or the one it last read.
+  const search = params.toString();
+  const searchNow = useRef(search);
+  searchNow.current = search;
+  const synced = useRef(search);
+  useEffect(() => {
+    if (search === synced.current) return;
+    synced.current = search;
+    const next = readView(new URLSearchParams(search), owners, defaults);
+    setTab(next.tab);
+    setFilesView((view) => ({ ...view, ...next.files }));
+    setCompareView((view) => ({ ...view, ...next.compare }));
+    setHistoryView((view) => ({ ...view, path: next.history.path }));
+  }, [search, owners, defaults]);
+  useEffect(() => {
+    const view: ViewState = {
+      tab,
+      files: { layer: filesView.layer, path: filesView.path, file: filesView.file },
+      compare: { from: compareView.from, to: compareView.to, open: compareView.open },
+      history: { path: historyView.path },
+    };
+    const next = writeView(new URLSearchParams(searchNow.current), view, owners).toString();
+    synced.current = next;
+    if (next !== searchNow.current) navigate(imageQuery(new URLSearchParams(next)), { replace: true });
+  }, [tab, filesView.layer, filesView.path, filesView.file, compareView.from, compareView.to, compareView.open, historyView.path, owners, navigate]);
   const envVars = useMemo(() => buildEnvHistory(steps, config.config?.Env), [steps, config]);
   const { store, states } = useLayerStore(image, owners);
   // What the config alone shows. The files add theirs once every layer is read.
@@ -154,6 +193,8 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
         <Link className="btn btn-sm title-action" to={compareLink(ref, null, platform && platforms.length > 1 ? { platform: platformName(platform.platform) } : {})}>
           <ArrowSwitchIcon size={16} /> Compare with another tag
         </Link>
+        {/* The address is the view: the tab, layer, folder or file in view. */}
+        <CopyButton text={window.location.href} label="Copy a link to this view" icon={<LinkIcon />} />
       </div>
       <div className="image-meta">
         {platforms.length > 1 && platform ? (

@@ -2,7 +2,7 @@
 // its environment and in the scripts and configuration it carries. The things
 // that break a deployment without the release notes saying so.
 import { ArrowSwitchIcon, DiffIcon } from '@primer/octicons-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ConfigSection, EnvSection, Hints, Overview } from '../components/TagSections';
 import { LoadProgress } from '../components/LoadProgress';
@@ -23,7 +23,8 @@ import { formatRef, parseRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import { buildHints, diffConfig, diffEnv } from '../lib/tagdiff';
 import type { Hint } from '../lib/tagdiff';
-import { compareLink, imageLink } from '../links';
+import { pathParam } from '../lib/viewurl';
+import { compareLink, compareQuery, imageLink } from '../links';
 import { Home } from './Home';
 
 // A layer already in the cache is read in a few milliseconds: the progress card
@@ -167,8 +168,27 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
   const { store, states } = useUnitStore(pair.units);
   const reading = useDelayed(states.some((s) => s.status === 'queued' || s.status === 'loading'), READING_DELAY);
 
-  // The file whose diff is open: opened from the list of files or from a hint.
-  const [openFile, setOpenFile] = useState<string | null>(null);
+  // The file whose diff is open: opened from the list of files or from a hint. It is
+  // in the address (`file`), so a link opens it, and the address follows it.
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [openFile, setOpenFile] = useState<string | null>(() => pathParam(params.get('file')));
+  const search = params.toString();
+  const searchNow = useRef(search);
+  searchNow.current = search;
+  const synced = useRef(search);
+  useEffect(() => {
+    if (search === synced.current) return;
+    synced.current = search;
+    setOpenFile(pathParam(new URLSearchParams(search).get('file')));
+  }, [search]);
+  useEffect(() => {
+    const next = new URLSearchParams(searchNow.current);
+    if (openFile) next.set('file', openFile);
+    else next.delete('file');
+    synced.current = next.toString();
+    if (synced.current !== searchNow.current) navigate(compareQuery(next), { replace: true });
+  }, [openFile, navigate]);
   const same = a.digest !== null && a.digest === b.digest;
   const config = useMemo(() => diffConfig(a.config.config, b.config.config), [a, b]);
   const env = useMemo(() => diffEnv(a.config.config?.Env, b.config.config?.Env), [a, b]);
