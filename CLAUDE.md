@@ -77,7 +77,7 @@ No emojis.
 - `src/pages/`: `Home`, `ImagePage` (loads the image, owns the tab, Files,
   Compare and History view state, creates the layer store shared by the tabs).
 - `src/components/`: `SearchForm`, `LayersTab` (timeline, what each layer
-  adds), `FilesTab` (+ `FilePreview`, `LoadProgress`, `CargoScene`), `CompareTab` (two layers,
+  adds), `FilesTab` (+ `LoadProgress`, `CargoScene`), `FilePreview` (the file viewer window: header, search bar, marks; `CodeView` draws the text, the numbers and the marks), `CompareTab` (two layers,
   list of changes, diff dialog), `HistoryTab` (path search, timeline of one
   path), `FileDiff` (headers and line diff of one path, shared by both),
   `LayersGate` (loading card, size warning and retry until every layer is read;
@@ -87,7 +87,8 @@ No emojis.
   at once, file findings once `LayersGate` has every layer, through its
   `partial` prop), `LayerLink` (the button that opens a layer in Files),
   `ConfigTab`, `TagsTab`, `op.ts` (colour group of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
-  dropdown, replaces native selects), `ProgressBar`, `CopyButton`, `ThemeMenu`.
+  dropdown, replaces native selects), `Modal` (the `<dialog>` of the file viewer and
+  of the Compare diff: focus trap, Escape, click outside to close), `ProgressBar`, `CopyButton`, `ThemeMenu`.
 - `src/hooks/`: `useLayerStore` (one `LayerStore` per image, via
   `useSyncExternalStore`), `useBaseImages` (names the base image of each run of
   layers, in the background), `useThroughput` (download speed), `useVulnScan`
@@ -109,6 +110,10 @@ No emojis.
   `diff` (Myers line diff into unified hunks), `contents` (text of a file in a
   layer, in-memory cache), `tags` (classify, sort, filter),
   `throughput` (speed and time left), `theme` (light, dark, device).
+  File viewer: `language` (which language a file is: name, extension, `#!` line,
+  first line, modeline; never from the body), `highlight` (highlight.js loaded one
+  language at a time, its output read back as a token tree), `lines` (count lines,
+  the marks of Click, Shift and Ctrl, search offsets).
   Vulnerabilities: `packages` (parse dpkg, apk, Python dist-info, npm
   package.json, os-release; pick the OSV ecosystem), `inventory` (join the
   package lists of the layers with whiteouts, group by source package),
@@ -150,6 +155,13 @@ No emojis.
   property through the CSSOM, which `style-src 'self'` does not block (checked
   in `vite preview` with the production headers: no violations, widths apply).
   Never put registry text into a style value.
+- Syntax highlighting: highlight.js returns HTML. It is never inserted as HTML:
+  `parseHighlighted` reads the only two tags it writes (`<span class="...">`,
+  `</span>`, class limited to `[\w -]`) into a tree of strings that React renders
+  as text, anything else is text, and `highlightText` returns null unless the tree
+  gives back the file character for character. The language comes from
+  `language.ts` only (file name, extension, `#!` line), never from the registry
+  telling us what to load.
 - OSV.dev data is untrusted too. `parseVuln` copies a record field by field into
   a fixed shape. A link to another site comes from a CVE id that matched
   `^CVE-\d{4}-\d{4,}$` or a GHSA pattern, or from `externalUrl` (http(s) only, no
@@ -380,6 +392,32 @@ No emojis.
   The geometry assumes a 330 by 168 view box: the tests check clearances, that
   the container is off-screen when it arrives and leaves, and that exit and
   arrive distances are multiples of the dash period.
+- File viewer (`FilePreview`, `CodeView`): the text is one `<pre>` with the tokens as
+  spans and real line breaks, so what is copied is the file. The line numbers are a
+  separate sticky column (`user-select: none`), one `<pre>` of numbers, not an element
+  per line. A line is `--cp-line` (20px, CSS only) high and never wraps, so a line
+  sits at a known offset: the marked lines are absolute bands behind the text (and
+  again in the gutter, which is opaque), set with `--cp-from` and `--cp-lines` through
+  the `style` prop (custom properties go through the CSSOM, the CSP allows it). The
+  clicks on the numbers read the line height back from the computed style, so
+  `line-height` must be set on the containers (`.code-body`): it once came from the
+  `body` (21px) and every click landed one line off. Marks (`lib/lines.ts`):
+  `done` plus the range Shift moves from `anchor` to `focus`; Shift replaces only that
+  range, Ctrl settles it and toggles a line, a plain click on the only marked line
+  clears it. Search: Ctrl or Cmd+F is caught on the document (the focus may be on the
+  body) while the viewer shows text; offsets come from `findAll` (a regular expression
+  with the term escaped, so letter case does not move offsets) and become `Range`s by
+  walking the text nodes (a match can span tokens), painted with the CSS Custom
+  Highlight API (`::highlight(cp-find)`, `cp-find-current`). Without the API the line
+  of the current match gets a band: selecting the match instead takes the focus out of
+  the search box. The text and the colours are two steps (plain first, tokens when
+  `highlightText` resolves), `content` is memoised so marks and search do not render
+  the tokens again. Limits: 300,000 characters and 3,000 per line to highlight, 10,000
+  matches. `Modal` closes on a click only when the press also began outside the box:
+  the end of a text selection dragged out of the window is a click on the `<dialog>`
+  too. Escape closes the search first (`onCancel` and the input's `keydown`).
+  Opening from Secrets passes `line` (marked, scrolled into view); line numbers there
+  count `\n`, like `countLines`.
 - Use plain `<a href="#/...">` for very long lists (tags). A router `Link` per
   item used 103 MB of heap with 22k tags, against 29 MB with plain anchors.
 
@@ -564,6 +602,34 @@ Loading animation (v0.2, sixth slice):
   the old card (`scripts/docs-screenshots.mjs` needs a running instance with
   internet; regenerate them on a machine that has it), and no pause of the
   animation when the tab is hidden (the browser already throttles it).
+
+File viewer (v0.2, seventh slice):
+- What it does: the file window highlights code (34 languages by extension, name,
+  `#!` line, first line or modeline), shows line numbers that are not selectable,
+  marks lines (click, Shift for a range, Ctrl for single lines, all combinable),
+  searches inside the file with Ctrl+F (matches painted, next and previous, match
+  case), closes on a click outside, and when opened from a Secrets finding marks
+  and scrolls to its line. The Compare diff window shares `Modal` (click outside).
+  Docs: `docs/usage/files.md`.
+- Verified in the sandbox: typecheck, 275 unit tests (language detection, the marks
+  model, search offsets, the highlight.js reader and the round trip of 15 sample
+  files and all 34 loaders, HTML kept as text), `npm run build` (one chunk per
+  language), `mkdocs build --strict`, and in Chromium with the production CSP (no
+  console errors) and in dev (StrictMode): on a made-up image with a Python script
+  with a `#!` line, JSON, YAML, nginx, HTML with script and style, a 4,000 line file,
+  a 907 kB and 20,000 line file (search 150 ms), a 349 kB one-line file (left plain),
+  CRLF, tabs, empty and binary. Marks with Click, Shift and Ctrl together, drag
+  selection of text (never the numbers), `getSelection()` equals the file text, click
+  outside, a drag ending outside does not close, Ctrl+F and Cmd+F, Escape in two steps,
+  match across tokens, scrolling to the match, a Secrets finding marks line 97 and
+  scrolls to it, the Compare diff closes outside, light, dark and 390 px.
+- Not verified: Firefox and Safari (only Chromium; `::highlight()` with `color-mix`
+  and `var()` inside needs a recent browser, an older one gets the line band
+  fallback, tried here only by deleting `CSS.highlights`), a touch screen,
+  highlighting speed on a slow phone for a 300,000 character file, and a screen
+  reader (the numbers are `aria-hidden`, marks are announced in the header line).
+- Not done: marking lines with the keyboard, a link that opens the file with its
+  lines marked, word wrap, a regular expression search, the diff with colours.
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test

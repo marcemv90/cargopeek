@@ -53,7 +53,10 @@ Each row has a severity, what was found, where, and a masked sample of the line:
   them.
 
 On a file finding, **View file** opens the file as it was in that layer, in full
-(it is the only place that shows the value, because you asked for the file), and
+(it is the only place that shows the value, because you asked for the file), with
+the line that holds the secret marked and scrolled into view, so there is nothing
+to search for. The marks are the ones of any [file preview](files.md#previewing-a-file):
+click another line number to mark it instead, or **Clear** to remove them.
 **History** follows the path through the layers, with a diff of every version.
 
 Use the severity chips, the **Source** menu and the filter box to narrow the list.

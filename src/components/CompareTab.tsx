@@ -1,7 +1,7 @@
 // "Compare" tab: what changed in the filesystem between the state after one
 // layer and the state after another, and for each file how its contents differ.
 import { ArrowSwitchIcon, FileDirectoryFillIcon, FileIcon, FileSymlinkFileIcon, HistoryIcon, SearchIcon, XIcon } from '@primer/octicons-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import type { Accounts } from '../lib/accounts';
@@ -14,6 +14,7 @@ import { FileDiff } from './FileDiff';
 import { LayersGate } from './LayersGate';
 import type { ReadyState } from './LayersGate';
 import { layerOptions } from './layerOptions';
+import { Modal } from './ui/Modal';
 import { SelectMenu } from './ui/SelectMenu';
 
 // What the tab shows. Kept by the page so it survives switching tabs.
@@ -175,23 +176,22 @@ function DiffDialog({ change, image, owners, accounts, from, to, onHistory, onCl
   onHistory: (path: string) => void;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = dialog.current!;
-    if (!el.open) el.showModal();
-  }, []);
   return (
-    <dialog ref={dialog} onClose={onClose} aria-label={`Changes to /${change.path}`}>
-      <header>
-        <span className={`change ${change.status}`}>{change.status}</span>
-        <strong>/{change.path}</strong>
-        <button className="btn btn-sm" onClick={() => { dialog.current?.close(); onHistory(change.path); }}><HistoryIcon /> History</button>
-        <button className="btn btn-invisible btn-icon btn-sm" aria-label="Close" onClick={() => dialog.current?.close()}><XIcon /></button>
-      </header>
-      <div className="dialog-body">
-        <p className="muted file-diff-note">Layer {from.number} to layer {to.number}</p>
-        <FileDiff image={image} owners={owners} accounts={accounts} path={change.path} before={change.before} after={change.after} />
-      </div>
-    </dialog>
+    <Modal label={`Changes to /${change.path}`} onClose={onClose}>
+      {(close) => (
+        <>
+          <header>
+            <span className={`change ${change.status}`}>{change.status}</span>
+            <strong>/{change.path}</strong>
+            <button className="btn btn-sm" onClick={() => { close(); onHistory(change.path); }}><HistoryIcon /> History</button>
+            <button className="btn btn-invisible btn-icon btn-sm" aria-label="Close" onClick={close}><XIcon /></button>
+          </header>
+          <div className="dialog-body">
+            <p className="muted file-diff-note">Layer {from.number} to layer {to.number}</p>
+            <FileDiff image={image} owners={owners} accounts={accounts} path={change.path} before={change.before} after={change.after} />
+          </div>
+        </>
+      )}
+    </Modal>
   );
 }
