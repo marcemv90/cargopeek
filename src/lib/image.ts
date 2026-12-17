@@ -38,6 +38,17 @@ export interface ContainerConfig {
   Volumes?: Record<string, unknown>;
   Env?: string[];
   Labels?: Record<string, string>;
+  StopSignal?: string;
+  Shell?: string[] | null;
+  OnBuild?: string[] | null;
+  Healthcheck?: {
+    Test?: string[];
+    Interval?: number;
+    Timeout?: number;
+    StartPeriod?: number;
+    StartInterval?: number;
+    Retries?: number;
+  } | null;
 }
 
 export interface ImageConfig {

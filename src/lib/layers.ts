@@ -32,7 +32,7 @@ function runWorker<T>(message: Request, onProgress?: ((received: number) => void
 // read again and overwritten (version 1 was a bare list of entries without
 // owners, version 2 had no package lists, version 3 no secrets, version 4 took
 // `${NAME:?message}` of a shell script for a password).
-const CACHE_VERSION = 5;
+const CACHE_VERSION = 6;
 interface Cached {
   version: number;
   index: IndexResult;

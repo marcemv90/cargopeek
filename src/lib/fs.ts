@@ -12,6 +12,8 @@ export interface FsNode extends Owner {
   // 0-based index of the layer that last changed this node.
   layer: number;
   link?: string;
+  // Digest of the content, for the files the indexer hashes.
+  hash?: string;
   // Only directories have children.
   children?: Map<string, FsNode>;
 }
@@ -83,6 +85,7 @@ export function applyLayer(root: DirNode, entries: TarEntry[], layer: number): C
       continue;
     }
     const node: FsNode = { type: entry.type, mode: entry.mode, mtime: entry.mtime, size: entry.size, ...owner, link: entry.link, layer };
+    if (entry.hash) node.hash = entry.hash;
     if (entry.type === 'dir') node.children = new Map();
     parent.children.set(name, node);
     changes.push({ path: entry.path, change: old ? 'modified' : 'added', size: entry.size, type: entry.type, owner });
