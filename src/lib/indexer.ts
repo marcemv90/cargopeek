@@ -3,6 +3,7 @@
 import { parseApkInstalled, parseDpkgStatus, parseNpmManifest, parsePythonInfo, pythonSource, sourceKind } from './packages';
 import type { PackageSource } from './packages';
 import type { IndexResult } from './protocol';
+import { wantsHash } from './relevance';
 import { isNoise, scanFile, shouldScanContent } from './secrets';
 import { readTar } from './tar';
 
@@ -17,6 +18,15 @@ const MAX_DATABASE = 64 << 20;
 const MAX_SECRETS = 2000;
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+// First 96 bits of the SHA-256, in hex. It tells whether two files are the same,
+// nothing else: the content cannot be recovered from it.
+export async function contentHash(bytes: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
+  let hex = '';
+  for (let i = 0; i < 12; i++) hex += digest[i].toString(16).padStart(2, '0');
+  return hex;
+}
 
 export async function indexLayerStream(stream: ReadableStream<Uint8Array>): Promise<IndexResult> {
   const result: IndexResult = { entries: [], passwd: null, group: null, osRelease: null, packages: [], secrets: [] };
@@ -42,7 +52,8 @@ export async function indexLayerStream(stream: ReadableStream<Uint8Array>): Prom
     const limit = kind === 'os-release' ? MAX_OS_RELEASE : kind === 'npm' ? MAX_MANIFEST : MAX_DATABASE;
     const packages = kind !== null && entry.size <= limit;
     const secrets = result.secrets.length < MAX_SECRETS && shouldScanContent(entry.path, entry.size);
-    if (!accounts && !packages && !secrets) {
+    const hashed = wantsHash(entry.path, entry.mode, entry.size);
+    if (!accounts && !packages && !secrets && !hashed) {
       // A file read by nobody still tells by its name (an `id_rsa`).
       if (!isNoise(entry.path)) result.secrets.push(...scanFile(entry.path, null));
       return;
@@ -50,6 +61,7 @@ export async function indexLayerStream(stream: ReadableStream<Uint8Array>): Prom
 
     // A file is read once and used by everyone who wants it.
     const bytes = await readContent();
+    if (hashed) entry.hash = await contentHash(bytes);
     if (secrets) result.secrets.push(...scanFile(entry.path, bytes));
     else if (!isNoise(entry.path)) result.secrets.push(...scanFile(entry.path, null));
     if (accounts) {

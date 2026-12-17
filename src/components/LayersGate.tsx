@@ -1,13 +1,13 @@
-// Shows the loading card, the retry button or the size warning until every
-// layer is read, then hands the layers to its child. Files, Compare and
-// History all need the whole image, and share the store with the Layers tab, so
-// nothing is downloaded twice.
+// Shows the retry button or the size warning until every layer is read, then
+// hands the layers to its child. Files, Compare and History all need the whole
+// image, and share the store with the Layers tab, so nothing is downloaded
+// twice. The progress of the download is not here: the page shows it above
+// every tab, as it is the same download whichever tab asked for it.
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import { formatSize } from '../lib/image';
 import type { LayerState, LayerStore } from '../lib/layer-store';
-import { LoadProgress } from './LoadProgress';
 
 const CONFIRM_ABOVE = 500e6;
 
@@ -22,10 +22,10 @@ interface Props {
   purpose: string;
   // The layers, base first, once every one of them is read.
   children: (layers: readonly ReadyState[]) => ReactNode;
-  // What to show while they are not: gets the loading card (or the retry, or the
-  // size warning) to place where it wants. A tab with something to say before
-  // the layers are read uses it. Return the same component as `children` does
-  // and its state survives the moment the layers arrive.
+  // What to show while they are not: gets the retry or the size warning (null
+  // while the layers are loading) to place where it wants. A tab with something
+  // to say before the layers are read uses it. Return the same component as
+  // `children` does and its state survives the moment the layers arrive.
   partial?: (status: ReactNode) => ReactNode;
 }
 
@@ -53,9 +53,7 @@ export function LayersGate({ owners, store, states, active, purpose, children, p
   if (!owners.length) return <div className="box"><p className="empty">This image has no layers.</p></div>;
   if (!active && !seen) return null;
   if (layers) return <>{children(layers)}</>;
-  const status = busy ? (
-    <LoadProgress owners={owners} states={states} />
-  ) : failed && failed.status === 'error' ? (
+  const status = busy ? null : failed && failed.status === 'error' ? (
     <div className="error-box">
       <p>{failed.message}</p>
       <button className="btn" onClick={() => store?.loadAll()}>Retry</button>
@@ -70,8 +68,6 @@ export function LayersGate({ owners, store, states, active, purpose, children, p
         </div>
       </div>
     </div>
-  ) : (
-    <LoadProgress owners={owners} states={states} />
-  );
+  ) : null;
   return partial ? <>{partial(status)}</> : status;
 }

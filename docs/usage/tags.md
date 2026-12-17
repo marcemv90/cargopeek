@@ -1,7 +1,9 @@
 # Tags
 
 The Tags tab lists the tags of the repository and lets you find the one you
-want. Each tag is a link that opens that version of the image.
+want. Each tag is a link that opens that version of the image, and **Compare**
+next to it [compares it](compare-tags.md) with the one you have open: how it
+starts, its environment, its scripts and its configuration.
 
 ![The Tags tab](../assets/screenshots/tags-light.png#only-light)
 ![The Tags tab](../assets/screenshots/tags-dark.png#only-dark)

@@ -341,9 +341,12 @@ const extensionOf = (name: string): string => {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 };
 
+// A name that says the file is not text (an image, a library, an archive).
+export const hasBinaryExtension = (path: string): boolean => BINARY.has(extensionOf(baseName(path)));
+
 export function shouldScanContent(path: string, size: number): boolean {
   if (size < 8 || size > MAX_FILE_SIZE || isNoise(path)) return false;
-  return !BINARY.has(extensionOf(baseName(path)));
+  return !hasBinaryExtension(path);
 }
 
 // A NUL byte in the first bytes: a binary file, or text in UTF-16.

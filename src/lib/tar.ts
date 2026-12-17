@@ -19,6 +19,9 @@ export interface TarEntry extends Owner {
   mode: number;
   mtime: number;
   link: string;
+  // Short digest of the content, only set by the layer indexer for the files
+  // worth comparing between two images (see `wantsHash`).
+  hash?: string;
 }
 
 class ByteReader {

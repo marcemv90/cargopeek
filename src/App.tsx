@@ -1,5 +1,6 @@
 import { Link, Route, Routes } from 'react-router';
 import { ThemeMenu } from './components/ui/ThemeMenu';
+import { ComparePage } from './pages/ComparePage';
 import { Home } from './pages/Home';
 import { ImagePage } from './pages/ImagePage';
 
@@ -16,6 +17,7 @@ export function App() {
       <main className="wrap">
         <Routes>
           <Route path="/image" element={<ImagePage />} />
+          <Route path="/compare" element={<ComparePage />} />
           <Route path="*" element={<Home />} />
         </Routes>
       </main>

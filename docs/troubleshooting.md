@@ -35,8 +35,9 @@ quickest place to look. See [Logs](self-hosting/docker.md#logs).
 
 **The Files tab stays on "Reading layers" for a long time.** Big layers take
 time on a slow link, and Docker Hub and gcr.io layers go through the gateway.
-The card shows speed and time left. If one layer fails, the tab shows its error
-and a **Retry** button; the layers already read are kept.
+The card shows speed and time left, and stays above every tab while the layers
+download. If one layer fails, the tab shows its error and a **Retry** button; the
+layers already read are kept.
 
 **The Vulnerabilities tab finds nothing, or fewer than expected.** It only
 checks what it can read from the layers: Debian, Ubuntu and Alpine system

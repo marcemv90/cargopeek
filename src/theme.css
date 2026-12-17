@@ -24,6 +24,7 @@
   --borderColor-attention-muted: #d4a72c66;
   --borderColor-danger-muted: #ff818266;
   --borderColor-default: #d1d9e0;
+  --borderColor-done-muted: #c297ff66;
   --borderColor-emphasis: #818b98;
   --borderColor-muted: #d1d9e0b3;
   --borderColor-success-muted: #4ac26b66;
@@ -129,6 +130,7 @@
   --borderColor-attention-muted: #bb800966;
   --borderColor-danger-muted: #f8514966;
   --borderColor-default: #3d444d;
+  --borderColor-done-muted: #ab7df866;
   --borderColor-emphasis: #656c76;
   --borderColor-muted: #3d444db3;
   --borderColor-success-muted: #2ea04366;
@@ -235,6 +237,7 @@
     --borderColor-attention-muted: #bb800966;
     --borderColor-danger-muted: #f8514966;
     --borderColor-default: #3d444d;
+    --borderColor-done-muted: #ab7df866;
     --borderColor-emphasis: #656c76;
     --borderColor-muted: #3d444db3;
     --borderColor-success-muted: #2ea04366;

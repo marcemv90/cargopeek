@@ -32,8 +32,9 @@ and the text files of every layer. What comes next:
 ## More views
 
 - A **dependencies** tab.
-- **Comparing tags** of the same repository, with the file diff that
-  [Compare](usage/compare.md) already gives between two layers of one image.
+- **Compare tags, further:** the build steps of the two tags, the variables
+  that changed scripts read gathered in one place, a link that opens one file
+  of the comparison, and a comparison of three or more tags.
 - **Wasted space:** files that a later layer rewrites or deletes but that still
   weigh in the image.
 
