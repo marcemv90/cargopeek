@@ -25,10 +25,10 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
     and group names, permissions, the layer that owns each file and a text
     preview.
 
-- **[Compare](usage/compare.md)**
+- **[Layer diff](usage/compare.md)**
 
-    Pick two layers and see which files were added, rewritten or deleted between
-    them, with a line-by-line diff of each text file.
+    Pick two build steps and see which files were added, rewritten or deleted
+    between them, with a line-by-line diff of each text file.
 
 - **[History](usage/history.md)**
 

@@ -19,6 +19,7 @@ import { NameGuess } from './NameGuess';
 import { saveFile } from './ui/saveFile';
 import { SelectMenu } from './ui/SelectMenu';
 import type { MenuOption } from './ui/SelectMenu';
+import { plural } from '../lib/plural';
 
 interface Props {
   image: ImageRef;
@@ -44,7 +45,6 @@ export function PackagesTab({ image, digest, platform, owners, store, states, ac
 }
 
 const PAGE = 100;
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 export const KIND_LABEL: Record<PackageKind, string> = {
   deb: 'deb', apk: 'apk', rpm: 'rpm', pypi: 'Python', npm: 'npm', maven: 'Java', go: 'Go', gem: 'Ruby', composer: 'PHP', nuget: '.NET',

@@ -133,8 +133,8 @@ function Timeline({ image, owners, layers, groups, accounts, path, onBack }: {
   const summary = !last
     ? 'No layer writes this path.'
     : `${events.length} ${events.length === 1 ? 'layer changes' : 'layers change'} this path${where}. ${final
-      ? `It is in the final filesystem, last written by layer ${owners[final.layer].number}${final.type === 'file' ? ` (${formatSize(final.size)})` : ''}.`
-      : `It is not in the final filesystem: layer ${owners[last.layer].number} removed it.`}`;
+      ? `It is in the final filesystem, last written by step ${owners[final.layer].number}${final.type === 'file' ? ` (${formatSize(final.size)})` : ''}.`
+      : `It is not in the final filesystem: step ${owners[last.layer].number} removed it.`}`;
 
   const renderEvent = (event: HistoryEvent) => (
     <EventCard

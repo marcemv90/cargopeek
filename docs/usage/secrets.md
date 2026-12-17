@@ -40,9 +40,12 @@ Each row has a severity, what was found, where, and a masked sample of the line:
   a key store. *Low* is the same kind of finding under a path that looks like a
   test, an example or documentation (`test/`, `examples/`, `*.sample`, the
   `snakeoil` key of Debian's `ssl-cert`), and is marked *Test or example*.
-- **Where.** For a variable, its name and the step that sets it. For a command,
-  the step, which opens the files of its layer. For a file, its path, the line,
-  and the layer that wrote it.
+- **Where.** Two columns, the same on every row. At the left, what it is: the
+  name of a variable, *Build step* for a command, or the path and line of a file.
+  At the right, the step: *set in* for a variable (just the number and the kind
+  of instruction, since the sample already says what it holds), *run in* for a
+  command and *written in* for the step that wrote a file. A step with an
+  instruction is a button that opens the files of its layer.
 - **The sample.** The line around the secret, with the secret replaced by `****`.
   Tokens with a fixed prefix keep it (`ghp_****`), so you can tell what kind they
   are. The value itself is never shown, and never stored in the browser cache.

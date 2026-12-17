@@ -18,6 +18,8 @@ export interface TabItem {
   icon: ReactNode;
   // The number next to the name, already formatted. Left out until it is known.
   count?: string;
+  // What the number counts, as a tooltip: "7 variables", "3 differences".
+  countTitle?: string;
 }
 
 export type TabMode = 'full' | 'compact' | 'menu';
@@ -41,7 +43,7 @@ function Content({ tab, named }: { tab: TabItem; named: boolean }) {
     <span className="tab-inner">
       {tab.icon}
       <span className={named ? undefined : 'sr-only'}>{tab.label}</span>
-      {tab.count !== undefined && <span className="counter">{tab.count}</span>}
+      {tab.count !== undefined && <span className="counter" title={tab.countTitle}>{tab.count}</span>}
     </span>
   );
 }
@@ -80,7 +82,7 @@ export function TabBar({ tabs, value, onChange, ariaLabel }: Props) {
               <span className="tab-option">
                 {tab.icon}
                 <span>{tab.label}</span>
-                {tab.count !== undefined && <span className="counter">{tab.count}</span>}
+                {tab.count !== undefined && <span className="counter" title={tab.countTitle}>{tab.count}</span>}
               </span>
             );
             return { value: tab.id, label: row, buttonLabel: row };

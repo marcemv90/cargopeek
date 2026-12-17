@@ -1,11 +1,15 @@
-import { FileDirectoryIcon, GearIcon, StackIcon, TagIcon } from '@primer/octicons-react';
+import { ArrowSwitchIcon, FileDirectoryIcon, GearIcon, ListUnorderedIcon, LockIcon, ShieldIcon, StackIcon, TagIcon } from '@primer/octicons-react';
 import { SearchForm } from '../components/SearchForm';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const FEATURES = [
-  { icon: <StackIcon size={24} />, title: 'Layers', text: 'See every build step and what it writes: files, directories, deletions and the biggest paths.' },
-  { icon: <FileDirectoryIcon size={24} />, title: 'Files', text: 'Browse the final filesystem, see which layer owns each file and preview text files.' },
-  { icon: <GearIcon size={24} />, title: 'Config', text: 'Entrypoint, command, user, ports, environment and labels at a glance.' },
+  { icon: <StackIcon size={24} />, title: 'Layers', text: 'Every build step with its size, the base images it comes from and what each layer writes.' },
+  { icon: <FileDirectoryIcon size={24} />, title: 'Files', text: 'Browse the final filesystem, see which step owns each file, preview text files and follow one path through the layers.' },
+  { icon: <ListUnorderedIcon size={24} />, title: 'Packages', text: 'Every installed package and library with its version and license, and an SBOM you can download.' },
+  { icon: <ShieldIcon size={24} />, title: 'Vulnerabilities', text: 'Known vulnerabilities in those packages, checked against OSV.dev, with the step that introduced each one.' },
+  { icon: <LockIcon size={24} />, title: 'Secrets', text: 'Credentials left in the environment, in the build commands and in the files of any layer, masked.' },
+  { icon: <ArrowSwitchIcon size={24} />, title: 'Compare tags', text: 'What changes between two tags: files, variables, packages, vulnerabilities and secrets.' },
+  { icon: <GearIcon size={24} />, title: 'Config', text: 'Entrypoint, command, user, ports, labels and every environment variable and the step that set it.' },
   { icon: <TagIcon size={24} />, title: 'Tags', text: 'Filter and sort thousands of tags by version and variant.' },
 ];
 
@@ -15,7 +19,7 @@ export function Home() {
     <>
       <section className="hero">
         <h1>Look inside any public image</h1>
-        <p className="muted">Layers, files and configuration, straight from the registry. Nothing to install.</p>
+        <p className="muted">Layers, files, packages, vulnerabilities and secrets, straight from the registry. Nothing to install.</p>
         <SearchForm />
       </section>
       <section className="features">

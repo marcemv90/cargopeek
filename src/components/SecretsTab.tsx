@@ -19,6 +19,7 @@ import type { ReadyState } from './LayersGate';
 import { opKind } from './op';
 import { SelectMenu } from './ui/SelectMenu';
 import type { MenuOption } from './ui/SelectMenu';
+import { plural } from '../lib/plural';
 
 interface Props {
   image: ImageRef;
@@ -64,7 +65,6 @@ export function SecretsTab({ image, owners, steps, base, store, states, active, 
 }
 
 const PAGE = 100;
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 export const SEVERITY_LABEL: Record<Severity, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
 const SOURCES: MenuOption[] = [
@@ -216,13 +216,14 @@ const PRESENCE: Record<'replaced' | 'deleted', Record<FindingSource, string>> = 
 
 // Instructions are shown with the secrets in them masked: the finding says
 // where one is, and the line that holds it must not give it away.
-export function StepRef({ step }: { step: Step }) {
+// `bare` leaves the instruction out, for a row that already says what it is about.
+export function StepRef({ step, bare = false }: { step: Step; bare?: boolean }) {
   const args = maskInstruction(step.op, step.args);
   return (
     <span className="step-ref" title={`Step ${step.number}: ${step.op} ${args}`}>
       <span className="badge">{step.number}</span>
       <span className={`op op-${opKind(step.op)}`}>{step.op}</span>
-      <code>{args}</code>
+      {!bare && <code>{args}</code>}
     </span>
   );
 }
@@ -236,36 +237,43 @@ function Row({ finding: f, step, owner, onOpenLayer, onView, onHistory }: {
   onHistory: (path: string) => void;
 }) {
   return (
-    <div className="vuln-row">
+    <div className="vuln-row secret-row">
       <div className="vuln-main">
         <div className="vuln-head">
           <span className={`label sev sev-${f.severity}`}>{SEVERITY_LABEL[f.severity]}</span>
           <span className="vuln-title">{f.title}</span>
           {f.sample && <span className="label" title="The path looks like a test, an example or documentation, so the severity is lowered.">Test or example</span>}
         </div>
-        <div className="vuln-meta">
+        <div className="where">
           {f.source === 'env' && (
             <>
-              <span className="muted">Variable</span>
-              <code>{f.name}</code>
-              {step ? <StepRef step={step} /> : <span className="muted">set by the base image</span>}
+              <span className="where-place">
+                <span className="muted">Variable</span>
+                <code className="where-name" title={f.name ?? undefined}>{f.name}</code>
+              </span>
+              <span className="where-step">
+                {step ? <><span className="where-verb">set in</span><StepRef step={step} bare /></> : <span className="muted">set by the base image</span>}
+              </span>
             </>
           )}
           {f.source === 'history' && step && (
             <>
-              <span className="muted">Build step</span>
-              {owner ? <LayerLink step={owner} args={maskInstruction(owner.op, owner.args)} onOpen={() => onOpenLayer(owner.layer.index)} /> : <StepRef step={step} />}
+              <span className="where-place"><span className="muted">Build step</span></span>
+              <span className="where-step">
+                <span className="where-verb">run in</span>{owner ? <LayerLink step={owner} args={maskInstruction(owner.op, owner.args)} onOpen={() => onOpenLayer(owner.layer.index)} /> : <StepRef step={step} />}
+              </span>
             </>
           )}
           {f.source === 'file' && (
             <>
-              <code>/{f.path}</code>
-              {f.line > 0 && <span className="muted">line {f.line.toLocaleString()}</span>}
-              {owner && <span className="group-layer">in <LayerLink step={owner} args={maskInstruction(owner.op, owner.args)} onOpen={() => onOpenLayer(owner.layer.index)} /></span>}
+              <span className="where-place">
+                <code className="where-name" title={`/${f.path}`}>/{f.path}</code>
+                {f.line > 0 && <span className="muted where-version">line {f.line.toLocaleString()}</span>}
+              </span>
+              {owner && <span className="where-step"><span className="where-verb">written in</span><LayerLink step={owner} args={maskInstruction(owner.op, owner.args)} onOpen={() => onOpenLayer(owner.layer.index)} /></span>}
             </>
           )}
         </div>
-        {f.snippet && <code className="secret-snippet">{f.snippet}</code>}
       </div>
       <div className="vuln-side">
         {(f.presence === 'replaced' || f.presence === 'deleted') && (
@@ -278,6 +286,7 @@ function Row({ finding: f, step, owner, onOpenLayer, onView, onHistory }: {
           </span>
         )}
       </div>
+      {f.snippet && <code className="secret-snippet">{f.snippet}</code>}
     </div>
   );
 }

@@ -27,7 +27,7 @@ browser.
 
 - **Filter tags** matches any part of the tag name.
 - **Variant chips** appear when the tags share suffixes. `All` shows everything,
-  `Plain` only tags without a suffix, and each chip such as `alpine` or
+  `No variant` only tags without a suffix (`1.27.3` and not `1.27.3-alpine`), and each chip such as `alpine` or
   `bookworm` selects the tags that carry that word, with its count.
   Architecture words keep their digits (`arm64` stays `arm64`), and other words
   lose a trailing version (`alpine3.20` counts as `alpine`).

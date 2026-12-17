@@ -17,6 +17,7 @@ import { KIND_LABEL } from './PackagesTab';
 import { ScanStatus } from './ScanStatus';
 import { SelectMenu } from './ui/SelectMenu';
 import type { MenuOption } from './ui/SelectMenu';
+import { plural } from '../lib/plural';
 
 // Findings shown at first, and added by each "Show more".
 const PAGE = 100;
@@ -41,7 +42,6 @@ const VIEWS: MenuOption[] = [
   { value: 'layer', label: 'Layer', buttonLabel: <span><span className="muted">Group by:</span> Layer</span> },
 ];
 
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Extract<VulnScan, { status: 'done' }>; onOpenLayer: (index: number) => void }) {
   const { inventory, result } = scan;
@@ -226,14 +226,20 @@ function GroupHead({ group, by, step, open, onToggle, onOpenLayer }: {
           </button>
         )
         : <div className="group-toggle is-static">{inner}</div>}
-      <div className="group-side">
-        {by === 'component' && step && <span className="group-layer">introduced in <LayerLink step={step} onOpen={() => onOpenLayer(group.layer)} /></span>}
-        {findings.length > 0
-          ? <span className="label label-danger">{plural(findings.length, 'vulnerability', 'vulnerabilities')}{by === 'layer' ? ` in ${plural(group.components, 'component', 'components')}` : ''}</span>
-          : <span className="label">No known vulnerabilities</span>}
-        {by === 'component' && findings.length > 0 && (upgradeTo !== null
-          ? <span className="label label-success" title={`Upgrading to ${upgradeTo} fixes ${fixable} of ${findings.length}`}>Upgrade to <code>{upgradeTo}</code>{fixable < findings.length ? ` fixes ${fixable} of ${findings.length}` : ' fixes all'}</span>
-          : <span className="label label-attention">No fix available</span>)}
+      <div className={`group-side by-${by}`}>
+        {by === 'component' && step && <span className="side-layer">introduced in <LayerLink step={step} onOpen={() => onOpenLayer(group.layer)} /></span>}
+        <span className="side-count">
+          {findings.length > 0
+            ? <span className="label label-danger">{plural(findings.length, 'vulnerability', 'vulnerabilities')}{by === 'layer' ? ` in ${plural(group.components, 'component', 'components')}` : ''}</span>
+            : <span className="label">No known vulnerabilities</span>}
+        </span>
+        {by === 'component' && (
+          <span className="side-fix">
+            {findings.length > 0 && (upgradeTo !== null
+              ? <span className="label label-success" title={`Upgrading to ${upgradeTo} fixes ${fixable} of ${findings.length}`}>Upgrade to <code>{upgradeTo}</code>{fixable < findings.length ? ` fixes ${fixable} of ${findings.length}` : ' fixes all'}</span>
+              : <span className="label label-attention">No fix available</span>)}
+          </span>
+        )}
         {by === 'layer' && step && (
           <button type="button" className="btn btn-sm" onClick={() => onOpenLayer(group.layer)}><FileDirectoryIcon size={16} /> Browse files</button>
         )}
@@ -283,16 +289,16 @@ function Row({ finding, step, show, onOpenLayer }: { finding: Finding; step: Own
           {finding.title && <span className="vuln-title">{finding.title}</span>}
         </div>
         {(show.component || (show.layer && step)) && (
-          <div className="vuln-meta">
+          <div className="where">
             {show.component && (
-              <>
-                <code>{component.name}</code>
-                <code className="muted">{component.version}</code>
+              <span className="where-place">
+                <code className="where-name" title={component.name}>{component.name}</code>
+                <code className="muted where-version">{component.version}</code>
                 {component.approximate && <NameGuess grouped />}
-                {component.packages.length > 0 && <span className="muted" title={component.packages.join(', ')}>{packageList(component.packages)}</span>}
-              </>
+                {component.packages.length > 0 && <span className="muted where-extra" title={component.packages.join(', ')}>{packageList(component.packages)}</span>}
+              </span>
             )}
-            {show.layer && step && <span className="group-layer">introduced in <LayerLink step={step} onOpen={() => onOpenLayer(component.layer)} /></span>}
+            {show.layer && step && <span className="where-step"><span className="where-verb">introduced in</span><LayerLink step={step} onOpen={() => onOpenLayer(component.layer)} /></span>}
           </div>
         )}
       </div>

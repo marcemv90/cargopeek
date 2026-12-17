@@ -11,6 +11,7 @@ import type { VulnChange, VulnStatus } from '../lib/vulndiff';
 import { recordLink, remediationLink } from '../links';
 import { ScanStatus } from './ScanStatus';
 import { External } from './VulnerabilitiesTab';
+import { plural } from '../lib/plural';
 
 const PAGE = 100;
 const STATUSES: VulnStatus[] = ['new', 'fixed', 'unchanged'];
@@ -21,7 +22,6 @@ const MEANING: Record<VulnStatus, string> = {
   unchanged: 'Both images have it, in the same package',
 };
 
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 interface Props {
   scan: PairScan;
@@ -151,11 +151,13 @@ function Row({ change }: { change: VulnChange }) {
           <span className="vuln-id">{finding.id}</span>
           {finding.title && <span className="vuln-title">{finding.title}</span>}
         </div>
-        <div className="vuln-meta">
-          <code>{component.name}</code>
-          {x !== undefined && y !== undefined && x !== y
-            ? <><code className="muted">{x}</code><span className="muted" aria-label="to">to</span><code>{y}</code></>
-            : <code className="muted">{y ?? x}</code>}
+        <div className="where">
+          <span className="where-place">
+            <code className="where-name" title={component.name}>{component.name}</code>
+            {x !== undefined && y !== undefined && x !== y
+              ? <><code className="muted where-version">{x}</code><span className="muted where-version" aria-label="to">to</span><code className="where-version">{y}</code></>
+              : <code className="muted where-version">{y ?? x}</code>}
+          </span>
         </div>
       </div>
       <div className="vuln-side">

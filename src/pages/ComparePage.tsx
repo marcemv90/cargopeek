@@ -51,6 +51,7 @@ import type { CompareTab, CompareView } from '../lib/viewurl';
 import { countChanges, diffFindings } from '../lib/vulndiff';
 import { compareLink, compareQuery, imageLink } from '../links';
 import { Home } from './Home';
+import { plural } from '../lib/plural';
 
 // A layer already in the cache is read in a few milliseconds: the progress card
 // only shows when the reading lasts longer than this.
@@ -210,7 +211,6 @@ const TAB_INFO: Record<CompareTab, { label: string; icon: ReactNode }> = {
   config: { label: 'Config', icon: <GearIcon /> },
 };
 
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 type Ready = Extract<LayerState, { status: 'ready' }>;
 
 function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedImage; b: LoadedImage }) {
@@ -303,9 +303,24 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
     secrets: files ? secretCounts.new + secretCounts.gone : null,
     config: configChanges,
   };
+  // What each number counts, said when the pointer rests on it.
+  const countTitles: Partial<Record<CompareTab, (n: number) => string>> = {
+    layers: (n) => plural(n, 'build step differs', 'build steps differ'),
+    files: (n) => plural(n, 'file differs', 'files differ'),
+    environment: (n) => plural(n, 'variable differs', 'variables differ'),
+    packages: (n) => plural(n, 'package differs', 'packages differ'),
+    vulnerabilities: (n) => `${plural(n, 'vulnerability', 'vulnerabilities')} new or fixed`,
+    secrets: (n) => `${plural(n, 'secret', 'secrets')} new or gone`,
+    config: (n) => plural(n, 'setting differs', 'settings differ'),
+  };
   const tabItems: TabItem[] = COMPARE_TAB_IDS.map((id) => {
     const count = counts[id];
-    return { id, label: TAB_INFO[id].label, icon: TAB_INFO[id].icon, ...(count == null ? {} : { count: count.toLocaleString() }) };
+    return {
+      id,
+      label: TAB_INFO[id].label,
+      icon: TAB_INFO[id].icon,
+      ...(count == null ? {} : { count: count.toLocaleString(), countTitle: countTitles[id]?.(count) }),
+    };
   });
 
   const summary: SummaryItem[] = [
@@ -327,7 +342,8 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
     packages
       ? {
         tab: 'packages', label: 'Packages', icon: TAB_INFO.packages.icon, tone: packages.diff.changes.length ? 'attention' : 'success',
-        text: packages.diff.changes.length ? plural(packages.diff.changes.length, 'package differs', 'packages differ') : 'Same packages', detail: `${plural(packages.diff.same, 'package is', 'packages are')} the same`,
+        text: packages.diff.changes.length ? plural(packages.diff.changes.length, 'package differs', 'packages differ') : packages.diff.same ? 'Same packages' : 'No packages listed',
+        detail: packages.diff.changes.length || packages.diff.same ? `${plural(packages.diff.same, 'package is', 'packages are')} the same` : 'Neither image has a package database cargopeek reads',
       }
       : { tab: 'packages', label: 'Packages', icon: TAB_INFO.packages.icon, tone: 'neutral', text: 'Reading the layers', pending: true },
     vulnCounts
@@ -341,7 +357,8 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
       },
     {
       tab: 'secrets', label: 'Secrets', icon: TAB_INFO.secrets.icon, tone: secretCounts.new ? 'danger' : secretCounts.gone ? 'success' : 'neutral', pending: !files,
-      text: `${secretCounts.new.toLocaleString()} new, ${secretCounts.gone.toLocaleString()} gone`, detail: files ? undefined : 'Files still to read',
+      text: secretCounts.new || secretCounts.gone ? `${secretCounts.new.toLocaleString()} new, ${secretCounts.gone.toLocaleString()} gone` : files ? 'No change' : 'Reading the layers',
+      detail: files ? (secretCounts.new || secretCounts.gone ? undefined : `${plural(secretCounts.same, 'secret is', 'secrets are')} in both`) : 'Files still to read',
     },
     {
       tab: 'config', label: 'Config', icon: TAB_INFO.config.icon, tone: configChanges ? 'attention' : 'success',

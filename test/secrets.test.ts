@@ -349,10 +349,12 @@ describe('environment', () => {
     expect(found.map((f) => [f.name, f.step, f.rule, f.presence, f.snippet])).toEqual([
       ['DB_PASSWORD', 1, 'env-name', 'replaced', 'DB_PASSWORD=****'],
       ['DB_PASSWORD', 4, 'env-name', 'final', 'DB_PASSWORD=****'],
-      ['JAVA_OPTS', 5, 'config-secret', 'final', 'JAVA_OPTS=-Dspring.datasource.password=**** -Xmx1g'],
+      ['JAVA_OPTS', 5, 'env-setting', 'final', 'JAVA_OPTS=-Dspring.datasource.password=**** -Xmx1g'],
       ['NOTE', 3, 'github-token', 'final', 'NOTE=ghp_****'],
     ]);
     expect(found.every((f) => f.source === 'env' && f.severity !== 'low')).toBe(true);
+    // A setting inside a variable is not called a configuration file's.
+    expect(found.find((f) => f.name === 'JAVA_OPTS')?.title).toBe('Password or secret in an environment variable');
     expect(JSON.stringify(found)).not.toContain('Sup3rS3cret');
     expect(JSON.stringify(found)).not.toContain('first');
   });

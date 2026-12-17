@@ -41,11 +41,12 @@ import { TAB_IDS, overlayKeys, readView, writeView } from '../lib/viewurl';
 import type { Tab, ViewState } from '../lib/viewurl';
 import { compareLink, imageLink, imageQuery } from '../links';
 import { Home } from './Home';
+import { plural } from '../lib/plural';
 
 const TAB_INFO: Record<Tab, { label: string; icon: ReactNode }> = {
   layers: { label: 'Layers', icon: <StackIcon /> },
   files: { label: 'Files', icon: <FileDirectoryIcon /> },
-  compare: { label: 'Compare', icon: <DiffIcon /> },
+  compare: { label: 'Layer diff', icon: <DiffIcon /> },
   history: { label: 'History', icon: <HistoryIcon /> },
   environment: { label: 'Environment', icon: <TerminalIcon /> },
   packages: { label: 'Packages', icon: <ListUnorderedIcon /> },
@@ -195,9 +196,22 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
     vulnerabilities: scan.status === 'done' ? scan.result.findings.length : null,
     secrets: fileSecrets === null ? null : baseSecrets.length + fileSecrets,
   };
+  // What each number counts, said when the pointer rests on it.
+  const countTitles: Partial<Record<Tab, (n: number) => string>> = {
+    layers: (n) => `${plural(n, 'layer', 'layers')} in ${plural(steps.length, 'build step', 'build steps')}`,
+    environment: (n) => plural(n, 'variable', 'variables'),
+    packages: (n) => plural(n, 'package', 'packages'),
+    vulnerabilities: (n) => plural(n, 'known vulnerability', 'known vulnerabilities'),
+    secrets: (n) => plural(n, 'possible secret', 'possible secrets'),
+  };
   const tabItems: TabItem[] = TAB_IDS.map((id) => {
     const count = counts[id];
-    return { id, label: TAB_INFO[id].label, icon: TAB_INFO[id].icon, ...(count == null ? {} : { count: count.toLocaleString() }) };
+    return {
+      id,
+      label: TAB_INFO[id].label,
+      icon: TAB_INFO[id].icon,
+      ...(count == null ? {} : { count: count.toLocaleString(), countTitle: countTitles[id]?.(count) }),
+    };
   });
 
   return (
@@ -227,7 +241,9 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
           <span>{config.os}/{config.architecture}</span>
         )}
         <span>{formatSize(size)} compressed</span>
-        <span>{layers.length} {layers.length === 1 ? 'layer' : 'layers'}</span>
+        <span title="A layer is what a build step writes to the filesystem. Steps that only set metadata (ENV, CMD, LABEL...) write none.">
+          {plural(layers.length, 'layer', 'layers')}{steps.length !== layers.length && `, ${plural(steps.length, 'step', 'steps')}`}
+        </span>
         {created && <span><CalendarIcon size={16} />{created.toLocaleDateString()}</span>}
         {digest && <span className="mono" title={digest}>{digest.slice(7, 19)}</span>}
       </div>
@@ -244,14 +260,14 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
       <section role="tabpanel" id="panel-files" aria-label="Files" hidden={tab !== 'files'}>
         <FilesTab image={image} owners={owners} store={store} states={states} active={tab === 'files'} view={filesView} onView={setFilesView} onHistory={openHistory} />
       </section>
-      <section role="tabpanel" id="panel-compare" aria-label="Compare" hidden={tab !== 'compare'}>
+      <section role="tabpanel" id="panel-compare" aria-label="Layer diff" hidden={tab !== 'compare'}>
         <CompareTab image={image} owners={owners} store={store} states={states} active={tab === 'compare'} view={compareView} onView={setCompareView} onHistory={openHistory} />
       </section>
       <section role="tabpanel" id="panel-history" aria-label="History" hidden={tab !== 'history'}>
         <HistoryTab image={image} owners={owners} store={store} states={states} active={tab === 'history'} bases={bases} view={historyView} onView={setHistoryView} />
       </section>
       <section role="tabpanel" id="panel-environment" aria-label="Environment" hidden={tab !== 'environment'}>
-        <EnvTab vars={envVars} />
+        <EnvTab vars={envVars} secrets={baseSecrets} />
       </section>
       <section role="tabpanel" id="panel-packages" aria-label="Packages" hidden={tab !== 'packages'}>
         <PackagesTab
@@ -273,7 +289,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
         <SecretsTab image={image} owners={owners} steps={steps} base={baseSecrets} store={store} states={states} active={tab === 'secrets'} open={secretsOpen} onOpen={setSecretsOpen} onOpenLayer={openLayer} onHistory={openHistory} />
       </section>
       <section role="tabpanel" id="panel-config" aria-label="Config" hidden={tab !== 'config'}>
-        <ConfigTab config={config} />
+        <ConfigTab config={config} onEnvironment={() => setTab('environment')} />
       </section>
       <section role="tabpanel" id="panel-tags" aria-label="Tags" hidden={tab !== 'tags'}>
         <TagsTab image={image} active={tab === 'tags'} />

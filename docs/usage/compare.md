@@ -1,29 +1,33 @@
-# Compare
+# Layer diff
 
-The Compare tab answers "what changed between these two layers?". Pick two
-layers and it lists the files that were added, rewritten or deleted between the
+!!! note "Not the tag comparison"
+    This tab compares two steps of one image. To compare two tags, use
+    [Compare tags](compare-tags.md).
+
+The Layer diff tab answers "what changed between these two steps?". Pick two
+build steps and it lists the files that were added, rewritten or deleted between the
 filesystem as it is after the first and as it is after the second. Open any file
 to see a line-by-line diff of its contents.
 
-![The Compare tab](../assets/screenshots/compare-light.png#only-light)
-![The Compare tab](../assets/screenshots/compare-dark.png#only-dark)
+![The Layer diff tab](../assets/screenshots/compare-light.png#only-light)
+![The Layer diff tab](../assets/screenshots/compare-dark.png#only-dark)
 
 Like the [Files tab](files.md), it needs every layer of the selected platform.
 The layers are shared with the other tabs, so nothing is downloaded twice, and
 the same 500 MB confirmation applies.
 
-## Choosing the layers
+## Choosing the steps
 
-**From** and **To** are menus of the layers, numbered as in the
-[Layers tab](layers.md). The default is the last layer against the one before it.
+**From** and **To** are menus of the steps that write a layer, numbered as in the
+[Layers tab](layers.md). The default is the last one against the one before it.
 
 - The comparison is between **snapshots of the filesystem**: everything the
   layers up to the one you pick have written, with deletions applied. That is
-  why a range such as layer 1 to layer 6 works as well as two neighbours: it
+  why a range such as step 1 to step 6 works as well as two neighbours: it
   shows the net effect of everything in between.
 - The **swap** button reverses the direction. Reversed, what was added shows as
   deleted, and the other way round.
-- Choosing the same layer on both sides shows nothing, because nothing differs.
+- Choosing the same step on both sides shows nothing, because nothing differs.
 
 ## The list of changes
 

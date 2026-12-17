@@ -7,7 +7,6 @@ import { useMemo, useState } from 'react';
 import type { Step } from '../lib/image';
 import { formatRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
-import { maskInstruction } from '../lib/secrets';
 import type { Finding } from '../lib/secrets';
 import { countSecrets } from '../lib/secretdiff';
 import type { SecretChange, SecretStatus } from '../lib/secretdiff';
@@ -126,28 +125,29 @@ function Row({ change, step }: { change: SecretChange; step: Step | undefined })
           <span className="vuln-title">{f.title}</span>
           {f.sample && <span className="label" title="The path looks like a test, an example or documentation, so the severity is lowered.">Test or example</span>}
         </div>
-        <div className="vuln-meta">
+        <div className="where">
           {f.source === 'env' && (
             <>
-              <span className="muted">Variable</span>
-              <code>{f.name}</code>
-              {step ? <StepRef step={step} /> : <span className="muted">set by the base image</span>}
+              <span className="where-place">
+                <span className="muted">Variable</span>
+                <code className="where-name" title={f.name ?? undefined}>{f.name}</code>
+              </span>
+              <span className="where-step">
+                {step ? <><span className="where-verb">set in</span><StepRef step={step} bare /></> : <span className="muted">set by the base image</span>}
+              </span>
             </>
           )}
           {f.source === 'history' && step && (
             <>
-              <span className="muted">Build step</span>
-              <span className="step-ref" title={`Step ${step.number}`}>
-                <span className="badge">{step.number}</span>
-                <code>{maskInstruction(step.op, step.args)}</code>
-              </span>
+              <span className="where-place"><span className="muted">Build step</span></span>
+              <span className="where-step"><span className="where-verb">run in</span><StepRef step={step} /></span>
             </>
           )}
           {f.source === 'file' && (
-            <>
-              <code>/{f.path}</code>
-              {f.line > 0 && <span className="muted">line {f.line.toLocaleString()}</span>}
-            </>
+            <span className="where-place">
+              <code className="where-name" title={`/${f.path}`}>/{f.path}</code>
+              {f.line > 0 && <span className="muted where-version">line {f.line.toLocaleString()}</span>}
+            </span>
           )}
         </div>
         {f.snippet && <code className="secret-snippet">{f.snippet}</code>}

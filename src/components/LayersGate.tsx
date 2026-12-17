@@ -63,7 +63,7 @@ export function LayersGate({ owners, store, states, active, purpose, children, p
         <p>{purpose} needs to download {formatSize(remaining)} of layers.</p>
         <p className="muted">Every layer is read in your browser and cached for next time.</p>
         <div className="step-actions">
-          <button className="btn btn-primary" onClick={() => setConfirmed(true)}>Load files</button>
+          <button className="btn btn-primary" onClick={() => setConfirmed(true)}>Download and read ({formatSize(remaining)})</button>
         </div>
       </div>
     </div>

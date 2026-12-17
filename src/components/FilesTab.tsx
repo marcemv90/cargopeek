@@ -13,6 +13,7 @@ import type { LayerState, LayerStore } from '../lib/layer-store';
 import type { ImageRef } from '../lib/ref';
 import { FilePreview } from './FilePreview';
 import { LayersGate } from './LayersGate';
+import { opKind } from './op';
 import { layerOptions } from './layerOptions';
 import type { ReadyState } from './LayersGate';
 import { SelectMenu } from './ui/SelectMenu';
@@ -164,7 +165,7 @@ function TreeTable({ owners, tree, accounts, view, onView, onPreview }: {
 
   if (!rows.length) return <div className="box"><p className="empty">Nothing here.</p></div>;
   return (
-    <Table head={[{ label: 'Name' }, { label: 'Layer' }, { label: 'Instruction', className: 'cmd' }, { label: 'Mode' }, { label: 'Owner' }, { label: 'Size', className: 'num' }]}>
+    <Table head={[{ label: 'Name' }, { label: 'Step' }, { label: 'Instruction', className: 'cmd' }, { label: 'Mode' }, { label: 'Owner' }, { label: 'Size', className: 'num' }]}>
       {rows.map(({ name, path, node }) => {
         const owner = owners[node.layer];
         const open = () => {
@@ -180,8 +181,8 @@ function TreeTable({ owners, tree, accounts, view, onView, onPreview }: {
                 {node.link ? <span className="muted">{`-> ${node.link}`}</span> : null}
               </span>
             </td>
-            <td><span className="badge" title={owner.args}>{owner.number}</span></td>
-            <td className="cmd">{`${owner.op} ${owner.args}`}</td>
+            <td><span className="badge" title={`Step ${owner.number}: ${owner.op} ${owner.args}`}>{owner.number}</span></td>
+            <td className="cmd"><span className={`op op-${opKind(owner.op)}`}>{owner.op}</span> {owner.args}</td>
             <td className="mono muted">{formatMode(node.type, node.mode)}</td>
             <td className="mono owner" title={ownerIds(node)}>{ownerLabel(node, accounts)}</td>
             <td className="num">{formatSize(node.size)}</td>

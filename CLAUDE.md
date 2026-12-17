@@ -86,18 +86,18 @@ No emojis.
   Files, Environment, Packages, Vulnerabilities, Secrets, Config; the tab and the
   open file are in the address, and so are the Markdown and link buttons).
 - `src/components/`: `SearchForm`, `LayersTab` (timeline, what each layer
-  adds), `FilesTab` (+ `LoadProgress`, `CargoScene`, `ui/PercentRing`), `FilePreview` (the file viewer window: header, search bar, marks; `CodeView` draws the text, the numbers and the marks), `CompareTab` (two layers,
-  list of changes, diff dialog), `HistoryTab` (path search, timeline of one
+  adds), `FilesTab` (+ `LoadProgress`, `CargoScene`, `ui/PercentRing`), `FilePreview` (the file viewer window: header, search bar, marks; `CodeView` draws the text, the numbers and the marks), `CompareTab` (the "Layer diff" tab, id `compare` in the
+  address: two steps, list of changes, diff dialog), `HistoryTab` (path search, timeline of one
   path), `FileDiff` (headers and line diff of one path, shared by both) with `DiffTable` (the table of a diff, also used by the hints of the tag comparison),
   `LayersGate` (size warning and retry until every layer is read; Files,
   Compare and History render inside it; the progress card is the page's, not
   the gate's), `layerOptions` (menu rows for
   picking a layer), `EnvTab` (variables and how each changed, no layers
-  needed), `PackagesTab` (every installed package: filter, type, layer, sort,
+  needed; it takes the Secrets findings of the environment and flags what they report), `PackagesTab` (every installed package: filter, type, layer, sort,
   the SBOM download; inside a `LayersGate`), `VulnerabilitiesTab`, `SecretsTab` (environment and history findings
   at once, file findings once `LayersGate` has every layer, through its
   `partial` prop), `LayerLink` (the button that opens a layer in Files),
-  `ConfigTab`, `TagsTab`, `TagPicker` (modal to pick the tag to compare with),
+  `ConfigTab` (the environment is a count and a button to the Environment tab), `TagsTab`, `TagPicker` (modal to pick the tag to compare with),
   `TagSections` (what to check, the two images, how they start, the environment:
   no layers needed), `TagPackages` (the packages that differ, with status chips
   and the inline marks of the version; it takes the diff, so it needs no gate),
@@ -575,7 +575,13 @@ No emojis.
   the replay made up that the config lacks is dropped. A variable with no `ENV`
   step is shown as `default` (event with `step: null`). `looksSecret` is a guess
   from the name only, and ignores names that point at a credential
-  (`*_FILE`, `*_PATH`, `*_CONFIG`...) and empty values.
+  (`*_FILE`, `*_PATH`, `*_CONFIG`...) and empty values. The "possible secret"
+  label of a variable is not `looksSecret` on its own: it is the Secrets scan
+  (`scanEnv`) reporting that variable at the step that set the value shown, so the
+  two tabs never disagree (`JAVA_OPTS=-Dapp.password=...` and a token with a known
+  format are flagged in both). A setting found inside a variable has its own rule,
+  `env-setting` ("Password or secret in an environment variable"), because it is
+  not in a configuration file.
 - Tag comparison tabs (`ComparePage`): the page computes each comparison once and
   hands it to its tab and to the counters and the Overview cards. The layers are
   read from the page, not from a tab: a `LayersGate` with `active` and a child that
@@ -1193,6 +1199,47 @@ Navigation and history (v0.2, fifteenth slice):
   entries is the browser's), and the tag picker windows, which are not in the history.
 - Not done: scroll position on Back (the router has no scroll restoration), a link to the
   tag comparison with the picker open.
+
+Consistency and wording (v0.2, sixteenth slice):
+- What it does: (1) one pattern for "a place and the step that put it there": `.where`
+  is a grid of two fixed columns (the place: a component, a variable, a path; then
+  `.where-verb` and the step chip), used by the Vulnerabilities rows, the Secrets rows
+  and the two tag comparison lists, so the step starts at the same x on every row. The
+  badge has a minimum width for two digits, the `.op` chip a minimum for four letters,
+  and in the fixed-column lists (Layers, History, the progress card) the badge and chip
+  have their own columns (`30px 84px`, wide enough for `HEALTHCHECK`), so the instruction text starts at one x.
+  `.step-ref` has the same box as `.layer-link` (a transparent border), or the two
+  would be a pixel apart. The component view of Vulnerabilities has columns for the
+  step, the count and the fix at 1000 px and wider. The Secrets row is a grid with the
+  buttons at the right and the sample under both, so every sample box is as wide as
+  the next. The Files table shows the instruction as a chip, like everywhere else.
+  The cards of the tag Overview are four equal columns. (2) Words: a number from a
+  badge is a **step** (Files column "Step", "after step 7", "last written by step 8",
+  "introduced in", "set in", "run in", "written in"), a **layer** is what a step writes
+  (the header says "5 layers, 8 steps" when they differ, and the Layers tab counter
+  says so in its tooltip). Every tab counter has a tooltip that says what it counts
+  (`TabItem.countTitle`). The image tab `compare` is called "Layer diff" so that
+  "Compare" means two tags only. (3) Less repetition: the Secrets rows of a variable
+  no longer repeat the `ENV` instruction, the Config tab no longer lists the
+  environment, the Environment flag is the Secrets verdict. (4) The Overview card of an
+  image pair with no package database says "No packages listed", not "0 packages are
+  the same"; "Analyze" became "Read this layer" and "Read all layers", the size
+  confirmation button "Download and read (size)", the `Plain` tag chip "No variant",
+  and the home page has a card for every tab.
+- Verified in the sandbox: typecheck, 477 tests, `npm run build`, `mkdocs build --strict`,
+  and in Chromium on the production build with the CSP (no violations, no console
+  output), on the throwaway registry and on `gcr.io/distroless/base-debian12` with the
+  `api.osv.dev` answers faked in the browser: the x of the instruction, the step badge
+  and the chip measured to be one value on every row of the Layers, Secrets and
+  Vulnerabilities tabs (by vulnerability and by component), the width of the sample
+  boxes and of the Overview cards, the flags of the Environment tab against the Secrets
+  tab, the wording above, the Back button scripts of the previous slice with the new tab
+  name; light, dark and 390 px by eye.
+- Not verified: Firefox and Safari, and a screen reader on the counter tooltips (a `title`
+  is not read everywhere). The long instruction chips (`HEALTHCHECK`, `ENTRYPOINT`) were
+  checked by changing the text of the chips of a page, not on an image that has them.
+- Not done: the screenshots of `docs/assets/screenshots/` (they show the old tab name
+  and the old rows; `scripts/docs-screenshots.mjs` needs internet).
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
