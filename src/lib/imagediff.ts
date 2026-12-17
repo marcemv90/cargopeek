@@ -7,9 +7,10 @@
 // A layer both images share (same digest) holds the same entry in both: it is
 // skipped without looking at it.
 import type { Accounts } from './accounts';
-import { snapshot } from './compare';
+import { formatDelta, snapshot } from './compare';
 import type { FileState } from './compare';
-import { mergeLayers } from './fs';
+import { formatMode, mergeLayers } from './fs';
+import { formatSize } from './image';
 import type { ContainerConfig } from './image';
 import type { IndexResult } from './protocol';
 import { CATEGORIES, classifyFile, normalise, startPaths } from './relevance';
@@ -218,4 +219,22 @@ export function fileHints(files: readonly FileDelta[]): Hint[] {
   if (scripts.length) hints.push({ severity: 'info', section: 'files', title: `${scripts.length} ${scripts.length === 1 ? 'script differs' : 'scripts differ'}`, detail: names(scripts) });
   if (configs.length) hints.push({ severity: 'info', section: 'files', title: `${configs.length} configuration ${configs.length === 1 ? 'file differs' : 'files differ'}`, detail: names(configs) });
   return hints;
+}
+
+const ASPECT = { content: 'content', mode: 'permissions', owner: 'owner', type: 'type', target: 'link target' } as const;
+
+// What differs in a file, in words: its size, or the aspects of a modified one.
+export function describeFile(file: FileDelta): string {
+  const subject = file.after ?? file.before;
+  if (!subject) return '';
+  if (file.status !== 'modified') return subject.type === 'symlink' ? `link to ${subject.link ?? ''}` : formatSize(subject.size);
+  return file.aspects
+    .map((aspect) => {
+      if (!file.before || !file.after) return ASPECT[aspect];
+      if (aspect === 'content' && file.before.size !== file.after.size) return `content, ${formatDelta(file.after.size - file.before.size)}`;
+      if (aspect === 'mode') return `permissions ${formatMode(file.before.type, file.before.mode)} to ${formatMode(file.after.type, file.after.mode)}`;
+      if (aspect === 'target') return `link to ${file.after.link ?? ''}`;
+      return ASPECT[aspect];
+    })
+    .join('; ');
 }

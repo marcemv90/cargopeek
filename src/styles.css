@@ -823,6 +823,7 @@ dl { margin: 0; }
 .pair-ref:hover { color: var(--fgColor-accent); }
 .pair-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .pair-sections > .box { margin: 0; }
+.pair-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
 .hint-list { margin: 0; padding: 0; list-style: none; }
 .hint { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--borderColor-muted); }

@@ -1,7 +1,7 @@
 // Two tags of one image side by side: what changed in how the image starts, in
 // its environment and in the scripts and configuration it carries. The things
 // that break a deployment without the release notes saying so.
-import { ArrowSwitchIcon, DiffIcon } from '@primer/octicons-react';
+import { ArrowSwitchIcon, DiffIcon, LinkIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ConfigSection, EnvSection, Hints, Overview } from '../components/TagSections';
@@ -9,6 +9,8 @@ import { LoadProgress } from '../components/LoadProgress';
 import { TagFiles } from '../components/TagFiles';
 import { TagPackages } from '../components/TagPackages';
 import { TagPicker } from '../components/TagPicker';
+import { CopyButton } from '../components/ui/CopyButton';
+import { CopyTextButton } from '../components/ui/CopyTextButton';
 import { useDelayed } from '../hooks/useDelayed';
 import { useUnitStore } from '../hooks/useLayerStore';
 import type { OwnerStep } from '../hooks/useLayerStore';
@@ -17,6 +19,8 @@ import { compareImages, fileHints } from '../lib/imagediff';
 import { listPackages } from '../lib/inventory';
 import { loadImage } from '../lib/load';
 import type { LoadedImage } from '../lib/load';
+import { comparisonMarkdown } from '../lib/markdown';
+import type { MarkdownSide } from '../lib/markdown';
 import { pairLayers } from '../lib/pair';
 import { comparePackages, packageHints } from '../lib/pkgdiff';
 import { formatRef, parseRef } from '../lib/ref';
@@ -160,6 +164,15 @@ const unchangedEnv = (a: readonly string[] | undefined, b: readonly string[] | u
 
 const SEVERITY = { warning: 0, info: 1 } as const;
 
+const markdownSide = (ref: ImageRef, image: LoadedImage): MarkdownSide => ({
+  ref: formatRef(ref), digest: image.digest, platform: `${image.config.os}/${image.config.architecture}`,
+  created: image.config.created, size: image.layers.reduce((sum, layer) => sum + layer.size, 0), layers: image.layers.length,
+});
+
+// The name of the file saved when the clipboard is not there: the repository, the two tags.
+const markdownFile = (from: ImageRef, to: ImageRef): string =>
+  `${`${from.repo}-${from.tag ?? 'digest'}-${to.tag ?? 'digest'}`.replace(/[^\w.-]+/g, '-')}.md`;
+
 function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedImage; b: LoadedImage }) {
   const ownersA = useMemo(() => a.steps.filter((s): s is OwnerStep => s.layer !== null), [a]);
   const ownersB = useMemo(() => b.steps.filter((s): s is OwnerStep => s.layer !== null), [b]);
@@ -234,6 +247,17 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
   return (
     <div className="pair-sections">
       {reading && <LoadProgress owners={pair.steps} states={states} />}
+      <div className="pair-actions">
+        <CopyTextButton
+          label="Copy as Markdown"
+          fileName={markdownFile(from, to)}
+          text={() => comparisonMarkdown({
+            sides: [markdownSide(from, a), markdownSide(to, b)], hints, config, env, sameEnv: unchangedEnv(a.config.config?.Env, b.config.config?.Env),
+            files, packages: packages?.diff ?? null, url: window.location.href,
+          })}
+        />
+        <CopyButton text={window.location.href} label="Copy a link to this comparison" icon={<LinkIcon />} />
+      </div>
       <Hints hints={hints} pending={!files || !packages} onOpenFile={setOpenFile} />
       <Overview from={from} to={to} a={a} b={b} shared={pair.shared} />
       <ConfigSection changes={config} />
