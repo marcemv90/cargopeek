@@ -190,6 +190,11 @@ describe('compareImages and fileHints', () => {
       ['etc/app/extra.conf', 'config'],
     ]);
     const hints = fileHints(diff.files).map((h) => [h.severity, h.title]);
+    // The hints about one file say which, so the page can open its diff.
+    expect(fileHints(diff.files).filter((h) => h.path).map((h) => [h.title, h.path])).toEqual([
+      ['/opt/svc/serve changed', 'opt/svc/serve'],
+      ['/usr/local/bin/helper is no longer executable', 'usr/local/bin/helper'],
+    ]);
     expect(hints).toEqual([
       ['warning', '/opt/svc/serve changed'],
       ['warning', '/usr/local/bin/helper is no longer executable'],
@@ -203,6 +208,7 @@ describe('compareImages and fileHints', () => {
     const b = side([await layer({ 'usr/bin/tool': { content: 'x', mode: EXEC } })], ['b']);
     const hints = fileHints(diffImages(a, b, NONE).files).map((h) => [h.severity, h.title]);
     expect(hints).toEqual([['warning', '/usr/local/bin/healthcheck.sh was removed'], ['info', '1 configuration file differs']]);
+    expect(fileHints(diffImages(a, b, NONE).files)[0].path).toBe('usr/local/bin/healthcheck.sh');
   });
 
   it('has no hints when nothing differs', () => {

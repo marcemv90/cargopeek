@@ -188,14 +188,49 @@ export function diffEnv(before: readonly string[] | null | undefined, after: rea
   return { changes, renames: findRenames(gone, came) };
 }
 
+// Two short texts to draw as a line diff under a hint.
+export interface HintDiff {
+  before: string;
+  after: string;
+}
+
 export interface Hint {
   severity: 'warning' | 'info';
   title: string;
   detail?: string;
   section: 'config' | 'env' | 'files';
+  // What changed, as a diff.
+  diff?: HintDiff;
+  // The file the hint is about (no leading slash), so the page can open its diff.
+  path?: string;
 }
 
-const shown = (value: string | null): string => (value === null ? 'not set' : value);
+const parse = (value: string): unknown => {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+};
+
+// A config value the way a Dockerfile says it, one line for the instruction and
+// one for each argument of a list, so a diff points at the argument that changed.
+// Nothing for a value that is not set.
+export function instructionText(key: ConfigChange['key'], value: string | null): string {
+  if (value === null) return '';
+  const name = { entrypoint: 'ENTRYPOINT', cmd: 'CMD', user: 'USER', workdir: 'WORKDIR', healthcheck: 'HEALTHCHECK', stopsignal: 'STOPSIGNAL', port: 'EXPOSE', volume: 'VOLUME', shell: 'SHELL', onbuild: 'ONBUILD', label: 'LABEL' }[key];
+  const parsed = key === 'entrypoint' || key === 'cmd' || key === 'shell' || key === 'onbuild' ? parse(value) : undefined;
+  if (Array.isArray(parsed)) return [name, ...parsed.map((item) => `  ${JSON.stringify(item)}`)].join('\n');
+  if (key === 'healthcheck') {
+    const object = parse(value);
+    if (object && typeof object === 'object') return [name, ...JSON.stringify(object, null, 2).split('\n').map((line) => `  ${line}`)].join('\n');
+  }
+  return `${name} ${value}`;
+}
+
+const envLine = (name: string, value: string | null | undefined): string => (value === null || value === undefined ? '' : `${name}=${value}`);
+
+const configDiff = (c: ConfigChange): HintDiff => ({ before: instructionText(c.key, c.before), after: instructionText(c.key, c.after) });
 
 // The changes most likely to need an edit in a compose file or a manifest,
 // said in plain words. The same changes are listed in full below them.
@@ -206,47 +241,53 @@ export function buildHints(config: readonly ConfigChange[], env: EnvDiff): Hint[
   for (const c of find('entrypoint')) {
     hints.push({
       severity: 'warning', section: 'config', title: 'The entrypoint changed',
-      detail: `It was ${shown(c.before)} and is now ${shown(c.after)}. Anything that overrides or wraps it (compose \`entrypoint\`, Kubernetes \`command\`) may need an update.`,
+      detail: 'Anything that overrides or wraps it (compose `entrypoint`, Kubernetes `command`) may need an update.',
+      diff: configDiff(c),
     });
   }
   for (const c of find('cmd')) {
     hints.push({
       severity: 'warning', section: 'config', title: 'The default command changed',
-      detail: `It was ${shown(c.before)} and is now ${shown(c.after)}. Arguments you pass (compose \`command\`, Kubernetes \`args\`) are given to the entrypoint, so check they still fit.`,
+      detail: 'Arguments you pass (compose `command`, Kubernetes `args`) are given to the entrypoint, so check they still fit.',
+      diff: configDiff(c),
     });
   }
   for (const c of find('user')) {
     hints.push({
       severity: 'warning', section: 'config', title: `The user changed to ${c.after ?? 'root'}`,
       detail: `It was ${c.before ?? 'root (not set)'}. Mounted volumes and files owned by the old user may not be readable or writable by the new one.`,
+      diff: configDiff(c),
     });
   }
   for (const c of find('workdir')) {
-    hints.push({ severity: 'info', section: 'config', title: 'The working directory changed', detail: `It was ${shown(c.before)} and is now ${shown(c.after)}. Relative paths in the command are read from there.` });
+    hints.push({ severity: 'info', section: 'config', title: 'The working directory changed', detail: 'Relative paths in the command are read from there.', diff: configDiff(c) });
   }
   for (const c of find('port')) {
     hints.push(c.status === 'deleted'
-      ? { severity: 'warning', section: 'config', title: `Port ${c.before} is no longer exposed`, detail: 'Published ports still work, but whatever depended on the declaration (service meshes, some orchestrators) may not.' }
-      : { severity: 'info', section: 'config', title: `Port ${c.after} is now exposed` });
+      ? { severity: 'warning', section: 'config', title: `Port ${c.before} is no longer exposed`, detail: 'Published ports still work, but whatever depended on the declaration (service meshes, some orchestrators) may not.', diff: configDiff(c) }
+      : { severity: 'info', section: 'config', title: `Port ${c.after} is now exposed`, diff: configDiff(c) });
   }
   for (const c of find('volume')) {
     hints.push(c.status === 'deleted'
-      ? { severity: 'warning', section: 'config', title: `${c.before} is no longer a volume`, detail: 'Data written there is not kept in an anonymous volume any more.' }
-      : { severity: 'warning', section: 'config', title: `${c.after} is now a volume`, detail: 'Docker creates an anonymous volume for it when you do not mount one, so the data outlives the container.' });
+      ? { severity: 'warning', section: 'config', title: `${c.before} is no longer a volume`, detail: 'Data written there is not kept in an anonymous volume any more.', diff: configDiff(c) }
+      : { severity: 'warning', section: 'config', title: `${c.after} is now a volume`, detail: 'Docker creates an anonymous volume for it when you do not mount one, so the data outlives the container.', diff: configDiff(c) });
   }
   for (const c of find('healthcheck')) {
     hints.push({
       severity: c.status === 'deleted' ? 'warning' : 'info', section: 'config',
       title: c.status === 'deleted' ? 'The healthcheck was removed' : c.status === 'added' ? 'A healthcheck was added' : 'The healthcheck changed',
       detail: c.status === 'added' ? 'The container now reports healthy or unhealthy, which an orchestrator may act on.' : undefined,
+      diff: configDiff(c),
     });
   }
   for (const c of find('stopsignal')) {
-    hints.push({ severity: 'info', section: 'config', title: 'The stop signal changed', detail: `It was ${shown(c.before)} and is now ${shown(c.after)}.` });
+    hints.push({ severity: 'info', section: 'config', title: 'The stop signal changed', diff: configDiff(c) });
   }
 
   const renamed = new Set(env.renames.flatMap((r) => [r.from, r.to]));
+  const byName = new Map(env.changes.map((c) => [c.name, c]));
   for (const r of env.renames) {
+    const diff = { before: envLine(r.from, byName.get(r.from)?.before), after: envLine(r.to, byName.get(r.to)?.after) };
     if (r.reason === 'file') {
       hints.push({
         severity: 'warning', section: 'env',
@@ -254,23 +295,26 @@ export function buildHints(config: readonly ConfigChange[], env: EnvDiff): Hint[
         detail: r.towardsFile
           ? `${r.to} holds the path of a file that contains the value, instead of the value. Mount a secret or a file there and set ${r.to} in your compose file or manifest.`
           : `${r.from} was the path of a file, and ${r.to} now takes the value itself.`,
+        diff,
       });
     } else {
       hints.push({
         severity: 'warning', section: 'env', title: `${r.from} may have been renamed to ${r.to}`,
         detail: r.reason === 'value' ? 'Both have the same value.' : 'The names share most of their words.',
+        diff,
       });
     }
   }
   for (const c of env.changes) {
     if (renamed.has(c.name)) continue;
     if (c.status === 'deleted') {
-      hints.push({ severity: 'warning', section: 'env', title: `${c.name} is no longer set`, detail: `The image used to set it to ${c.before}. If something reads it, set it yourself.` });
+      hints.push({ severity: 'warning', section: 'env', title: `${c.name} is no longer set`, detail: 'If something reads it, set it yourself.', diff: { before: envLine(c.name, c.before), after: '' } });
     } else if (c.status === 'added') {
       const base = withoutFile(c.name);
       hints.push({
         severity: 'info', section: 'env', title: `${c.name} is now set`,
         detail: base !== null ? `It holds the path of a file that provides ${base}.` : undefined,
+        diff: { before: '', after: envLine(c.name, c.after) },
       });
     }
   }

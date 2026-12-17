@@ -2,21 +2,20 @@
 // apart, one layer at a time, and builds it again on the belt to the right,
 // where the layers have the colours of the application icon. Then the belt
 // carries the container away and the next one arrives. The picture is also the
-// progress bar: the belts have a rail that fills from left to right and the
-// operator's cab shows the percentage. It is hidden from assistive technology;
-// the page keeps a real progress bar for them (LoadProgress).
+// progress bar: the belts have a rail that fills from left to right. It is hidden
+// from assistive technology; the page keeps a real progress bar for them
+// (LoadProgress).
 //
 // The geometry is in lib/scene.ts, the keyframes in scene.css (npm run scene).
 // All of it is CSS, which the strict CSP allows: the attributes below are
 // presentation attributes, not style, and nothing here comes from the registry.
-// The only `style` is a number computed here (the scale of the rail, the offset
-// of the ring), set by React through the CSSOM.
+// The only `style` is a number computed here (the scale of the rail), set by
+// React through the CSSOM.
 import { memo } from 'react';
-import { CAB, CABLE_MAX, LAYER, PIVOT_Y, POSTS, RAIL, SCENE, SLING, SLING_HEIGHT, crane, layerY, railFill } from '../lib/scene';
+import { CABLE_MAX, LAYER, PIVOT_Y, POSTS, RAIL, SCENE, SLING, SLING_HEIGHT, crane, layerY, railFill } from '../lib/scene';
 import '../scene.css';
 
 const { width, height, ground, beltHeight, floor, dockX, beltX, feederEnd, beltStart, cableMin } = SCENE;
-const clamp = (v: number): number => Math.max(0, Math.min(100, Number.isFinite(v) ? v : 0));
 const frame = crane();
 const levels = [0, 1, 2] as const;
 const animated = (name: string): string => `cs-an cs-${name}`;
@@ -114,29 +113,6 @@ function Rail({ percent }: { percent: number }) {
   );
 }
 
-// The cab: a round window with a ring that fills as the work goes, and the
-// percentage inside.
-function Cab({ percent }: { percent: number }) {
-  const value = clamp(percent);
-  return (
-    <g>
-      <circle className="cs-cab" cx={CAB.cx} cy={CAB.cy} r={CAB.r} />
-      <circle className="cs-ring-track" cx={CAB.cx} cy={CAB.cy} r={CAB.ring} />
-      <circle
-        className="cs-ring"
-        cx={CAB.cx}
-        cy={CAB.cy}
-        r={CAB.ring}
-        pathLength={100}
-        transform={`rotate(-90 ${CAB.cx} ${CAB.cy})`}
-        style={{ strokeDashoffset: round(100 - value) }}
-      />
-      {/* Three digits are set smaller to stay inside the ring. */}
-      <text className={`cs-cab-text${value >= 100 ? ' is-full' : ''}`} x={CAB.cx} y={CAB.cy} dy=".35em">{Math.floor(value)}%</text>
-    </g>
-  );
-}
-
 // `percent` is 0 to 100.
 export function CargoScene({ percent }: { percent: number }) {
   return (
@@ -144,7 +120,6 @@ export function CargoScene({ percent }: { percent: number }) {
       <Backdrop />
       <Rail percent={percent} />
       <Load />
-      <Cab percent={percent} />
     </svg>
   );
 }

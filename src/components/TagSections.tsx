@@ -8,10 +8,12 @@ import { formatRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import type { ConfigChange, EnvDiff, Hint } from '../lib/tagdiff';
 import { envRows } from '../lib/tagdiff';
+import { ValueDiff } from './DiffTable';
 
 const SECTION_LABEL: Record<Hint['section'], string> = { config: 'Start-up', env: 'Environment', files: 'Files' };
 
-export function Hints({ hints, pending }: { hints: readonly Hint[]; pending: boolean }) {
+// `onOpenFile` opens the diff of the file a hint is about.
+export function Hints({ hints, pending, onOpenFile }: { hints: readonly Hint[]; pending: boolean; onOpenFile?: (path: string) => void }) {
   const warnings = hints.filter((h) => h.severity === 'warning');
   return (
     <section className="box" aria-label="What to check">
@@ -34,6 +36,10 @@ export function Hints({ hints, pending }: { hints: readonly Hint[]; pending: boo
               <div>
                 <p className="hint-title">{hint.title} <span className="label">{SECTION_LABEL[hint.section]}</span></p>
                 {hint.detail && <p className="muted hint-detail">{hint.detail}</p>}
+                {hint.diff && <div className="hint-diff"><ValueDiff before={hint.diff.before} after={hint.diff.after} /></div>}
+                {hint.path !== undefined && onOpenFile && (
+                  <p className="hint-action"><button className="btn btn-sm" onClick={() => onOpenFile(hint.path!)}>View changes</button></p>
+                )}
               </div>
             </li>
           ))}

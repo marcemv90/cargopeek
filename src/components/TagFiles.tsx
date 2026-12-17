@@ -27,10 +27,13 @@ interface Props {
   states: readonly LayerState[];
   // Null until every layer is read.
   files: ImageFiles | null;
+  // The path whose diff is open. The page owns it so that a hint can open one.
+  open: string | null;
+  onOpen: (path: string | null) => void;
 }
 
-export function TagFiles({ from, to, ownersA, ownersB, pair, store, states, files }: Props) {
-  const list = () => (files ? <FilesList from={from} to={to} ownersA={ownersA} ownersB={ownersB} files={files} /> : null);
+export function TagFiles({ from, to, ownersA, ownersB, pair, store, states, files, open, onOpen }: Props) {
+  const list = () => (files ? <FilesList from={from} to={to} ownersA={ownersA} ownersB={ownersB} files={files} open={open} onOpen={onOpen} /> : null);
   return (
     <section aria-label="Files">
       <LayersGate owners={pair.steps} store={store} states={states} active purpose="Comparing the files of two tags" partial={(status) => status}>
@@ -57,12 +60,21 @@ function describe(file: FileDelta): string {
     .join('; ');
 }
 
-function FilesList({ from, to, ownersA, ownersB, files }: { from: ImageRef; to: ImageRef; ownersA: OwnerStep[]; ownersB: OwnerStep[]; files: ImageFiles }) {
+interface ListProps {
+  from: ImageRef;
+  to: ImageRef;
+  ownersA: OwnerStep[];
+  ownersB: OwnerStep[];
+  files: ImageFiles;
+  open: string | null;
+  onOpen: (path: string | null) => void;
+}
+
+function FilesList({ from, to, ownersA, ownersB, files, open, onOpen }: ListProps) {
   const { diff } = files;
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [query, setQuery] = useState('');
   const [others, setOthers] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
 
   const count = (id: Category | 'all') => (id === 'all' ? diff.files.length : diff.files.filter((f) => f.category === id).length);
   const source = others ? diff.other.items : diff.files;
@@ -103,7 +115,7 @@ function FilesList({ from, to, ownersA, ownersB, files }: { from: ImageRef; to: 
                     <td>
                       <span className="file-name">
                         {(file.after ?? file.before)?.type === 'symlink' ? <FileSymlinkFileIcon /> : <FileIcon />}
-                        <button className="mono" onClick={() => setOpen(file.path)}>{`/${file.path}`}</button>
+                        <button className="mono" onClick={() => onOpen(file.path)}>{`/${file.path}`}</button>
                       </span>
                     </td>
                     {!others && <td>{file.category && <span className={`label kind-${file.category}`}>{CATEGORY_LABEL[file.category]}</span>}</td>}
@@ -125,7 +137,7 @@ function FilesList({ from, to, ownersA, ownersB, files }: { from: ImageRef; to: 
           {others && diff.other.total > diff.other.items.length && ` Showing ${diff.other.items.length.toLocaleString()} of them.`}
         </p>
       )}
-      {opened && <FileDialog key={opened.path} file={opened} from={from} to={to} ownersA={ownersA} ownersB={ownersB} files={files} onClose={() => setOpen(null)} />}
+      {opened && <FileDialog key={opened.path} file={opened} from={from} to={to} ownersA={ownersA} ownersB={ownersB} files={files} onClose={() => onOpen(null)} />}
     </div>
   );
 }

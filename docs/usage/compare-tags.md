@@ -31,13 +31,19 @@ you had open, or `linux/amd64`.
 ## What to check
 
 The first box says in plain words what is most likely to need an edit on your
-side, warnings first:
+side, warnings first. Wherever there are two texts to compare, the change is
+drawn under the message as a **diff**, in the same style as a file's: the
+entrypoint and the command one argument per line (so you see which argument
+changed), the user, a port, a volume, the healthcheck, and the environment
+variables (`MYSQL_PASSWORD=...` against `MYSQL_PASSWORD_FILE=...`). A hint about
+one file, such as a changed entrypoint script, has a **View changes** button that
+opens that file's diff.
 
 | Change | What it says |
 | --- | --- |
-| Entrypoint or command | What it was and what it is now, and that a compose `entrypoint` and `command`, or a Kubernetes `command` and `args`, may need an update. |
+| Entrypoint or command | That a compose `entrypoint` and `command`, or a Kubernetes `command` and `args`, may need an update. |
 | User | The files and volumes the old user owned may not be readable by the new one. |
-| A variable that was removed | The image used to set it, so set it yourself if something reads it. |
+| A variable that was removed | The line that is gone. Set it yourself if something reads it. |
 | A variable that became a file | `MYSQL_PASSWORD` to `MYSQL_PASSWORD_FILE`: the new one holds the path of a file with the value, so mount a secret or a file and set it. |
 | A volume or port added or removed | What depended on the declaration. |
 | The entrypoint script changed or was removed | Open its diff to see what it reads now. |

@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CargoScene } from '../src/components/CargoScene';
-import { CAB, CABLE_MAX, DASH_PERIOD, HOOK_UP, PIVOT_Y, POSTS, RAIL, SCENE, SLING_HEIGHT, crane, hookDrop, layerY, railFill } from '../src/lib/scene';
+import { CABLE_MAX, DASH_PERIOD, HOOK_UP, PIVOT_Y, POSTS, RAIL, SCENE, SLING_HEIGHT, crane, hookDrop, layerY, railFill } from '../src/lib/scene';
 import { sceneCss, timeline, tracks } from '../src/lib/scene-css';
 
 const css = sceneCss();
@@ -62,26 +62,18 @@ describe('CargoScene', () => {
   it('is hidden from assistive technology and styled by classes, with a computed number as the only style', () => {
     expect(markup).toContain('aria-hidden="true"');
     expect(markup).not.toMatch(/<style|<script|href=|<image|foreignObject/);
-    // Only the rail and the ring take a style, and it is one number.
+    // Only the rail takes a style, and it is one number.
     const styles = [...draw(37).matchAll(/\sstyle="([^"]*)"/g)].map((m) => m[1]);
     expect(styles.length).toBeGreaterThan(0);
-    for (const style of styles) expect(style).toMatch(/^(transform:scaleX\(\d+(\.\d+)?\)|stroke-dashoffset:\d+(\.\d+)?)$/);
+    for (const style of styles) expect(style).toMatch(/^transform:scaleX\(\d+(\.\d+)?\)$/);
   });
 
-  it('shows the percentage in the cab and fills the rail and the ring by it', () => {
-    expect(draw(0)).toContain('>0%<');
-    expect(draw(84.9)).toContain('>84%<');
-    expect(draw(100)).toContain('>100%<');
-    expect(draw(100)).toContain('cs-cab-text is-full');
-    expect(draw(99)).not.toContain('is-full');
-    // Out of range or not a number never breaks the picture.
-    expect(draw(250)).toContain('>100%<');
-    expect(draw(-5)).toContain('>0%<');
-    expect(draw(Number.NaN)).toContain('>0%<');
-    expect(draw(25)).toContain('stroke-dashoffset:75');
-    expect(draw(100)).toContain('stroke-dashoffset:0');
+  it('fills the rail by the percentage and never fails on a value out of range', () => {
     expect(draw(0)).toContain('transform:scaleX(0)');
     expect(draw(100)).toContain('transform:scaleX(1)');
+    for (const value of [250, -5, Number.NaN, Number.POSITIVE_INFINITY]) expect(() => draw(value)).not.toThrow();
+    // The percentage itself is written next to the picture, not in it.
+    expect(draw(84)).not.toContain('<text');
   });
 
   it('draws what it animates: three layers at the dock, three on the belt, one hook', () => {
@@ -128,25 +120,7 @@ describe('scene geometry', () => {
   });
 });
 
-describe('cab and rail', () => {
-  const [jibTop, jibBottom] = [PIVOT_Y - 17, PIVOT_Y - 7];
-
-  it('puts the cab on the jib, against the mast, clear of the trolley and of the crane\'s ends', () => {
-    expect(CAB.cy).toBeCloseTo(jibBottom);
-    // Starts at the mast and stays inside the picture, above the belts.
-    expect(CAB.cx - CAB.r).toBeGreaterThanOrEqual(SCENE.mastX + 8 - 0.5);
-    expect(CAB.cy - CAB.r).toBeGreaterThan(0);
-    expect(CAB.cy + CAB.r).toBeLessThan(SCENE.ground);
-    // The trolley and the hook move between the dock and the belt, and the container
-    // comes in from the left at the height of the belts, well under the cab.
-    expect(CAB.cx + CAB.r).toBeLessThan(SCENE.dockX - 11 - 10);
-    expect(CAB.cy).toBeGreaterThan(jibTop);
-    // The ring is inside the window and leaves room for the digits.
-    expect(CAB.ring + 1.3).toBeLessThan(CAB.r);
-    // No box of the crane is left where the cab is.
-    for (const [x, , w] of crane().boxes) expect(x + w).toBeLessThan(CAB.cx - CAB.r);
-  });
-
+describe('rail', () => {
   it('keeps the rail on the lower lip of both belts, short of their ends', () => {
     // Under the dashes that move along the middle of the belt (centre at 3.6, 2 wide).
     expect(RAIL.y).toBeGreaterThanOrEqual(SCENE.ground + 3.6 + 1);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildHints, diffConfig, diffEnv, envRows, findRenames } from '../src/lib/tagdiff';
+import { diffText } from '../src/lib/diff';
+import { buildHints, diffConfig, diffEnv, envRows, findRenames, instructionText } from '../src/lib/tagdiff';
+import type { Hint } from '../src/lib/tagdiff';
 
 const map = (...entries: [string, string][]) => new Map(entries);
 
@@ -167,6 +169,75 @@ describe('buildHints', () => {
   it('reports volumes and ports', () => {
     const hints = hintsFor({ ExposedPorts: { '80/tcp': {} } }, { Volumes: { '/data': {} } });
     expect(hints.map((h) => h.title)).toEqual(['Port 80/tcp is no longer exposed', '/data is now a volume']);
+  });
+});
+
+// What the hint's diff shows: removed lines with a minus, added with a plus.
+const lines = (hint: Hint | undefined): { del: string[]; add: string[] } => {
+  const diff = diffText(hint?.diff?.before ?? '', hint?.diff?.after ?? '', 0);
+  const pick = (kind: 'del' | 'add') => diff.hunks.flatMap((h) => h.lines.filter((l) => l.kind === kind).map((l) => l.text));
+  return { del: pick('del'), add: pick('add') };
+};
+
+describe('instructionText', () => {
+  it('writes a list one argument per line, so a diff points at the argument', () => {
+    expect(instructionText('entrypoint', '["/docker-entrypoint.sh","mysqld","--skip-name-resolve"]'))
+      .toBe('ENTRYPOINT\n  "/docker-entrypoint.sh"\n  "mysqld"\n  "--skip-name-resolve"');
+    expect(instructionText('cmd', '["x"]')).toBe('CMD\n  "x"');
+  });
+
+  it('writes a plain value on one line, an unset one as nothing', () => {
+    expect(instructionText('user', 'app')).toBe('USER app');
+    expect(instructionText('port', '80/tcp')).toBe('EXPOSE 80/tcp');
+    expect(instructionText('workdir', null)).toBe('');
+  });
+
+  it('writes a healthcheck with its fields, and keeps text that is not JSON as it is', () => {
+    const text = instructionText('healthcheck', '{"Test":["CMD","/hc.sh"],"Interval":30000000000}');
+    expect(text.split('\n')[0]).toBe('HEALTHCHECK');
+    expect(text).toContain('  "Interval": 30000000000');
+    expect(instructionText('entrypoint', 'not json')).toBe('ENTRYPOINT not json');
+  });
+});
+
+describe('the diff of a hint', () => {
+  const hintsFor = (a: Parameters<typeof diffConfig>[0], b: Parameters<typeof diffConfig>[1], envA: string[] = [], envB: string[] = []) =>
+    buildHints(diffConfig(a, b), diffEnv(envA, envB));
+
+  it('shows only the argument of the entrypoint and the command that changed', () => {
+    const hints = hintsFor({ Entrypoint: ['/e.sh', 'mysqld'], Cmd: ['--a'] }, { Entrypoint: ['/e.sh', 'mariadbd'], Cmd: ['--a', '--b'] });
+    expect(lines(hints[0])).toEqual({ del: ['  "mysqld"'], add: ['  "mariadbd"'] });
+    expect(lines(hints[1])).toEqual({ del: [], add: ['  "--b"'] });
+  });
+
+  it('shows the user, and an unset command against a new one', () => {
+    const hints = hintsFor({ User: 'root', Cmd: null }, { User: 'app', Cmd: ['run'] });
+    expect(hints.map((h) => lines(h))).toEqual([
+      { del: [], add: ['CMD', '  "run"'] },
+      { del: ['USER root'], add: ['USER app'] },
+    ]);
+  });
+
+  it('shows a variable that became a file as the old line and the new one', () => {
+    const [hint] = hintsFor({}, {}, ['MYSQL_PASSWORD=x'], ['MYSQL_PASSWORD_FILE=/run/secrets/p']);
+    expect(hint.diff).toEqual({ before: 'MYSQL_PASSWORD=x', after: 'MYSQL_PASSWORD_FILE=/run/secrets/p' });
+    expect(lines(hint)).toEqual({ del: ['MYSQL_PASSWORD=x'], add: ['MYSQL_PASSWORD_FILE=/run/secrets/p'] });
+  });
+
+  it('shows a variable that went away and one that came', () => {
+    const hints = hintsFor({}, {}, ['OLD_FLAG=1'], ['NEW_FLAG=2']);
+    const by = Object.fromEntries(hints.map((h) => [h.title, lines(h)]));
+    expect(by['OLD_FLAG is no longer set']).toEqual({ del: ['OLD_FLAG=1'], add: [] });
+    expect(by['NEW_FLAG is now set']).toEqual({ del: [], add: ['NEW_FLAG=2'] });
+  });
+
+  it('shows ports, volumes and the healthcheck being removed', () => {
+    const hints = hintsFor({ ExposedPorts: { '80/tcp': {} }, Healthcheck: { Test: ['CMD', '/hc.sh'] } }, { Volumes: { '/data': {} } });
+    const by = Object.fromEntries(hints.map((h) => [h.title, lines(h)]));
+    expect(by['Port 80/tcp is no longer exposed']).toEqual({ del: ['EXPOSE 80/tcp'], add: [] });
+    expect(by['/data is now a volume']).toEqual({ del: [], add: ['VOLUME /data'] });
+    expect(by['The healthcheck was removed'].del[0]).toBe('HEALTHCHECK');
+    expect(by['The healthcheck was removed'].add).toEqual([]);
   });
 });
 
