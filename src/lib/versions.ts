@@ -58,6 +58,78 @@ export function compareDeb(a: string, b: string): number {
   return sign(x.epoch - y.epoch) || debPart(x.upstream, y.upstream) || debPart(x.revision, y.revision);
 }
 
+// rpm: "[epoch:]version[-release]". `rpmvercmp` compares the version and the
+// release as runs of digits and runs of letters, skipping anything else, with "~"
+// sorting before everything (even the end) and "^" after the end but before any
+// other character.
+function rpmSegments(a: string, b: string): number {
+  if (a === b) return 0;
+  const alnum = (c: string | undefined) => isDigit(c) || isAlpha(c);
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    while (i < a.length && !alnum(a[i]) && a[i] !== '~' && a[i] !== '^') i++;
+    while (j < b.length && !alnum(b[j]) && b[j] !== '~' && b[j] !== '^') j++;
+    if (a[i] === '~' || b[j] === '~') {
+      if (a[i] !== '~') return 1;
+      if (b[j] !== '~') return -1;
+      i++;
+      j++;
+      continue;
+    }
+    if (a[i] === '^' || b[j] === '^') {
+      if (i >= a.length) return -1;
+      if (j >= b.length) return 1;
+      if (a[i] !== '^') return 1;
+      if (b[j] !== '^') return -1;
+      i++;
+      j++;
+      continue;
+    }
+    if (i >= a.length || j >= b.length) break;
+    const numeric = isDigit(a[i]);
+    const kind = numeric ? isDigit : isAlpha;
+    let x = i;
+    let y = j;
+    while (x < a.length && kind(a[x])) x++;
+    while (y < b.length && kind(b[y])) y++;
+    // The other side has no run of this kind: a number is newer than a word.
+    if (y === j) return numeric ? 1 : -1;
+    let p = a.slice(i, x);
+    let q = b.slice(j, y);
+    if (numeric) {
+      p = p.replace(/^0+/, '');
+      q = q.replace(/^0+/, '');
+      if (p.length !== q.length) return p.length > q.length ? 1 : -1;
+    }
+    if (p !== q) return p < q ? -1 : 1;
+    i = x;
+    j = y;
+  }
+  if (i >= a.length && j >= b.length) return 0;
+  return i < a.length ? 1 : -1;
+}
+
+function rpmSplit(version: string): { epoch: number; version: string; release: string } {
+  const colon = /^(\d+):/.exec(version);
+  const rest = colon ? version.slice(colon[0].length) : version;
+  const dash = rest.lastIndexOf('-');
+  return {
+    epoch: colon ? Number(colon[1]) : 0,
+    version: dash === -1 ? rest : rest.slice(0, dash),
+    release: dash === -1 ? '' : rest.slice(dash + 1),
+  };
+}
+
+// The epoch first, then the version, then the release when both sides have one:
+// an advisory that names no release applies to every release of that version.
+export function compareRpm(a: string, b: string): number {
+  const x = rpmSplit(a.trim());
+  const y = rpmSplit(b.trim());
+  if (x.epoch !== y.epoch) return sign(x.epoch - y.epoch);
+  return rpmSegments(x.version, y.version) || (x.release && y.release ? rpmSegments(x.release, y.release) : 0);
+}
+
 // Alpine: "1.2.3b_rc2-r4". Numbers, an optional letter, suffixes in a fixed
 // order, then the package revision.
 const APK_SUFFIX = ['alpha', 'beta', 'pre', 'rc', '', 'cvs', 'svn', 'git', 'hg', 'p'];
@@ -218,6 +290,15 @@ export function compareVersions(ecosystem: string, a: string, b: string): number
     case 'Wolfi':
     case 'Chainguard':
       return compareApk(a, b);
+    case 'AlmaLinux':
+    case 'Rocky Linux':
+    case 'Azure Linux':
+    case 'Red Hat':
+    case 'SUSE':
+    case 'openSUSE':
+    case 'Mageia':
+    case 'openEuler':
+      return compareRpm(a, b);
     case 'PyPI':
       return comparePep440(a, b);
     case 'npm':

@@ -4,6 +4,7 @@ import { parseApkInstalled, parseDpkgStatus, parseNpmManifest, parsePythonInfo, 
 import type { PackageSource } from './packages';
 import type { IndexResult } from './protocol';
 import { wantsHash } from './relevance';
+import { parseRpmDatabase } from './rpm';
 import { isNoise, scanFile, shouldScanContent } from './secrets';
 import { sha256 } from './sha256';
 import { readTar } from './tar';
@@ -13,7 +14,8 @@ const MAX_ACCOUNTS = 256 << 10;
 const MAX_OS_RELEASE = 64 << 10;
 // A package.json larger than this is not a manifest of an installed package.
 const MAX_MANIFEST = 1 << 20;
-// The dpkg database of a large image is a few megabytes.
+// The dpkg database of a large image is a few megabytes, and the rpm one a few
+// tens at most (a Berkeley DB file keeps free pages after a package is removed).
 const MAX_DATABASE = 64 << 20;
 // Hits kept for one layer. A layer that is a pile of keys is not worth more.
 const MAX_SECRETS = 2000;
@@ -74,6 +76,12 @@ export async function indexLayerStream(stream: ReadableStream<Uint8Array>): Prom
       else result.group = content;
     }
     if (!packages) return;
+    if (kind === 'rpm') {
+      // Binary, not text.
+      const { packages: list, unsupported } = parseRpmDatabase(bytes);
+      result.packages.push(unsupported ? { path: entry.path, packages: list, unsupported } : { path: entry.path, packages: list });
+      return;
+    }
     const content = text(bytes);
     if (kind === 'os-release') {
       if (entry.path.startsWith('etc/')) osEtc = content;
