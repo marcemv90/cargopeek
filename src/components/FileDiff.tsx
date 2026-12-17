@@ -10,13 +10,11 @@ import { aspectsOf, formatDelta } from '../lib/compare';
 import type { Aspect, FileState } from '../lib/compare';
 import { loadText } from '../lib/contents';
 import type { FileText } from '../lib/contents';
-import { diffText, hunkHeader } from '../lib/diff';
-import type { TextDiff } from '../lib/diff';
+import { diffText } from '../lib/diff';
 import { formatMode } from '../lib/fs';
 import { formatSize } from '../lib/image';
 import type { ImageRef } from '../lib/ref';
-
-const PAGE = 1500;
+import { DiffTable } from './DiffTable';
 
 interface Props {
   image: ImageRef;
@@ -137,53 +135,6 @@ function Contents({ loaded, annotate }: { loaded: Loaded; annotate?: Props['anno
       </p>
       {diff.coarse && <p className="muted file-diff-note">The two versions have little in common, so the changed region is shown as a whole.</p>}
       <DiffTable diff={diff} />
-    </>
-  );
-}
-
-function DiffTable({ diff }: { diff: TextDiff }) {
-  const [limit, setLimit] = useState(PAGE);
-  const total = diff.hunks.reduce((sum, h) => sum + h.lines.length, 0);
-  let left = limit;
-  return (
-    <div className="diff-box">
-      <div className="scroll">
-        <table className="diff">
-          <tbody>
-            {diff.hunks.map((hunk, i) => {
-              if (left <= 0) return null;
-              const lines = hunk.lines.slice(0, left);
-              left -= lines.length;
-              return (
-                <HunkRows key={i} header={hunkHeader(hunk)} lines={lines} />
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {total > limit && (
-        <div className="list-foot">
-          <span>Showing the first {limit.toLocaleString()} of {total.toLocaleString()} lines.</span>
-          <button className="btn btn-sm" onClick={() => setLimit(limit + PAGE)}>Show more</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-const SIGN = { context: ' ', add: '+', del: '-' } as const;
-
-function HunkRows({ header, lines }: { header: string; lines: TextDiff['hunks'][number]['lines'] }) {
-  return (
-    <>
-      <tr className="diff-hunk"><td className="diff-num" /><td className="diff-num" /><td className="diff-code">{header}</td></tr>
-      {lines.map((line, i) => (
-        <tr key={i} className={`diff-line is-${line.kind}`}>
-          <td className="diff-num">{line.oldNo}</td>
-          <td className="diff-num">{line.newNo}</td>
-          <td className="diff-code"><span className="diff-sign">{SIGN[line.kind]}</span>{line.text}</td>
-        </tr>
-      ))}
     </>
   );
 }

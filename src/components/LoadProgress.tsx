@@ -6,6 +6,7 @@ import type { LayerState } from '../lib/layer-store';
 import { formatDuration } from '../lib/throughput';
 import { CargoScene } from './CargoScene';
 import { opKind } from './op';
+import { PercentRing } from './ui/PercentRing';
 import { ProgressBar } from './ui/ProgressBar';
 
 const receivedOf = (state: LayerState, size: number): number =>
@@ -23,24 +24,25 @@ export function LoadProgress({ owners, states }: { owners: OwnerStep[]; states: 
   return (
     <section className="loadcard" aria-live="polite" aria-label="Reading layers">
       <div className="loadcard-head">
-        <div className="loadcard-stage">
-          <div className="loadcard-title">
-            <DownloadIcon size={20} />
-            <h2>Reading layers</h2>
-            {/* The picture shows the percentage on wide screens. */}
-            <span className="loadcard-pct">{Math.floor(percent)}%</span>
+        <div className="loadcard-readout">
+          <PercentRing percent={percent} />
+          <div className="loadcard-text">
+            <div className="loadcard-title">
+              <DownloadIcon size={20} />
+              <h2>Reading layers</h2>
+            </div>
+            <ul className="loadcard-stats">
+              <li><strong>{formatSize(received)}</strong> of {formatSize(total)}</li>
+              <li><strong>{done}</strong> of {owners.length} layers</li>
+              {speed ? <li><strong>{formatSize(speed)}/s</strong></li> : null}
+              {left ? <li>{left} left</li> : null}
+            </ul>
           </div>
-          <CargoScene percent={percent} />
-          {/* On wide screens the belt is the bar and this one is only for assistive technology. */}
-          <div className="loadcard-bar">
-            <ProgressBar size="lg" active percent={percent} label="Overall progress" />
-          </div>
-          <div className="loadcard-stats">
-            <span><strong>{formatSize(received)}</strong> of {formatSize(total)}</span>
-            <span><strong>{done}</strong> of {owners.length} layers</span>
-            {speed ? <span><strong>{formatSize(speed)}/s</strong></span> : null}
-            {left ? <span>{left} left</span> : null}
-          </div>
+        </div>
+        <CargoScene percent={percent} />
+        {/* On wide screens the belt is the bar and this one is only for assistive technology. */}
+        <div className="loadcard-bar">
+          <ProgressBar size="lg" active percent={percent} label="Overall progress" />
         </div>
       </div>
       <ol className="loadcard-layers">

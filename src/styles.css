@@ -416,17 +416,23 @@ td.owner { white-space: nowrap; }
 
 .load-global { margin-bottom: 16px; }
 .loadcard { border: 1px solid var(--borderColor-default); border-radius: var(--cp-radius); background: var(--bgColor-default); overflow: hidden; }
-.loadcard-head { display: flex; justify-content: center; padding: 20px; background: var(--bgColor-muted); border-bottom: 1px solid var(--borderColor-default); }
-/* The width of the picture, which is the 330 units of its view box at 1.4. */
-.loadcard-stage { position: relative; display: flex; flex-direction: column; gap: 12px; width: min(100%, 462px); }
-.loadcard-title { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.loadcard-head { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 20px 40px; padding: 20px; background: var(--bgColor-muted); border-bottom: 1px solid var(--borderColor-default); }
+/* To the left of the crane: the ring, and the numbers one to a line. */
+.loadcard-readout { display: flex; align-items: center; gap: 16px; }
+.loadcard-title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .loadcard-title svg { color: var(--fgColor-accent); }
 .loadcard-title h2 { font-size: 16px; font-weight: 600; }
-.loadcard-pct { display: none; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Room for four lines from the start, so the card does not jump when the speed is known. */
+.loadcard-stats { min-height: 80px; margin: 0; padding: 0; list-style: none; color: var(--fgColor-muted); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.loadcard-stats strong { color: var(--fgColor-default); font-weight: 600; }
+.ring { flex: none; display: block; width: 72px; height: 72px; }
+.ring-track, .ring-arc { fill: none; stroke-width: 6; }
+.ring-track { stroke: var(--controlTrack-bgColor-rest); }
+.ring-arc { stroke: var(--bgColor-accent-emphasis); stroke-dasharray: 100; transition: stroke-dashoffset 0.35s ease; }
+.ring-text { fill: var(--fgColor-default); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; text-anchor: middle; }
+.ring-text.is-full { font-size: 15px; }
 /* On wide screens the belt is the progress bar. This one stays for screen readers. */
 .loadcard-bar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.loadcard-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; color: var(--fgColor-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.loadcard-stats strong { color: var(--fgColor-default); font-weight: 600; }
 
 .loadcard-layers { margin: 0; padding: 0; list-style: none; max-height: 420px; overflow-y: auto; }
 
@@ -440,7 +446,7 @@ td.owner { white-space: nowrap; }
   --cp-scene-mark: color-mix(in srgb, var(--borderColor-emphasis) 60%, var(--bgColor-muted));
   --cp-scene-source-top: color-mix(in srgb, var(--bgColor-neutral-emphasis) 72%, var(--fgColor-onEmphasis));
   --cp-scene-source-end: color-mix(in srgb, var(--bgColor-neutral-emphasis) 90%, var(--fgColor-onEmphasis));
-  display: block; width: 100%; height: auto;
+  display: block; flex: none; width: 330px; max-width: 100%; height: auto;
 }
 .cs-crane { fill: none; stroke: var(--borderColor-default); stroke-width: 1.4; stroke-linejoin: round; }
 .cs-crane .cs-solid { fill: var(--cp-scene-solid); }
@@ -450,13 +456,6 @@ td.owner { white-space: nowrap; }
 /* The progress: a groove along the lower lip of each belt, filled from the left. */
 .cs-groove { fill: color-mix(in srgb, var(--controlTrack-bgColor-rest) 65%, var(--cp-scene-belt)); }
 .cs-fill { fill: var(--bgColor-accent-emphasis); transform-box: fill-box; transform-origin: 0 50%; transition: transform 0.35s ease; }
-/* The cab, a round window with a ring and the percentage. */
-.cs-cab { fill: var(--bgColor-default); stroke: var(--borderColor-default); stroke-width: 1.4; }
-.cs-ring-track, .cs-ring { fill: none; stroke-width: 2.6; }
-.cs-ring-track { stroke: var(--controlTrack-bgColor-rest); }
-.cs-ring { stroke: var(--bgColor-accent-emphasis); stroke-dasharray: 100; transition: stroke-dashoffset 0.35s ease; }
-.cs-cab-text { fill: var(--fgColor-default); font-size: 8.5px; font-weight: 600; font-variant-numeric: tabular-nums; text-anchor: middle; }
-.cs-cab-text.is-full { font-size: 7.4px; }
 .cs-trolley { fill: var(--borderColor-default); }
 .cs-cable, .cs-rope { fill: none; stroke: var(--fgColor-muted); stroke-width: 1.1; stroke-linecap: round; }
 .cs-hook { fill: var(--fgColor-muted); }
@@ -473,14 +472,10 @@ td.owner { white-space: nowrap; }
 .cs-tone-2 .cs-top { fill: var(--cp-layer-purple-top); }
 .cs-tone-2 .cs-left { fill: var(--cp-layer-purple-end); }
 .cs-tone-2 .cs-right { fill: var(--cp-layer-purple-side); }
-/* Narrow screens: no picture, so the plain bar and the percentage come back. */
+/* Narrow screens: no picture, so the plain bar comes back under the ring and the numbers. */
 @media (max-width: 640px) {
   .cargo-scene { display: none; }
-  .loadcard-title { justify-content: flex-start; }
-  .loadcard-title h2 { flex: 1; }
-  .loadcard-pct { display: inline; }
-  .loadcard-bar { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
-  .loadcard-stats { justify-content: flex-start; }
+  .loadcard-bar { position: static; flex: 1 1 100%; width: auto; height: auto; overflow: visible; clip-path: none; }
 }
 
 .loadrow {
@@ -815,7 +810,7 @@ dl { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 2.4s; }
   .bar-fill.is-active::after { animation: none; display: none; }
-  .bar-fill, .step-head .chev, .cs-fill, .cs-ring { transition: none; }
+  .bar-fill, .step-head .chev, .cs-fill, .ring-arc { transition: none; }
 }
 
 .list-note { margin-bottom: 8px; }
@@ -836,6 +831,12 @@ dl { margin: 0; }
 .hint-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; overflow-wrap: anywhere; }
 .hint-title .label { font-weight: 400; }
 .hint-detail { margin-top: 2px; overflow-wrap: anywhere; }
+.hint > div { min-width: 0; flex: 1; }
+.hint-diff { margin-top: 8px; }
+.hint-action { margin-top: 8px; }
+.diff.is-compact { width: 100%; }
+.diff.is-compact .diff-code { padding: 0 12px; }
+.diff.is-compact .diff-hunk .diff-code { color: var(--fgColor-muted); }
 .box > .empty svg { vertical-align: -3px; margin-right: 4px; }
 
 .row-head { max-width: 360px; font-weight: 500; text-align: left; overflow-wrap: break-word; }

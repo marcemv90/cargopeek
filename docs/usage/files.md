@@ -14,13 +14,13 @@ the layers of the selected platform, showing progress while it does.
 
 The card is a small scene: a crane takes the three layers of a grey container
 one by one and rebuilds it on a conveyor belt in the colours of the cargopeek
-logo, then sends it away and starts another. The scene is also the progress bar.
-The rail along the lower edge of the two belts fills from left to right as bytes
-arrive, and the window of the crane's cab shows the percentage, with a ring that
-fills too. Under the belt are the bytes read, how many layers are done, the
-current download speed and the time left. Each layer has its own row and bar
-below. The crane keeps its own rhythm and does not follow the percentage: only the
-rail and the cab do.
+logo, then sends it away and starts another. The scene is also the progress bar:
+the rail along the lower edge of the two belts fills from left to right as bytes
+arrive. To the left of the crane are a ring with the percentage and, one per
+line, the bytes read, how many layers are done, the current download speed and
+the time left. Each layer has its own row and bar below. The crane keeps its own
+rhythm and does not follow the percentage: only the rail, the ring and the
+numbers do.
 
 The card appears above the tab content whenever layers are being downloaded,
 whichever tab you are in, so you can leave the Files tab and still see how it goes
@@ -28,9 +28,9 @@ whichever tab you are in, so you can leave the Files tab and still see how it go
 cache, does not show it). The layers are shared with the [Layers tab](layers.md):
 anything read in one tab is not downloaded again for the other.
 
-The scene stops moving if your system asks for reduced motion (the rail and the
-percentage still update), and on narrow screens it is left out and the card shows
-a plain progress bar with the percentage.
+The scene stops moving if your system asks for reduced motion (the rail, the ring
+and the numbers still update). On a narrow screen the scene is left out and the
+card shows the ring, the numbers and a plain progress bar.
 
 If the layers add up to more than **500 MB**, cargopeek first asks for
 confirmation, because every byte is downloaded by your browser and, on most

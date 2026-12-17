@@ -11,7 +11,7 @@ export const SCENE = {
   scale: 0.85,
   // Top of the belts, how thick they are, and the top of the floor under them.
   ground: 142,
-  beltHeight: 11,
+  beltHeight: 12,
   floor: 158,
   // Where the container arrives and is taken apart, and where it is built again.
   dockX: 118,
@@ -81,18 +81,14 @@ export const CABLE_MAX = SCENE.cableMin + hookDrop(0);
 // Where the posts under the belts stand.
 export const POSTS: readonly number[] = [2, SCENE.feederEnd - 50, SCENE.beltStart + 40];
 
-// The operator's cab: a round window on the jib, against the mast, where the
-// progress is written. Its centre is on the bottom chord of the jib.
-export const CAB = { cx: SCENE.mastX + 8 + 17, cy: PIVOT_Y - 7, r: 17, ring: 14.2 } as const;
-
 // The progress of the work, drawn along the lower lip of the two belts: a groove
 // that the progress fills from left to right, first the feeder and then the belt
 // that carries the finished container away. `x` and `length` are in picture
 // units, short of both ends so the rounded end of a belt stays clear.
 const RAIL_MARGIN = 6;
 export const RAIL = {
-  y: SCENE.ground + 6.3,
-  height: 3.6,
+  y: SCENE.ground + 6.6,
+  height: 4.4,
   feeder: { x: RAIL_MARGIN, length: SCENE.feederEnd - 2 * RAIL_MARGIN },
   exit: { x: SCENE.beltStart + RAIL_MARGIN, length: SCENE.width - SCENE.beltStart - 2 * RAIL_MARGIN },
 } as const;
@@ -144,7 +140,10 @@ export function crane(): CraneDrawing {
   ].join('');
   return {
     lines,
-    // The counterweight. The cab is round and drawn on top (CAB).
-    boxes: [[x0 + 2, jibBottom + 2, 18, 15]],
+    // The counterweight and the operator's cab.
+    boxes: [
+      [x0 + 2, jibBottom + 2, 18, 15],
+      [mastX + 8, jibTop - 1, 16, 11],
+    ],
   };
 }

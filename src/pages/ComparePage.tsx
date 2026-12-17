@@ -164,6 +164,8 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
   const { store, states } = useUnitStore(pair.units);
   const reading = useDelayed(states.some((s) => s.status === 'queued' || s.status === 'loading'), READING_DELAY);
 
+  // The file whose diff is open: opened from the list of files or from a hint.
+  const [openFile, setOpenFile] = useState<string | null>(null);
   const same = a.digest !== null && a.digest === b.digest;
   const config = useMemo(() => diffConfig(a.config.config, b.config.config), [a, b]);
   const env = useMemo(() => diffEnv(a.config.config?.Env, b.config.config?.Env), [a, b]);
@@ -185,7 +187,7 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
   const hints = useMemo(() => {
     const out: Hint[] = [];
     if (a.config.os !== b.config.os || a.config.architecture !== b.config.architecture) {
-      out.push({ severity: 'warning', section: 'config', title: 'The two images are not the same platform', detail: `${a.config.os}/${a.config.architecture} against ${b.config.os}/${b.config.architecture}. Their files differ for that reason too.` });
+      out.push({ severity: 'warning', section: 'config', title: 'The two images are not the same platform', detail: 'Their files differ for that reason too.', diff: { before: `${a.config.os}/${a.config.architecture}`, after: `${b.config.os}/${b.config.architecture}` } });
     }
     out.push(...buildHints(config, env), ...(files ? fileHints(files.diff.files) : []));
     return out.map((hint, i) => ({ hint, i })).sort((x, y) => SEVERITY[x.hint.severity] - SEVERITY[y.hint.severity] || x.i - y.i).map(({ hint }) => hint);
@@ -201,11 +203,11 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
   return (
     <div className="pair-sections">
       {reading && <LoadProgress owners={pair.steps} states={states} />}
-      <Hints hints={hints} pending={!files} />
+      <Hints hints={hints} pending={!files} onOpenFile={setOpenFile} />
       <Overview from={from} to={to} a={a} b={b} shared={pair.shared} />
       <ConfigSection changes={config} />
       <EnvSection env={env} same={unchangedEnv(a.config.config?.Env, b.config.config?.Env)} />
-      <TagFiles from={from} to={to} ownersA={ownersA} ownersB={ownersB} pair={pair} store={store} states={states} files={files} />
+      <TagFiles from={from} to={to} ownersA={ownersA} ownersB={ownersB} pair={pair} store={store} states={states} files={files} open={openFile} onOpen={setOpenFile} />
     </div>
   );
 }

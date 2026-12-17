@@ -192,21 +192,23 @@ export function fileHints(files: readonly FileDelta[]): Hint[] {
         severity: lost ? 'warning' : 'info', section: 'files',
         title: `${path} ${lost ? 'is no longer' : 'is now'} executable`,
         detail: lost ? 'Starting it directly will fail with "permission denied".' : undefined,
+        path: f.path,
       });
     }
     if (f.category === 'entrypoint') {
       if (f.status === 'deleted') {
-        hints.push({ severity: 'warning', section: 'files', title: `${path} was removed`, detail: 'It is, or looks like, something the image runs when it starts. Anything that calls it will fail.' });
+        hints.push({ severity: 'warning', section: 'files', title: `${path} was removed`, detail: 'It is, or looks like, something the image runs when it starts. Anything that calls it will fail.', path: f.path });
       } else if (f.status === 'added') {
-        hints.push({ severity: 'info', section: 'files', title: `${path} is new`, detail: 'It is, or looks like, something the image runs when it starts.' });
+        hints.push({ severity: 'info', section: 'files', title: `${path} is new`, detail: 'It is, or looks like, something the image runs when it starts.', path: f.path });
       } else if (changed) {
         hints.push({
           severity: 'warning', section: 'files', title: `${path} changed`,
-          detail: 'It runs when the container starts, so what it reads (variables, arguments, files) may be different now. Open its diff.',
+          detail: 'It runs when the container starts, so what it reads (variables, arguments, files) may be different now.',
+          path: f.path,
         });
       }
     } else if (f.category === 'script' && f.status === 'deleted') {
-      hints.push({ severity: 'warning', section: 'files', title: `${path} was removed`, detail: 'Whatever calls it (the entrypoint, a healthcheck, a cron job) will fail.' });
+      hints.push({ severity: 'warning', section: 'files', title: `${path} was removed`, detail: 'Whatever calls it (the entrypoint, a healthcheck, a cron job) will fail.', path: f.path });
     } else if (f.category === 'script' && (f.status !== 'modified' || changed)) {
       scripts.push(f);
     } else if (f.category === 'config' && (f.status !== 'modified' || changed)) {
