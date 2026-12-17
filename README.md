@@ -17,7 +17,8 @@ Documentation: <https://marcemv90.github.io/cargopeek/>
 
 The interface follows GitHub's look, using the colors of GitHub Primer
 (`@primer/primitives`) and its icons (`@primer/octicons-react`), both MIT. The
-theme is light, dark or the device's, which is the default.
+theme is light, dark or the device's, which is the default. Files are coloured
+with highlight.js (BSD-3-Clause).
 
 ## Self-host with Docker
 

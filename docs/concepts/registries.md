@@ -57,6 +57,8 @@ request comes from, which is the **gateway's** address, not yours.
 | Redirects followed | 5. |
 | Tags requested in a row | 40 pages, then **Load more**. |
 | File preview | 1 MB. |
+| Syntax highlighting of a preview | 300,000 characters and 3,000 per line, otherwise plain. |
+| Matches counted by the search in a preview | 10,000. |
 | Files tab without confirmation | 500 MB of layers. |
 | Changes listed for one layer | 1,000. |
 | Search results in the file list | 500. |

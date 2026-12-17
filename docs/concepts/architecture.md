@@ -54,7 +54,10 @@ Everything else happens in the page:
 5. **Preview and diff.** Opening a file downloads its layer again and extracts
    that one file, up to 1 MB. The Compare and History tabs do the same for each
    version of a file they show, and diff the texts in the page. What was read
-   stays in memory while the tab is open.
+   stays in memory while the tab is open. The viewer colours the code with
+   [highlight.js](https://highlightjs.org/), one small file per language,
+   fetched the first time a file in that language is opened. What it returns is
+   read back as plain text and never inserted as HTML.
 6. **Vulnerabilities.** Only when you ask for a scan, the page joins the package
    lists of every layer (honouring whiteouts), asks `api.osv.dev` which packages
    are affected, and reads the records it names. This is the one request the

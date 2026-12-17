@@ -575,7 +575,79 @@ dialog::backdrop { background: rgb(27 31 36 / 0.5); }
 dialog header { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--bgColor-muted); border-bottom: 1px solid var(--borderColor-default); }
 dialog header strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 600 13px var(--cp-mono); }
 dialog .dialog-body { min-height: 0; padding: 16px; overflow: auto; }
-dialog pre { margin: 0; padding: 16px; overflow: auto; background: var(--bgColor-default); line-height: 1.5; white-space: pre; }
+.dialog-note { margin: 16px; }
+
+/* File preview: a fixed window, so it does not jump while the file loads */
+
+dialog.preview-dialog { width: min(1100px, calc(100vw - 32px)); height: min(calc(100vh - 64px), 900px); }
+.preview-dialog header .btn[aria-pressed="true"] { background: var(--button-default-bgColor-active); }
+
+.file-info {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 36px; padding: 4px 16px;
+  background: var(--bgColor-default); border-bottom: 1px solid var(--borderColor-muted); color: var(--fgColor-muted); font-size: 12px;
+}
+.file-marks { display: inline-flex; align-items: center; gap: 4px; }
+
+.find-bar { display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: var(--bgColor-muted); border-bottom: 1px solid var(--borderColor-default); }
+.find-bar .input { flex: 1; min-width: 80px; max-width: 360px; height: 28px; }
+.find-case { font-weight: 600; }
+.find-case[aria-pressed="true"] { background: var(--bgColor-accent-emphasis); border-color: var(--bgColor-accent-emphasis); color: var(--fgColor-onEmphasis); }
+.find-count { min-width: 72px; color: var(--fgColor-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* The code: numbers in a column of their own that stays put while the text
+   scrolls sideways, and the text as plain lines of fixed height. The marked
+   lines are bands behind both, placed by line number. */
+
+.code-scroll {
+  --cp-line: 20px;
+  --cp-code-pad: 8px;
+  flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  background: var(--bgColor-default); border-radius: 0 0 11px 11px;
+}
+.code-body { display: grid; grid-template-columns: auto 1fr; width: max-content; min-width: 100%; line-height: var(--cp-line); }
+
+.code-gutter {
+  position: sticky; left: 0; z-index: 2; padding: var(--cp-code-pad) 0;
+  background: var(--bgColor-default); border-right: 1px solid var(--borderColor-muted);
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+}
+.code-gutter pre { position: relative; margin: 0; padding: 0 12px 0 16px; color: var(--fgColor-muted); line-height: var(--cp-line); text-align: right; }
+
+.code-main { position: relative; min-width: 0; padding: var(--cp-code-pad) 0; }
+.code-text { position: relative; margin: 0; padding: 0 16px; line-height: var(--cp-line); white-space: pre; tab-size: 4; }
+
+.code-bands { position: absolute; inset: var(--cp-code-pad) 0; pointer-events: none; }
+.code-band {
+  /* The first line and how many of them: set by the viewer on each band. */
+  --cp-from: 1;
+  --cp-lines: 1;
+  position: absolute; left: 0; right: 0;
+  top: calc((var(--cp-from) - 1) * var(--cp-line)); height: calc(var(--cp-lines) * var(--cp-line));
+  background: var(--bgColor-attention-muted);
+}
+.code-gutter .code-band { box-shadow: inset 2px 0 0 var(--borderColor-attention-emphasis); }
+.code-band-find { background: var(--bgColor-accent-muted); }
+
+/* Search matches, painted over the text with the CSS Custom Highlight API. */
+::highlight(cp-find) { background-color: color-mix(in srgb, var(--bgColor-attention-emphasis) 35%, transparent); }
+::highlight(cp-find-current) { background-color: color-mix(in srgb, var(--bgColor-severe-emphasis) 55%, transparent); }
+
+/* Syntax colours: the GitHub ones, from highlight.js scopes. */
+.hljs-comment, .hljs-quote, .hljs-doctag { color: var(--color-prettylights-syntax-comment); }
+.hljs-keyword, .hljs-type, .hljs-template-tag, .hljs-meta .hljs-keyword { color: var(--color-prettylights-syntax-keyword); }
+.hljs-string, .hljs-subst, .hljs-meta .hljs-string { color: var(--color-prettylights-syntax-string); }
+.hljs-regexp { color: var(--color-prettylights-syntax-string-regexp); }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-built_in, .hljs-attr, .hljs-attribute, .hljs-property, .hljs-meta,
+.hljs-selector-pseudo, .hljs-selector-attr, .hljs-variable.constant_, .hljs-variable.language_ { color: var(--color-prettylights-syntax-constant); }
+.hljs-title, .hljs-selector-class, .hljs-selector-id { color: var(--color-prettylights-syntax-entity); }
+.hljs-name, .hljs-selector-tag { color: var(--color-prettylights-syntax-entity-tag); }
+.hljs-variable, .hljs-template-variable { color: var(--color-prettylights-syntax-variable); }
+.hljs-section { color: var(--color-prettylights-syntax-markup-heading); font-weight: 600; }
+.hljs-link { color: var(--color-prettylights-syntax-constant-other-reference-link); text-decoration: underline; }
+.hljs-strong { font-weight: 600; }
+.hljs-emphasis { font-style: italic; }
+.hljs-addition { background: var(--color-prettylights-syntax-markup-inserted-bg); color: var(--color-prettylights-syntax-markup-inserted-text); }
+.hljs-deletion { background: var(--color-prettylights-syntax-markup-deleted-bg); color: var(--color-prettylights-syntax-markup-deleted-text); }
 
 /* Config */
 

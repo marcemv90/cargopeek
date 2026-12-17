@@ -46,8 +46,8 @@ npm run dev
   data except through `src/links.ts`.
 - **The CSP is strict.** No inline `<script>` or `<style>`, no `style`
   attribute written as markup, no `eval`. Style with `src/styles.css`. React's
-  `style` prop is allowed for numbers computed by the app (a bar width), because
-  it sets the property through the CSSOM.
+  `style` prop is allowed for numbers computed by the app (a bar width, the first
+  line of a marked band), because it sets the property through the CSSOM.
 - **Every upstream URL goes through `checkUrl`** and the public-address lookup,
   and tokens are never forwarded across hosts.
 - **Colours come from GitHub Primer tokens only,** icons from

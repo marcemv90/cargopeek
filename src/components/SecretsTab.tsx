@@ -70,7 +70,7 @@ function Report({ image, owners, steps, base, layers, status, onOpenLayer, onHis
   const [source, setSource] = useState('all');
   const [severities, setSeverities] = useState<ReadonlySet<Severity>>(new Set());
   const [onlyFinal, setOnlyFinal] = useState(false);
-  const [preview, setPreview] = useState<{ layer: Layer; path: string } | null>(null);
+  const [preview, setPreview] = useState<{ layer: Layer; path: string; line: number } | null>(null);
 
   // Whether a file is still there needs the merged filesystem, which is only
   // worth building when some file has a finding.
@@ -157,13 +157,13 @@ function Report({ image, owners, steps, base, layers, status, onOpenLayer, onHis
             stepOf={step}
             ownerOf={owner}
             onOpenLayer={onOpenLayer}
-            onView={(f) => { const o = owner(f.layer); if (o && f.path) setPreview({ layer: o.layer, path: f.path }); }}
+            onView={(f) => { const o = owner(f.layer); if (o && f.path) setPreview({ layer: o.layer, path: f.path, line: f.line }); }}
             onHistory={onHistory}
           />
         )}
       </div>
       {status}
-      {preview && <FilePreview key={preview.path} image={image} layer={preview.layer} path={preview.path} onHistory={onHistory} onClose={() => setPreview(null)} />}
+      {preview && <FilePreview key={preview.path} image={image} layer={preview.layer} path={preview.path} line={preview.line} onHistory={onHistory} onClose={() => setPreview(null)} />}
     </div>
   );
 }

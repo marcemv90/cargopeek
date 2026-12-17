@@ -78,11 +78,69 @@ list.
 Click a file name to open it in a viewer. The viewer reads the file from the
 layer that wrote it, on demand.
 
-- The content is shown as plain text only. It is never interpreted as HTML.
+- The content is shown as text only. It is never interpreted as HTML.
 - Files larger than **1 MB** are not previewed.
 - Files that contain null bytes are reported as **Binary file**.
 - **History** in the header opens the [History tab](history.md) on that path,
   to see every layer that changes it.
+- Click outside the window, press **Esc** or use the cross to close it.
+
+### Syntax highlighting
+
+When the language of a text file can be told, the code is coloured with the
+GitHub palette, and the header line says which language it is. The language
+comes from what the file says about itself, never from guessing at its content:
+
+| From | Examples |
+| --- | --- |
+| The file name | `Dockerfile`, `Makefile`, `nginx.conf`, `.bashrc`, `.env`, `Gemfile` |
+| The extension | `.py`, `.js`, `.ts`, `.json`, `.yaml`, `.conf`, `.service`, `.xml`, `.html`, `.md`, `.sql`, `.go`, `.rs`, `.java` |
+| A copy of such a file | `nginx.conf.default`, `config.json.example`, `run.sh.sample` |
+| A `#!` line | `#!/bin/sh`, `#!/usr/bin/env python3`, `#!/usr/bin/env -S node` |
+| The first line | `<?xml ...?>`, `<!DOCTYPE html>`, `<?php`, an Emacs or Vim modeline |
+
+A file in another language, or with no sign of one, is shown plain. So is a file
+of more than 300,000 characters or one with a line longer than 3,000, such as a
+minified bundle: colouring it would freeze the page. The text appears at once
+and the colours follow.
+
+### Line numbers
+
+Every line has its number in a column that stays in place when the text scrolls
+sideways. The numbers are not part of the text: selecting and copying gives
+exactly the file.
+
+Click a number to mark the line. The marks can be combined:
+
+| Action | Effect |
+| --- | --- |
+| Click | Marks that line and clears the others. Click the only marked line again to clear it. |
+| **Shift** + click | Marks every line from the last one clicked to this one. Shift again moves the end of that range. |
+| **Ctrl** (**Cmd** on a Mac) + click | Adds the line to the marked ones, or removes it if it was marked. It is also where the next Shift range starts. |
+
+So `click 10`, `Shift+click 20`, `Ctrl+click 40`, `Ctrl+click 50`, `Shift+click 55`
+marks lines 10 to 20, 40 and 50 to 55. The header shows what is marked, and
+**Clear** removes the marks.
+
+### Finding text in the file
+
+**Ctrl+F** (**Cmd+F** on a Mac), or the magnifier in the header, opens a search
+box in the viewer instead of the browser's own search, so it looks only inside
+the file. If some text is selected when you press it, that text is the search
+term.
+
+- The matches are highlighted and the current one is scrolled into view.
+  **Enter** and **Shift+Enter**, or the arrows, go to the next and the previous
+  one; **F3** and **Ctrl+G** do the same.
+- The search ignores case unless **Aa** is on. The term is plain text, not a
+  pattern.
+- The counter shows the match you are on. It stops counting at 10,000.
+- **Esc** closes the search and keeps the file open; **Esc** again closes the
+  file.
+
+The search box opens only on a file that is shown as text. In a binary or empty
+file, and in the diff of the [Compare tab](compare.md), **Ctrl+F** is left to the
+browser.
 
 ## Whiteouts and the merge
 
