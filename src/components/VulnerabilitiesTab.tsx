@@ -11,6 +11,7 @@ import type { FindingGroup, GroupBy } from '../lib/groups';
 import type { PackageKind } from '../lib/packages';
 import { recordLink, remediationLink } from '../links';
 import { LayerLink } from './LayerLink';
+import { NameGuess } from './NameGuess';
 import { opKind } from './op';
 import { KIND_LABEL } from './PackagesTab';
 import { ScanStatus } from './ScanStatus';
@@ -204,6 +205,7 @@ function GroupHead({ group, by, step, open, onToggle, onOpenLayer }: {
       <>
         <code className="name">{component.name}</code>
         <code className="muted">{component.version}</code>
+        {component.approximate && <NameGuess grouped />}
         {component.packages.length > 0 && <span className="muted" title={component.packages.join(', ')}>{packageList(component.packages)}</span>}
       </>
     )
@@ -286,6 +288,7 @@ function Row({ finding, step, show, onOpenLayer }: { finding: Finding; step: Own
               <>
                 <code>{component.name}</code>
                 <code className="muted">{component.version}</code>
+                {component.approximate && <NameGuess grouped />}
                 {component.packages.length > 0 && <span className="muted" title={component.packages.join(', ')}>{packageList(component.packages)}</span>}
               </>
             )}

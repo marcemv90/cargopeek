@@ -92,8 +92,12 @@ validates against the official CycloneDX 1.5 schema.
 - Software that was copied into the image without a package manager (a binary
   from `curl`) is not in the list, unless it is one of the kinds above.
 - A Java archive is listed through the Maven descriptor it carries. Gradle and
-  Ant builds write none, so such an archive is not identified: the tab says how
-  many there are. Archives are read up to 128 MB each, nested up to three levels.
+  Ant builds write none, so such a library is named by its file name instead:
+  with the group usually published for that artifact, marked **Matched by file
+  name** (a guess), or with no group, marked **Group unknown**. The SBOM gives
+  neither a Package URL, and says how they were found. A file name with no
+  version (`app.jar`) cannot be listed: the tab says how many there are.
+  Archives are read up to 128 MB each, nested up to three levels.
 - A Go program built before Go 1.18, or with its build information stripped, is
   not identified.
 - The license is a name the package gives, not an SPDX expression checked

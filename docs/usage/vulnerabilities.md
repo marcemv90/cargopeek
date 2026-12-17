@@ -76,10 +76,19 @@ The tab says so when it finds something it cannot read:
   images also use the NDB database, which is not read yet.
 - Other distributions and releases OSV has no advisories for.
 - **Java archives without a Maven descriptor.** Maven writes `pom.properties`
-  into every archive it builds; Gradle and Ant builds do not, so such a JAR does
-  not say which library it is. The tab counts them and says so ("N Java archives
-  do not say which Maven library they are"). Names inside the file name are not
-  guessed.
+  into every archive it builds; Gradle and Ant builds do not, so the group of
+  such a library is not in the file, and OSV needs it. cargopeek reads the
+  artifact and the version out of the file name (`guava-31.1-jre.jar`) and, for
+  the well-known libraries (Spring, Jackson, Log4j, Guava, Netty, Tomcat and a
+  few hundred more), takes the group that is usually published for that artifact.
+  Those are checked and marked **Matched by file name**, because it is a guess:
+  another project could publish the same name and version under another group,
+  so check that it is the library you expect. A library whose group is not known
+  is listed in the [Packages tab](packages.md) as **Group unknown** and is not
+  checked; the line above the list counts them. A name with no version
+  (`app.jar`) gives nothing to list. An application (a fat JAR, a WAR) is not
+  named by its own file, only the libraries inside it are, and the jars in
+  `/usr/share/java` are left to the system's package manager.
 - **Go programs built before Go 1.18** or stripped of their build information,
   and Rust binaries.
 - Software that was copied into the image without a package manager and carries

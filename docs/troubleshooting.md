@@ -45,7 +45,9 @@ checks what it can read from the layers: Debian, Ubuntu, Alpine, AlmaLinux,
 Rocky Linux and Azure Linux system packages, and the libraries of Python, Node.js,
 Java (through the Maven descriptor inside JAR, WAR and EAR files), Go, Ruby, PHP
 and .NET applications. A Java archive built by Gradle or Ant has no descriptor,
-so it is counted but not identified. The line
+so it is identified by its file name: checked with a **Matched by file name**
+mark when the group is a well-known one, listed and not checked when it is not
+(**Group unknown**). The line
 above the list says how many components were checked and what was skipped, for
 example an image of Red Hat, Fedora or SUSE (the [Packages tab](usage/packages.md)
 still lists what it has installed).

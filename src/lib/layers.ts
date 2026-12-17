@@ -42,8 +42,9 @@ function runWorker<T>(message: Request, onProgress?: ((received: number) => void
 // of the files a tag comparison needs, version 7 reads the rpm databases and
 // keeps the architecture, size and license of each package, version 8 reads the
 // libraries inside Java archives and Go programs, Ruby gems, Composer's
-// installed.json and .NET's deps.json).
-const CACHE_VERSION = 8;
+// installed.json and .NET's deps.json, version 9 names the libraries of a jar with
+// no Maven descriptor by its file name).
+const CACHE_VERSION = 9;
 interface Cached {
   version: number;
   index: IndexResult;

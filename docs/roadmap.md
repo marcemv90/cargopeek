@@ -11,8 +11,9 @@ applications, with the version that fixes each one. What comes next:
 
 - **More package sources:** the rpm of Red Hat, Fedora, Amazon Linux and SUSE
   (the [Packages tab](usage/packages.md) already lists them, and SUSE's NDB
-  database is not read yet), Java archives that no Maven descriptor identifies
-  (Gradle and Ant builds), Rust binaries.
+  database is not read yet), the group of Java libraries that only a file name
+  identifies (Gradle and Ant builds) when it is not a well-known one, Rust
+  binaries.
 - **Severity,** and **filters** by severity and by package type.
 - **Resolved vulnerabilities.** The tab already shows the layer that introduces
   each vulnerability. Marking one as resolved when a later layer upgrades or

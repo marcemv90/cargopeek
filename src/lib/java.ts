@@ -2,7 +2,10 @@
 // META-INF/maven/<groupId>/<artifactId>/pom.properties into every JAR it builds,
 // and a fat JAR, a WAR or an EAR carries the JARs of its dependencies, so one file
 // can list hundreds of libraries. A shaded JAR keeps the properties of what it
-// absorbed, which is how a vulnerable copy inside another library shows up.
+// absorbed, which is how a vulnerable copy inside another library shows up. Gradle
+// and Ant write no descriptor, so a library built by them is named by its file name
+// instead, and marked as a guess (see `jarname.ts`).
+import { guessFromName } from './jarname';
 import type { Pkg } from './packages';
 import { readZipDirectory, readZipEntry } from './zip';
 
@@ -42,11 +45,12 @@ export function parsePomProperties(text: string, path: string): Pkg | null {
 
 interface Budget { left: number }
 
-async function read(bytes: Uint8Array, depth: number, budget: Budget): Promise<Pkg[] | null> {
+async function read(bytes: Uint8Array, depth: number, budget: Budget, name: string | null): Promise<Pkg[] | null> {
   const entries = readZipDirectory(bytes, (name) => POM_PROPERTIES.test(name) || (depth < MAX_DEPTH && JAVA_ARCHIVE.test(name)));
   if (!entries) return null;
   const found = new Map<string, Pkg>();
   const add = (pkg: Pkg) => { if (!found.has(`${pkg.name}\0${pkg.version}`)) found.set(`${pkg.name}\0${pkg.version}`, pkg); };
+  let nested = false;
   for (const entry of entries) {
     if (POM_PROPERTIES.test(entry.name)) {
       const data = await readZipEntry(bytes, entry, MAX_PROPERTIES);
@@ -54,15 +58,25 @@ async function read(bytes: Uint8Array, depth: number, budget: Budget): Promise<P
       if (pkg) add(pkg);
       continue;
     }
+    nested = true;
     if (entry.size > MAX_NESTED || entry.size > budget.left) continue;
     budget.left -= entry.size;
     const data = await readZipEntry(bytes, entry, MAX_NESTED);
-    for (const pkg of (data && (await read(data, depth + 1, budget))) || []) add(pkg);
+    for (const pkg of (data && (await read(data, depth + 1, budget, entry.name))) || []) add(pkg);
+  }
+  // An archive that says nothing about itself and holds no other archive is a library
+  // built without Maven (a fat JAR or a WAR is an application, and its libraries are
+  // the ones inside): its file name is all there is.
+  if (!found.size && !nested && name) {
+    const guess = guessFromName(name);
+    if (guess) add(guess);
   }
   return [...found.values()];
 }
 
 // The artifacts an archive and the archives inside it say they are, each once, or
-// null when the bytes are not an archive. An empty list is an archive that says
-// nothing: built without Maven, or with the descriptor left out.
-export const readJavaArchive = (bytes: Uint8Array): Promise<Pkg[] | null> => read(bytes, 0, { left: MAX_TOTAL });
+// null when the bytes are not an archive. A library with no descriptor is named by
+// its file name (`name`, which the caller leaves out for files it does not want
+// guessed) and the nested ones by theirs, each marked `inferred`. An empty list is an
+// archive that says nothing and whose name gives no version.
+export const readJavaArchive = (bytes: Uint8Array, name: string | null = null): Promise<Pkg[] | null> => read(bytes, 0, { left: MAX_TOTAL }, name);

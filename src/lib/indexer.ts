@@ -97,9 +97,13 @@ export async function indexLayerStream(stream: ReadableStream<Uint8Array>): Prom
       else result.group = content;
     }
     if (archive) {
-      const found = await readJavaArchive(bytes);
+      // What /usr/share/java holds belongs to the system's package manager, which already
+      // lists it (and its fixes are backported under the same version), so a name is
+      // not read as a library there.
+      const managed = entry.path.startsWith('usr/share/java/');
+      const found = await readJavaArchive(bytes, managed ? null : entry.path);
       if (found?.length) result.packages.push({ path: entry.path, packages: found });
-      else if (found && unidentified < MAX_UNIDENTIFIED) {
+      else if (found && !managed && unidentified < MAX_UNIDENTIFIED) {
         unidentified++;
         result.packages.push({ path: entry.path, packages: [], unidentified: true });
       }

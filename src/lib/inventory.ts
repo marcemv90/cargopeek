@@ -1,5 +1,6 @@
 // What is installed in an image, from the package lists of its layers, grouped
 // the way vulnerability databases name things.
+import { hasNoGroup, resolveGuess } from './jarname';
 import { SYSTEM_KINDS, osEcosystem, parseOsRelease } from './packages';
 import type { OsRelease, PackageKind, PackageSource, Pkg } from './packages';
 import type { IndexResult } from './protocol';
@@ -17,6 +18,10 @@ export interface Component {
   packages: string[];
   // 0-based index of the first layer that has exactly this name and version.
   layer: number;
+  // True when the name is a guess from a file name (a Java archive with no Maven
+  // descriptor): the library may be another one with the same artifact id and version
+  // in another group.
+  approximate?: true;
 }
 
 export interface Inventory {
@@ -70,6 +75,17 @@ interface Replay {
 
 const identityOf = (pkg: Pkg) => `${pkg.kind}\0${pkg.name}\0${pkg.version}`;
 
+// Every package of the sources, those a file says for itself before those a file name
+// guessed, so a library that is both (a descriptor in one place, a bare jar in another)
+// counts as the one the file said.
+function* packagesOf(sources: readonly PackageSource[]): Generator<{ source: PackageSource; pkg: Pkg }> {
+  for (const guessed of [false, true]) {
+    for (const source of sources) {
+      for (const pkg of source.packages) if (Boolean(pkg.inferred) === guessed) yield { source, pkg };
+    }
+  }
+}
+
 function replay(layers: readonly IndexResult[]): Replay {
   // The latest content of every file that lists packages, still on disk.
   const sources = new Map<string, PackageSource>();
@@ -78,7 +94,10 @@ function replay(layers: readonly IndexResult[]): Replay {
 
   layers.forEach((layer, index) => {
     applyWhiteouts(sources, layer.entries);
-    for (const source of layer.packages ?? []) {
+    for (const raw of layer.packages ?? []) {
+      // A library known by its file name gets the group the table has for it. That is
+      // done here and not when the layer is read, so a better table needs no new index.
+      const source = raw.packages.some((p) => p.inferred) ? { ...raw, packages: raw.packages.map(resolveGuess) } : raw;
       sources.set(source.path, source);
       for (const pkg of source.packages) {
         const key = identityOf(pkg);
@@ -91,7 +110,8 @@ function replay(layers: readonly IndexResult[]): Replay {
 }
 
 // What is in the image but gave no packages, in words: package databases that could not
-// be read, and Java archives that do not say which libraries they are.
+// be read, Java archives that say nothing about what they are, and Java libraries that
+// only the file name identified and whose group nobody knows.
 function unreadNotices(sources: readonly PackageSource[]): string[] {
   const notices = sources.filter((s) => s.unsupported).map((s) => `The rpm database /${s.path} was not read: ${s.unsupported}.`);
   const unnamed = sources.filter((s) => s.unidentified);
@@ -99,8 +119,18 @@ function unreadNotices(sources: readonly PackageSource[]): string[] {
     const example = `/${unnamed[0].path}`;
     notices.push(
       unnamed.length === 1
-        ? `The Java archive ${example} does not say which Maven library it is (it has no META-INF/maven descriptor, which Gradle and Ant builds do not write), so it is not listed or checked.`
-        : `${unnamed.length.toLocaleString()} Java archives do not say which Maven library they are (they have no META-INF/maven descriptor, which Gradle and Ant builds do not write), so they are not listed or checked. One is ${example}.`,
+        ? `The Java archive ${example} does not say which Maven library it is (no META-INF/maven descriptor, and its file name gives no version), so it is not listed or checked.`
+        : `${unnamed.length.toLocaleString()} Java archives do not say which Maven library they are (no META-INF/maven descriptor, and their file names give no version), so they are not listed or checked. One is ${example}.`,
+    );
+  }
+  const ungrouped = new Set<string>();
+  for (const { pkg } of packagesOf(sources)) if (hasNoGroup(pkg)) ungrouped.add(`${pkg.name} ${pkg.version}`);
+  if (ungrouped.size) {
+    const [example] = ungrouped;
+    notices.push(
+      ungrouped.size === 1
+        ? `The Java library "${example}" is known only by its file name, and the group it belongs to is not known, so it is listed and not checked for vulnerabilities.`
+        : `${ungrouped.size.toLocaleString()} Java libraries are known only by their file names, and the group each belongs to is not known, so they are listed and not checked for vulnerabilities. One is "${example}".`,
     );
   }
   return notices;
@@ -127,13 +157,11 @@ export function listPackages(layers: readonly IndexResult[]): PackageList {
   const { sources, firstLayer, osRelease } = replay(layers);
   const seen = new Set<string>();
   const packages: InstalledPackage[] = [];
-  for (const source of sources) {
-    for (const pkg of source.packages) {
-      const key = `${identityOf(pkg)}\0${pkg.arch ?? ''}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      packages.push({ ...pkg, layer: firstLayer.get(identityOf(pkg)) ?? 0, path: source.path });
-    }
+  for (const { source, pkg } of packagesOf(sources)) {
+    const key = `${identityOf(pkg)}\0${pkg.arch ?? ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    packages.push({ ...pkg, layer: firstLayer.get(identityOf(pkg)) ?? 0, path: source.path });
   }
   packages.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version) || (a.arch ?? '').localeCompare(b.arch ?? ''));
   return { packages, os: osRelease === null ? null : parseOsRelease(osRelease), notices: unreadNotices(sources) };
@@ -151,27 +179,30 @@ export function buildInventory(layers: readonly IndexResult[]): Inventory {
   let total = 0;
   const unchecked = new Set<PackageKind>();
 
-  for (const { packages } of sources) {
-    for (const pkg of packages) {
-      const identity = identityOf(pkg);
-      if (seen.has(identity)) continue;
-      seen.add(identity);
-      total++;
-      const target = ecosystemOf(pkg, ecosystem);
-      if (!target) {
-        unchecked.add(pkg.kind);
-        continue;
-      }
-      const { name, version } = osvPackage(pkg, target);
-      const key = `${target}\0${name}\0${version}`;
-      const layer = firstLayer.get(identity) ?? 0;
-      const known = components.get(key);
-      if (known) {
-        known.layer = Math.min(known.layer, layer);
-        if (pkg.name !== name && !known.packages.includes(pkg.name)) known.packages.push(pkg.name);
-      } else {
-        components.set(key, { ecosystem: target, kind: pkg.kind, name, version, packages: pkg.name !== name ? [pkg.name] : [], layer });
-      }
+  for (const { pkg } of packagesOf(sources)) {
+    const identity = identityOf(pkg);
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    total++;
+    // Known by file name with no group: listed, and nothing to ask OSV (the notice says so).
+    if (hasNoGroup(pkg)) continue;
+    const target = ecosystemOf(pkg, ecosystem);
+    if (!target) {
+      unchecked.add(pkg.kind);
+      continue;
+    }
+    const { name, version } = osvPackage(pkg, target);
+    const key = `${target}\0${name}\0${version}`;
+    const layer = firstLayer.get(identity) ?? 0;
+    const known = components.get(key);
+    if (known) {
+      known.layer = Math.min(known.layer, layer);
+      if (pkg.name !== name && !known.packages.includes(pkg.name)) known.packages.push(pkg.name);
+    } else {
+      components.set(key, {
+        ecosystem: target, kind: pkg.kind, name, version, packages: pkg.name !== name ? [pkg.name] : [], layer,
+        ...(pkg.inferred ? { approximate: true as const } : {}),
+      });
     }
   }
 

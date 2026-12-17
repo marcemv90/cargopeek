@@ -26,6 +26,11 @@ export interface Pkg {
   arch?: string;
   size?: number;
   license?: string;
+  // Set on a Java library the archive did not name (it has no META-INF/maven
+  // descriptor, as Gradle and Ant write none): the artifact and the version are the
+  // ones in the file name, and the group, when `name` has one, is the usual one for
+  // that artifact. A guess, which every screen says. See `jarname.ts`.
+  inferred?: 'file-name';
 }
 
 // One file that lists packages, with what it listed when a layer wrote it. A
@@ -36,8 +41,8 @@ export interface PackageSource {
   // Set on a database that is there and gave no packages: why, as the end of
   // "was not read: ...".
   unsupported?: string;
-  // Set on a Java archive that says nothing about what it is (no Maven descriptor),
-  // so its libraries cannot be named.
+  // Set on a Java archive that says nothing about what it is: no Maven descriptor, and
+  // a file name that gives no version. Nothing can be listed for it.
   unidentified?: true;
 }
 

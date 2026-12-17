@@ -170,7 +170,9 @@ No emojis.
   `sbom` (CycloneDX 1.5 from the list), `pkgdiff` (two package lists to
   changes and hints), `zip` (a ZIP central directory and entries, `DecompressionStream`
   for deflate with a limit), `java` (JAR, WAR, EAR and similar: `pom.properties`,
-  nested archives up to depth 3 with budgets), `golang` (the module list a Go
+  nested archives up to depth 3 with budgets), `jarname` (a jar with no descriptor
+  named by its file name: `parseJarName`, the table of well-known artifacts and their
+  groups, `resolveGuess`), `golang` (the module list a Go
   program embeds, read from the ELF `.go.buildinfo`). Link: `viewurl` (the view of
   the image page as query parameters, validated on the way in; the tab and open
   file of the comparison page: `readCompareView`, `writeCompareView`). Tag
@@ -396,17 +398,42 @@ No emojis.
   per-file lists as the system packages. Java: `META-INF/maven/*/*/pom.properties`
   inside the archive (`readJavaArchive`), nested archives up to depth 3, each up to
   128 MB (`MAX_NESTED`), 512 MB of archives in total, `pom.properties` up to 16 KB.
-  Maven writes it into every archive it builds; **Gradle and Ant write none**, so a
-  JAR built by them is "unidentified" (an empty list from `readJavaArchive`), counted
-  per layer (cap 200) and reported by `unreadNotices` ("do not say which Maven
-  library they are"). Nothing is guessed from a file name. Go: `.go.buildinfo` of an
+  Maven writes it into every archive it builds; **Gradle and Ant write none**, so the
+  group of such a library is nowhere in the file. Those are named by their file name
+  (`jarname.ts`), as a guess that every screen says: `readJavaArchive(bytes, name)`
+  adds `{ kind: 'maven', name: artifactId, version, inferred: 'file-name' }` for an
+  archive that has no descriptor of its own and holds no other archive (a fat JAR or a
+  WAR is an application, its libraries are what counts; a nested jar is named by its
+  entry name; `-sources`, `-javadoc` and `-tests` jars name nothing; a jar under
+  `usr/share/java/` is left to dpkg, apk or rpm, which list it). The index keeps only
+  that. The group is decided when the layers are replayed (`resolveGuess` in `replay`,
+  so a better table needs no `CACHE_VERSION` bump): a table of well-known artifacts,
+  by exact artifact id (a few by version, where the group moved: `hibernate-core` 6,
+  `okhttp` 3, `jsch` 0.2, `asm` 4...) and by a few prefixes that no other project uses
+  (`jackson-datatype-`, `netty-codec`...). **No broad prefix** (`spring-*` would match
+  `spring-petclinic`), and nothing goes in unless the coordinate is certain; an
+  artifact in two groups of the table is left out (a test fails on it). With a group,
+  the name becomes `group:artifact` and the component gets `approximate: true`; without
+  one it stays a bare artifact id (`hasNoGroup`): listed in the Packages tab as "Group
+  unknown", never sent to OSV, counted in a notice. An exact descriptor wins over a
+  guess for the same name and version, whichever layer comes first (`packagesOf` yields
+  the exact ones first). Only names and versions go to OSV, as before. The SBOM gives
+  such a library no purl and no `group`: `cargopeek:identified-by` and, when the table
+  had one, `cargopeek:maven-group-guess`. A jar whose name gives no version (`app.jar`)
+  is still "unidentified" (empty list), counted per layer (cap 200) and reported by
+  `unreadNotices`. Checked against the jars of a Maven and a Gradle installation of the
+  sandbox: of 365 jars, 108 had a descriptor, the first run of the table matched 84 of
+  those, got 1 wrong (`jsch` 0.2 moved to another group) and did not know 22; after
+  adding what that sample showed, 100 right, 0 wrong, 7 unknown (not independent: the
+  table was fixed with the same jars). The other 257 jars, Gradle's own distribution,
+  gave 37 with a known group and 218 by name only (its `gradle-*` internal jars). Go: `.go.buildinfo` of an
   ELF (`mayBeGoProgram`: execute bit, 512 kB to 256 MB), Go 1.18 and later (the
   inline-strings form), the `stdlib` package comes from the Go version, versions lose
   the leading `v` for OSV (`osvPackage`). RubyGems from `specifications/*.gemspec`
   (path only), Packagist from `vendor/composer/installed.json` (`dev-` versions
   skipped), NuGet from `*.deps.json` (type `package`). Versions compare with
   `compareMaven` (a port of Maven's `ComparableVersion`), `compareGem` and semver.
-  Not run against real Go or Gradle binaries in the sandbox, and the real OSV was
+  Not run against real Go binaries in the sandbox, and the real OSV was
   not reachable: the ecosystem strings `Maven`, `Go`, `RubyGems`, `Packagist` and
   `NuGet` and the Maven name form `group:artifact` are the documented ones.
 - Vulnerabilities: the scan starts by itself (see the OSV security rule for when it
@@ -1083,15 +1110,42 @@ Tabs, application libraries, automatic scan and tag comparison tabs (v0.2, thirt
 - Not verified: the real `api.osv.dev` (CORS, and above all the ecosystem strings
   and the Maven `group:artifact` form for `Maven`, `Go`, `RubyGems`, `Packagist` and
   `NuGet`), a real Go binary through the browser (only synthetic ELF files, and the
-  Go version of a real `stdlib` was not checked against OSV), a real Gradle or Ant JAR
-  (a Gradle-built jar was read and gave no artifact, which is the documented limit),
-  a Maven image under 500 MB that starts the scan with no click (the one tried was
+  Go version of a real `stdlib` was not checked against OSV), a Maven image under 500 MB that starts the scan with no click (the one tried was
   589 MB), Firefox and Safari (only Chromium), a screen reader on the tab menu and on
   the new tabs, and a comparison of two large images.
 - Not done: the build steps, vulnerabilities and secrets in the tag comparison's
-  Markdown, "View file" for a secret in the comparison, a Dependencies tab, JARs
-  without a Maven descriptor (the SHA-1 of the file against OSV is a way, not
-  started), Rust binaries.
+  Markdown, "View file" for a secret in the comparison, a Dependencies tab, Rust
+  binaries.
+
+Java libraries by file name (v0.2, fourteenth slice):
+- What it does: a JAR with no Maven descriptor (Gradle and Ant write none) is no
+  longer left out. Its artifact and version come from the file name
+  (`guava-31.1-jre.jar`) and its group from a table of well-known libraries; those are
+  listed and checked against OSV with a "Matched by file name" mark that says it is a
+  guess (another project can publish the same name and version), and the ones whose
+  group is unknown are listed as "Group unknown" and not checked, with a note that
+  counts them. The Packages tab, the Vulnerabilities tab, the SBOM (no purl for a
+  guess) and the notices say it. `CACHE_VERSION` is 9. Docs: `docs/usage/vulnerabilities.md`,
+  `packages.md`, `troubleshooting.md`.
+- Verified in the sandbox: typecheck, 465 unit tests (`test/jarname.test.ts`: the name
+  rules, the table, versions where the group moved, a jar with and without a
+  descriptor, a fat JAR with nested jars, an indexer and inventory over a real `tar`, an
+  exact descriptor winning over a name in either layer order, the SBOM), the table
+  against the real jars of the sandbox (see the Application libraries gotcha), and in
+  Chromium with the production CSP (no console output) on a throwaway registry with
+  jars built with no descriptor, a fat JAR and a descriptor: OSV was asked about
+  `com.google.guava:guava`, `commons-lang3` and `spring-core` and not about the
+  unknown ones, the label shows in both tabs, the notices count the rest. OSV answers
+  were faked in the browser.
+- Not verified: the table against Maven Central (it answered 429 to the sandbox after
+  two requests, so the coordinates rest on what the real jars above showed and on
+  knowledge, not on a check of each entry), the real `api.osv.dev`, and how many false
+  matches the guess gives on a large application image.
+- Not done: the group of a library that is not in the table (a lookup of the SHA-1 of
+  the file in Maven Central or deps.dev would give the exact coordinates, at the price
+  of a third party that receives file hashes: it needs the owner's agreement first),
+  taking a group from the image itself (a descriptor of the same artifact elsewhere),
+  Rust binaries.
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
@@ -1120,8 +1174,9 @@ Findings from the real-registry runs:
 1. v0.2: vulnerabilities (priority for Marcelo). Done: first slice, rpm of Alma,
    Rocky and Azure Linux. Next: verify against the real OSV API (see Status);
    severity (CVSS or `database_specific`) and a filter by severity (the filter by
-   package kind is done); rpm of Red Hat, Fedora, Amazon and SUSE (NDB); Java
-   archives with no Maven descriptor and Rust; "introduced by layer N" is done
+   package kind is done); rpm of Red Hat, Fedora, Amazon and SUSE (NDB); the group
+   of Java libraries the file name identifies and the table does not know (by hash:
+   needs a third party) and Rust; "introduced by layer N" is done
    (`Component.layer`, views by layer and component), "resolved by a later layer"
    is not; another OSV URL for self-hosted instances on closed networks (the off
    switch, `CARGOPEEK_DISABLE_VULNS`, is done).
