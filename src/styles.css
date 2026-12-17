@@ -224,6 +224,9 @@ main { padding-top: 24px; padding-bottom: 64px; }
   background: var(--overlay-bgColor); border: 1px solid var(--overlay-borderColor); border-radius: 12px;
   box-shadow: var(--shadow-floating-large);
   overflow: hidden;
+  /* The theme menu hangs from the header, which sets a light text for its dark
+     bar: without this the panel inherits it and is unreadable on a light overlay. */
+  color: var(--fgColor-default);
 }
 .menu-left { left: 0; }
 .menu-right { right: 0; }
