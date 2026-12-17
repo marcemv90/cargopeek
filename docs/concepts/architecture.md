@@ -42,11 +42,14 @@ Everything else happens in the page:
    one. The file contents are not stored.
 3. **Index.** The result for a layer, its list of entries and the account files,
    is an *index*. It also holds what the package databases of the layer list
-   (dpkg, apk, Python and npm packages), the `os-release` text and the secrets
+   (dpkg, apk, rpm, Python and npm packages), the `os-release` text and the secrets
    the scan of the files found (a rule, a line number and a masked sample, never
    the value; see [Secrets](../usage/secrets.md)), and a short digest of the
    small scripts and configuration files that
-   [Compare tags](../usage/compare-tags.md) puts side by side. Layers are
+   [Compare tags](../usage/compare-tags.md) puts side by side. The rpm database
+   (SQLite or Berkeley DB, one binary header per package) is read by a small
+   reader written in TypeScript: the page's content security policy does not
+   allow WebAssembly, so SQLite itself cannot run there. Layers are
    immutable and named by digest, so the index is cached forever in the browser
    (IndexedDB, database `cargopeek`).
 4. **Merge.** For the Files tab the page applies the indexes in order, honouring

@@ -75,10 +75,12 @@ No emojis.
 - `src/main.tsx`, `src/App.tsx`: entry and routes (`HashRouter`: `#/` and
   `#/image?ref=...&platform=...` and `#/compare?from=...&to=...&platform=...`).
 - `src/pages/`: `Home`, `ImagePage` (loads the image, owns the tab, Files,
-  Compare and History view state, creates the layer store shared by the tabs,
-  and draws the `LoadProgress` card above the tabs while any layer is queued or
-  loading), `ComparePage` (two tags: loads both images, one store for both,
-  composes the sections).
+  Compare and History view state and keeps it in the address (`lib/viewurl`),
+  creates the layer store shared by the tabs, lists the packages once every
+  layer is read, and draws the `LoadProgress` card above the tabs while any
+  layer is queued or loading), `ComparePage` (two tags: loads both images, one
+  store for both, composes the sections, the package and file comparisons, the
+  open file in the address, the Markdown and link buttons).
 - `src/components/`: `SearchForm`, `LayersTab` (timeline, what each layer
   adds), `FilesTab` (+ `LoadProgress`, `CargoScene`, `ui/PercentRing`), `FilePreview` (the file viewer window: header, search bar, marks; `CodeView` draws the text, the numbers and the marks), `CompareTab` (two layers,
   list of changes, diff dialog), `HistoryTab` (path search, timeline of one
@@ -87,16 +89,21 @@ No emojis.
   Compare and History render inside it; the progress card is the page's, not
   the gate's), `layerOptions` (menu rows for
   picking a layer), `EnvTab` (variables and how each changed, no layers
-  needed), `VulnerabilitiesTab`, `SecretsTab` (environment and history findings
+  needed), `PackagesTab` (every installed package: filter, type, layer, sort,
+  the SBOM download; inside a `LayersGate`), `VulnerabilitiesTab`, `SecretsTab` (environment and history findings
   at once, file findings once `LayersGate` has every layer, through its
   `partial` prop), `LayerLink` (the button that opens a layer in Files),
   `ConfigTab`, `TagsTab`, `TagPicker` (modal to pick the tag to compare with),
   `TagSections` (what to check, the two images, how they start, the environment:
-  no layers needed), `TagFiles` (entrypoint, scripts and configuration that
+  no layers needed), `TagPackages` (the packages that differ, with status chips
+  and the inline marks of the version; it takes the diff, so it needs no gate),
+  `TagFiles` (entrypoint, scripts and configuration that
   differ, inside a `LayersGate`; the diff window is `FileDiff` with the second
   version in the other image), `op.ts` (colour group of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
   dropdown, replaces native selects), `Modal` (the `<dialog>` of the file viewer and
-  of the Compare diff: focus trap, Escape, click outside to close), `ProgressBar`, `CopyButton`, `ThemeMenu`.
+  of the Compare diff: focus trap, Escape, click outside to close), `ProgressBar`, `CopyButton` (an optional icon: the link buttons), `CopyTextButton`
+  (copies a text built when pressed, or saves it as a file where there is no
+  clipboard), `saveFile` (a blob and an anchor: SBOM and Markdown), `ThemeMenu`.
 - `src/hooks/`: `useLayerStore` (one `LayerStore` per image, via
   `useSyncExternalStore`; `useUnitStore` is the same for a list of
   `{ image, layer }`, which is what the tag comparison feeds it), `useTagList`
@@ -133,10 +140,18 @@ No emojis.
   first line, modeline; never from the body), `highlight` (highlight.js loaded one
   language at a time, its output read back as a token tree), `lines` (count lines,
   the marks of Click, Shift and Ctrl, search offsets).
-  Vulnerabilities: `packages` (parse dpkg, apk, Python dist-info, npm
-  package.json, os-release; pick the OSV ecosystem), `inventory` (join the
-  package lists of the layers with whiteouts, group by source package),
-  `versions` (deb, apk, semver, PEP 440 comparison), `osv` (API client, record
+  Packages: `packages` (parse dpkg, apk, rpm, Python dist-info, npm
+  package.json, os-release; arch, size and license too; pick the OSV ecosystem),
+  `sqlite` (a SQLite table reader in plain TypeScript: no WebAssembly under the
+  CSP), `bdb` (Berkeley DB Hash reader), `rpm` (the header blobs, both
+  databases, NDB reported as unsupported), `inventory` (`replay`: the package
+  lists of the layers with whiteouts; `listPackages` for the tab and the tag
+  comparison; `buildInventory` for the scan, grouped by source package),
+  `sbom` (CycloneDX 1.5 from the list), `pkgdiff` (two package lists to
+  changes and hints). Link: `viewurl` (the view of the image page as query
+  parameters, validated on the way in). Markdown: `markdown` (the tag
+  comparison as text).
+  Vulnerabilities: `versions` (deb, apk, rpm, semver, PEP 440 comparison), `osv` (API client, record
   parsing, record loader), `findings` (records to findings, fixed version, CVE
   merge), `scan` (inventory to findings), `groups` (findings by component or by
   layer, the upgrade that settles a component), `cache` (IndexedDB: `layers` and
@@ -217,6 +232,27 @@ No emojis.
   one place that shows a value is `FilePreview`, opened on purpose by the user.
   Test fixtures build every token from pieces (`j('gh', 'p_', ...)`), or the
   push is flagged by secret scanning.
+- Markdown of the tag comparison (`lib/markdown.ts`): it is made for pasting
+  somewhere else, so values from the image are inline code (a fence one backtick
+  longer than any run inside) or `plain()`-escaped, a table cell is one line with
+  every pipe escaped, a block of code gets a fence longer than any run of
+  backticks inside it, a mention is broken with a zero-width space, and the
+  values of variables that `looksSecret` flags are written `(hidden)` in the
+  table and in the `NAME=value` lines of the hint diffs. The entrypoint, the
+  command and the other values are copied as they are. `test/markdown.test.ts`
+  holds the hostile cases. Checked with markdown-it (GFM) on a hostile input: no
+  tag, no link written by the image (a bare URL in plain text is auto-linked by
+  the renderer, as its own text).
+- The address of the image page holds the view (`tab`, `layer`, `dir`, `file`,
+  `from`, `to`, `diff`, `path`). What comes from it is checked in `readView`
+  before use: a tab must be one of `TAB_IDS`, a layer a step number the image
+  has, a path is only looked up in the filesystem of the image. It is written
+  with `imageQuery` and `compareQuery` in `links.ts`, the only place that builds
+  app URLs.
+- SBOM: built in the browser and saved as a blob download (`saveFile`, no
+  request). It has no author and no serial number; licenses go in as names
+  (`licenses[].license.name`), never as an SPDX id the package did not give, and
+  the composition is `incomplete`.
 - Tag comparison: the index keeps a 96 bit SHA-256 of the small files that may be
   compared (`wantsHash`: configuration, scripts, small executables outside the
   distribution directories, up to 256 kB), never their content. A digest of a
@@ -268,9 +304,56 @@ No emojis.
   then read again.
 - The IndexedDB database is at version 2 (`src/lib/cache.ts`, stores `layers` and
   `vulns`); an old tab holding version 1 blocks the upgrade, which then runs
-  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 6 (the
+  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 7 (the
   index gained `osRelease` and `packages`, then `secrets`; 5 is a rule fix; 6 added
-  the `hash` of the files that tag comparison needs, on the entry).
+  the `hash` of the files that tag comparison needs, on the entry; 7 added the rpm
+  databases to `packages`, and `arch`, `size` and `license` on every package).
+- rpm: the database is one header blob per package (`parseRpmHeader`: big
+  endian, `il`, `dl`, entries of tag, type, offset and count, the data store).
+  `rpmdb.sqlite` is read with `lib/sqlite.ts` (table `Packages`, the blob is
+  column 1: `hnum` is stored as NULL, the integer primary key; a table that is
+  missing throws, so a damaged file is reported and not read as empty). The WAL
+  file of a database in WAL mode is ignored. `Packages` is Berkeley DB Hash
+  (`lib/bdb.ts`: magic `0x061561` at offset 12 in either byte order, page size at
+  20, `H_KEYDATA` and `H_OFFPAGE` with overflow chains, with guards against a loop
+  and a size). `Packages.db` is SUSE's NDB: reported as unsupported ("was not
+  read: ..."), never as an empty database. `gpg-pubkey` is skipped. The version is
+  `[epoch:]version-release`, a zero epoch left out; `compareRpm` is rpmvercmp
+  with the epoch and compares the release only when both sides have one. Checked
+  against the real tools: the full SQLite database of Azure Linux 3.0 (79
+  packages) and Mariner 2.0 (69) gave the same name, version, arch, size, license
+  and source as `rpm -qa --qf`; Berkeley DB files written by `db5.3_load` (page
+  sizes 512 to 65536, both byte orders, inline and overflow rows) the same as
+  `rpm`; `compareRpm` agreed with `rpm.vercmp` on 4,010 random pairs. The
+  Berkeley DB reader was never run on a real image database (the sandbox reached
+  no RHEL 8 or CentOS 7 image), only on those files. Fixtures are in
+  `test/fixtures/rpm/` with a README on where each came from.
+- rpm and OSV: the convention is per distribution, learned from the public OSV
+  bucket. AlmaLinux and Rocky Linux records use the binary package name and
+  `epoch:version-release`; Azure Linux (`Azure Linux:2` is Mariner, `:3`) uses the
+  source package name and `version-release` with no epoch and no dist tag (no
+  Azure record has an epoch). `osvPackage` in `inventory.ts` does that;
+  `ecosystemOf` leaves every other rpm system unchecked, and the tab says so
+  ("`rpm` packages of X are not checked: OSV has no advisories cargopeek can
+  match for this release"). Red Hat, Fedora, Amazon, Oracle and SUSE are listed in
+  the Packages tab and not scanned. Not run against the real `api.osv.dev` (see
+  Status).
+- Package diff (`pkgdiff`): a package is kind, name and architecture; one version
+  on each side gives added, removed, upgraded, downgraded or, when the two
+  compare equal but are written differently, changed; several versions on a side
+  (an npm package in two folders) give changed with both lists. The comparison
+  runs per kind (deb, apk, rpm, PEP 440, semver). The hints cap their diff at 15
+  lines and say "Showing 15 of N".
+- The view in the address (`viewurl`, `ImagePage`, `ComparePage`): the state is
+  initialised from the address and then the address follows the state with
+  `navigate(..., { replace: true })`, and the state follows the address when the
+  address changes from outside (back, an edited hash). Two refs keep them from
+  chasing each other: `synced` holds the last query that was applied or written,
+  `searchNow` the query of the render in progress; an effect applies the address
+  only when it differs from `synced`, the other writes only when its result
+  differs from `searchNow`. Only the parameters of the open tab are written. A
+  layer is the step number its badge shows (`step.number`), not an index among
+  the layers (`owners[i].layer.index`).
 - Vulnerabilities: the scan is never automatic, because it reads every layer and
   sends package names to a third party. Package lists are per file (`path`): a
   later layer that writes the same path replaces it, a whiteout or an opaque
@@ -846,6 +929,47 @@ Environment table of the tag comparison (v0.2, eleventh slice):
 - Not done: marks are colour only (the `title` of each says removed or added), no
   word marks in the Environment tab's evolution of one variable.
 
+Packages, rpm, links and Markdown (v0.2, twelfth slice):
+- What it does: a Packages tab lists everything the package managers installed
+  (deb, apk, rpm, Python, npm) with version, architecture, installed size, license
+  and the layer that introduces it, with filter, type chips, layer menu and sort,
+  and downloads a CycloneDX 1.5 SBOM. rpm is read in the browser from
+  `rpmdb.sqlite` (own SQLite reader, no WebAssembly) and the Berkeley DB `Packages`;
+  NDB (SUSE) is reported as unsupported. The vulnerability scan covers AlmaLinux,
+  Rocky Linux and Azure Linux. The tag comparison gained a Packages section
+  (added, removed, upgraded, downgraded, changed, with the part of the version that
+  moved marked) and hints (a downgrade is a warning, removed packages and a
+  changed base distribution are noted). The image page keeps its view in the
+  address (tab, layer, folder, open file, Compare layers and open diff, History
+  path) and so does the tag comparison (open file), with a button that copies the
+  link. The tag comparison can be copied as Markdown (or saved as a `.md` where
+  there is no clipboard). Docs: `docs/usage/packages.md`, and the pages of Compare
+  tags, Vulnerabilities and Getting started.
+- Verified in the sandbox: typecheck, 421 unit and integration tests (the readers
+  against real headers and files, see the rpm gotcha; the SBOM; the package diff;
+  the URL parser; the Markdown with hostile values; the indexer over a real `tar`
+  with rpm fixtures), `mkdocs build --strict`, the SBOM against the official
+  CycloneDX 1.5 JSON schema (ajv, outside the repo) for an Azure Linux image, a
+  Debian, npm and Python mix and an empty image, the Markdown through markdown-it
+  (GFM) with a hostile input, and in Chromium with the production CSP (no console
+  output) on throwaway registries that are not in the repo: the Packages tab on a made-up
+  image and on a real Azure Linux 3.0 rpm image (filters, sort, SBOM download,
+  light, dark and 390 px), the tag comparison (downgrade and removal hints, inline
+  version marks, filters), every kind of link (reload, a pasted link in a clean
+  browser context, an edited hash, a layer by step number, History from the
+  viewer, the diff of the tag comparison), and Copy as Markdown with a clipboard
+  and without one.
+- Not verified: the real `api.osv.dev` (see the rpm and OSV gotcha; the sandbox
+  proxy blocks it): CORS, the ecosystem strings `AlmaLinux:9`, `Rocky Linux:9` and
+  `Azure Linux:3` and the `Ubuntu:22.04:LTS` guess; a real Berkeley DB rpm image,
+  a real AlmaLinux, Rocky, Red Hat or Amazon image (their blobs were not reachable:
+  only Azure Linux and Mariner databases were read for real); Firefox and Safari; a
+  screen reader on the new tab.
+- Not done: Java archives, SUSE's NDB, rpm of Red Hat, Fedora, Amazon, Oracle and
+  SUSE in the scan, SPDX, a link that opens a file with its lines marked, the
+  screenshots of the Packages tab in the docs (`scripts/docs-screenshots.mjs` needs
+  internet).
+
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
   sandbox proxy only passes HTTPS on port 443 (connection reset on 4567).
@@ -870,16 +994,18 @@ Findings from the real-registry runs:
   (the user sees "rate limit reached").
 
 ## Roadmap
-1. v0.2: vulnerabilities (priority for Marcelo). First slice done (see Status).
-   Next: verify against the real OSV API; severity (CVSS or `database_specific`)
-   and filters by severity and package type; rpm sqlite and JARs nested in
+1. v0.2: vulnerabilities (priority for Marcelo). Done: first slice, rpm of Alma,
+   Rocky and Azure Linux. Next: verify against the real OSV API (see Status);
+   severity (CVSS or `database_specific`) and filters by severity and package
+   type; rpm of Red Hat, Fedora, Amazon and SUSE (NDB), and JARs nested in
    WAR/EAR; "introduced by layer N" is done (`Component.layer`, views by layer
    and component), "resolved by a later layer" is not; an off switch or another
    OSV URL for self-hosted instances on closed networks.
 2. Secrets: entropy next to a name that hints at one, archives (`.jar`, `.zip`),
-   custom rules and an allow list. Dependencies tab, wasted space. Tag
-   comparison is done (see Status); next for it: the build steps, a deep link to
-   one file, and the variables of every changed script in one place.
+   custom rules and an allow list. Dependencies tab, wasted space, SPDX next to
+   the CycloneDX SBOM. Tag comparison and Packages are done (see Status); next for
+   the comparison: the build steps and the variables of every changed script in
+   one place.
 3. Local `docker save` tar upload (no gateway needed).
 4. Later: base images by tag (the layers cannot tell `python:3.11` from
    `python:3.12`; the manifest list of each candidate tag could), more

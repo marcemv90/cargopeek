@@ -13,6 +13,7 @@ container starts and what it is told:
 - how the image starts: entrypoint, command, user, working directory, ports,
   volumes, healthcheck, stop signal, `ONBUILD` and labels;
 - the environment variables;
+- the packages that were added, removed, upgraded or downgraded;
 - the entrypoint and the scripts it runs, and the configuration files.
 
 ## Opening it
@@ -48,6 +49,9 @@ opens that file's diff.
 | The entrypoint script changed or was removed | Open its diff to see what it reads now. |
 | A script lost its executable bit | Starting it directly fails with "permission denied". |
 | A script was removed | Whatever calls it will fail. |
+| A package went to an older version | A downgrade is rarely on purpose, and it is how a fix gets lost. |
+| Packages were removed | Whatever calls them (a script, a healthcheck) will fail. |
+| The base distribution changed | Another distribution, or another major release of it, brings other libraries. |
 
 ## Environment variables
 
@@ -63,6 +67,23 @@ A variable is never matched with another one. If `MYSQL_PASSWORD` goes away and
 name does not say what the image does with the value, so the comparison does not
 guess that one replaced the other. Names that look like credentials carry a
 **possible secret** label, as in the [Environment tab](environment.md).
+
+## Packages
+
+Once the layers are read, a section lists the packages that differ between the
+two images: the ones the package managers installed (deb, apk, rpm, Python and
+npm, see [Packages](packages.md)). Each row is a package with its version on each
+side and a status: **added**, **removed**, **upgraded**, **downgraded** or
+**changed** (an npm package that sits at different versions in several folders).
+A summary on top counts each, and the chips filter by status. In a row, the part
+of the version that moved is marked, as in the environment table.
+
+Versions are ordered the way each package manager orders them, not as text:
+`1.10` is above `1.9`, a Debian `~rc1` is below the release, an rpm release
+`10.el9` is above `4.el9`. A package is its name and its architecture, so `libc6`
+for `amd64` and for `i386` are two packages. An image that cannot be read for its
+packages (SUSE's NDB database, say) is named above the table, and its packages
+are not part of the comparison.
 
 ## Scripts and configuration files
 
@@ -98,6 +119,25 @@ file name; the content is not.
 - A file that matters but was not hashed (an entrypoint with an ordinary name
   and no execute permission, say) and has the same size on both sides cannot be
   told apart. The page says how many.
+
+## Sharing the comparison
+
+- The address of the page holds both images, the platform and the diff that is
+  open, so a link opens the same comparison, and the same file's diff.
+- **Copy as Markdown** copies the whole comparison as text for a pull request or
+  a ticket: the two images, what to check (with each diff as a block of code), how
+  the image starts, the environment, the packages and the files. Long tables stop
+  at 100 rows and say how many are left. If the layers are not all read yet, the
+  packages and the files say so instead of being left out silently. In a browser
+  with no clipboard (a page opened over plain HTTP on another host) the text is
+  saved as a `.md` file.
+- The **link** button next to it copies the address.
+
+The values of variables whose name looks like a credential are written as
+`(hidden)`, in the table and in the diffs, because a comparison is meant to be
+pasted somewhere else. The entrypoint, the command and the other values are
+copied as they are. What comes from the image is written as inline code or
+escaped, so a value cannot turn into a link, a heading or a mention.
 
 ## Download and cost
 

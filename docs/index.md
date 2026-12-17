@@ -41,6 +41,12 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
     The environment variables of the image, the step that set each one, and how
     a variable changed across the build. Flags names that look like secrets.
 
+- **[Packages](usage/packages.md)**
+
+    Everything the package managers installed (deb, apk, rpm, Python, npm) with
+    version, size, license and the layer that brought it in, searchable, and a
+    software bill of materials (CycloneDX) to download.
+
 - **[Vulnerabilities](usage/vulnerabilities.md)**
 
     The known CVEs of the system, Python and npm packages in the image, with a
@@ -66,8 +72,9 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
 - **[Compare tags](usage/compare-tags.md)**
 
     What a new tag changes that can break a deployment: the entrypoint and
-    command, the environment (what each variable changed from and to), the scripts and
-    the configuration files.
+    command, the environment (what each variable changed from and to), the
+    packages that were upgraded, downgraded or removed, the scripts and the
+    configuration files. Copy it as Markdown for a pull request.
 
 </div>
 
