@@ -4,6 +4,7 @@ import type { OwnerStep } from '../hooks/useLayerStore';
 import { formatSize } from '../lib/image';
 import type { LayerState } from '../lib/layer-store';
 import { formatDuration } from '../lib/throughput';
+import { CargoScene } from './CargoScene';
 import { opKind } from './op';
 import { ProgressBar } from './ui/ProgressBar';
 
@@ -22,17 +23,20 @@ export function LoadProgress({ owners, states }: { owners: OwnerStep[]; states: 
   return (
     <section className="loadcard" aria-live="polite" aria-label="Reading layers">
       <div className="loadcard-head">
-        <div className="loadcard-title">
-          <DownloadIcon size={20} />
-          <h2>Reading layers</h2>
-          <span className="loadcard-pct">{Math.floor(percent)}%</span>
-        </div>
-        <ProgressBar size="lg" active percent={percent} label="Overall progress" />
-        <div className="loadcard-stats">
-          <span><strong>{formatSize(received)}</strong> of {formatSize(total)}</span>
-          <span><strong>{done}</strong> of {owners.length} layers</span>
-          {speed ? <span><strong>{formatSize(speed)}/s</strong></span> : null}
-          {left ? <span>{left} left</span> : null}
+        <CargoScene />
+        <div className="loadcard-info">
+          <div className="loadcard-title">
+            <DownloadIcon size={20} />
+            <h2>Reading layers</h2>
+            <span className="loadcard-pct">{Math.floor(percent)}%</span>
+          </div>
+          <ProgressBar size="lg" active percent={percent} label="Overall progress" />
+          <div className="loadcard-stats">
+            <span><strong>{formatSize(received)}</strong> of {formatSize(total)}</span>
+            <span><strong>{done}</strong> of {owners.length} layers</span>
+            {speed ? <span><strong>{formatSize(speed)}/s</strong></span> : null}
+            {left ? <span>{left} left</span> : null}
+          </div>
         </div>
       </div>
       <ol className="loadcard-layers">

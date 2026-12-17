@@ -17,6 +17,12 @@ download speed and the time left. Each layer has its own row and bar. The layers
 are shared with the [Layers tab](layers.md): anything read in one tab is not
 downloaded again for the other.
 
+Next to the numbers, a small crane takes the three layers of a grey container
+one by one and rebuilds it on a conveyor belt in the colours of the cargopeek
+logo, then sends it away and starts another. It is only decoration: it does not
+show real progress, it stops if your system asks for reduced motion, and it is
+hidden on narrow screens.
+
 If the layers add up to more than **500 MB**, cargopeek first asks for
 confirmation, because every byte is downloaded by your browser and, on most
 registries, passes through the gateway.
