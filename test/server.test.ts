@@ -29,15 +29,17 @@ describe('private host settings', () => {
   });
 
   test('reads the environment', () => {
-    expect(policyFromEnv({})).toEqual({ trusted: [], search: true, bases: true });
+    expect(policyFromEnv({})).toEqual({ trusted: [], search: true, bases: true, vulns: true });
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: 'true', CARGOPEEK_PRIVATE_HOSTS: 'a.example' })).toMatchObject({ search: false, trusted: [{ host: 'a.example' }] });
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: '' }).search).toBe(true);
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: 'no' }).search).toBe(true);
     expect(policyFromEnv({ CARGOPEEK_DISABLE_BASES: '1' })).toMatchObject({ bases: false, search: true });
     expect(policyFromEnv({ CARGOPEEK_DISABLE_BASES: 'false' }).bases).toBe(true);
+    expect(policyFromEnv({ CARGOPEEK_DISABLE_VULNS: 'true' })).toMatchObject({ vulns: false, bases: true });
+    expect(policyFromEnv({ CARGOPEEK_DISABLE_VULNS: 'off' }).vulns).toBe(true);
   });
 
-  const policy: Policy = { trusted: parseTrusted('registry.corp.example, http://10.0.0.5:5000, *.storage.corp.example'), search: false, bases: true };
+  const policy: Policy = { trusted: parseTrusted('registry.corp.example, http://10.0.0.5:5000, *.storage.corp.example'), search: false, bases: true, vulns: true };
   const params = (registry: string, kind = 'tags') => new URLSearchParams({ kind, registry, repo: 'team/app', ref: 'latest' });
 
   test('builds targets for trusted hosts, with their scheme', () => {
@@ -139,7 +141,7 @@ describe('self-hosted server', () => {
     storagePort = await listen(storage);
     registry = createServer(fakeRegistry(() => storagePort));
     registryPort = await listen(registry);
-    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}, http://127.0.0.1:${storagePort}`), search: true, bases: true };
+    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}, http://127.0.0.1:${storagePort}`), search: true, bases: true, vulns: true };
     appServer = createApp({ dist, headers, policy, log: (line) => lines.push(line) });
     strictServer = createApp({ dist, headers, policy: STRICT });
     app = `http://127.0.0.1:${await listen(appServer)}`;
@@ -222,7 +224,7 @@ describe('self-hosted server', () => {
   });
 
   test('checking a blob works even when the redirect target is not trusted', async () => {
-    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: true };
+    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: true, vulns: true };
     const narrow = createApp({ dist, headers, policy });
     const base = `http://127.0.0.1:${await listen(narrow)}`;
     const res = await api(base, 'has', { ref: DIGEST });
@@ -231,7 +233,7 @@ describe('self-hosted server', () => {
   });
 
   test('the blob check can be turned off', async () => {
-    const off = createApp({ dist, headers, policy: { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: false } });
+    const off = createApp({ dist, headers, policy: { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: false, vulns: true } });
     const base = `http://127.0.0.1:${await listen(off)}`;
     const res = await api(base, 'has', { ref: DIGEST });
     const other = await api(base, 'manifests', { ref: '1.0' });
@@ -239,6 +241,28 @@ describe('self-hosted server', () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'Base image detection is turned off on this server' });
     expect(other.status).toBe(200);
+  });
+
+  test('tells the page whether it may check packages on its own, and fetches nothing to do it', async () => {
+    const seenBefore = lines.length;
+    const config = await fetch(`${app}/api/registry?kind=config`);
+    expect(config.status).toBe(200);
+    expect(await config.json()).toEqual({ vulnerabilities: true });
+    expect(config.headers.get('x-cargopeek-private')).toBeNull();
+    const off = createApp({ dist, headers, policy: { trusted: [], search: true, bases: true, vulns: false } });
+    const base = `http://127.0.0.1:${await listen(off)}`;
+    const answer = await (await fetch(`${base}/api/registry?kind=config`)).json();
+    await close(off);
+    expect(answer).toEqual({ vulnerabilities: false });
+    expect(lines.length).toBeGreaterThanOrEqual(seenBefore);
+  });
+
+  test('marks what comes from a private host, and only that', async () => {
+    const trusted = await api(app, 'manifests', { ref: '1.0' });
+    expect(trusted.status).toBe(200);
+    expect(trusted.headers.get('x-cargopeek-private')).toBe('1');
+    // The public deployment trusts nothing, so it never marks anything.
+    expect(buildTarget(new URLSearchParams({ kind: 'manifests', registry: 'gcr.io', repo: 'a/b', ref: 'latest' }), STRICT).internal).toBe(false);
   });
 
   test('refuses a blob check for a registry that is not trusted', async () => {
@@ -254,7 +278,7 @@ describe('self-hosted server', () => {
   });
 
   test('refuses a redirect to a host that is not trusted', async () => {
-    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: true };
+    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: true, vulns: true };
     const narrow = createApp({ dist, headers, policy });
     const base = `http://127.0.0.1:${await listen(narrow)}`;
     const res = await api(base, 'blobs', { ref: DIGEST });

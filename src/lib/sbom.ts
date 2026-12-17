@@ -47,7 +47,9 @@ function qualifiers(values: Record<string, string | undefined>): string {
   return pairs.length ? `?${pairs.join('&')}` : '';
 }
 
-const PURL_TYPE: Record<PackageKind, string> = { deb: 'deb', apk: 'apk', rpm: 'rpm', npm: 'npm', pypi: 'pypi' };
+const PURL_TYPE: Record<PackageKind, string> = {
+  deb: 'deb', apk: 'apk', rpm: 'rpm', npm: 'npm', pypi: 'pypi', maven: 'maven', go: 'golang', gem: 'gem', composer: 'composer', nuget: 'nuget',
+};
 // Used when the image does not say which distribution it is.
 const DEFAULT_NAMESPACE: Partial<Record<PackageKind, string>> = { deb: 'debian', apk: 'alpine' };
 
@@ -62,6 +64,11 @@ export function packageUrl(pkg: InstalledPackage, os: OsRelease | null): string 
       : `pkg:npm/${enc(pkg.name)}@${enc(pkg.version)}`;
   }
   if (pkg.kind === 'pypi') return `pkg:pypi/${enc(pkg.name)}@${enc(pkg.version)}`;
+  // Maven writes "group:artifact", Go a module path, Composer "vendor/name": the group,
+  // the path or the vendor is the namespace, and the rest of the name is the name.
+  if (pkg.kind === 'maven') return `pkg:maven/${pkg.name.split(':').map(enc).join('/')}@${enc(pkg.version)}`;
+  if (pkg.kind === 'go' || pkg.kind === 'composer') return `pkg:${type}/${pkg.name.split('/').map(enc).join('/')}@${enc(pkg.version)}`;
+  if (pkg.kind === 'gem' || pkg.kind === 'nuget') return `pkg:${type}/${enc(pkg.name)}@${enc(pkg.version)}`;
 
   const namespace = os?.id || DEFAULT_NAMESPACE[pkg.kind] || '';
   const distro = os?.id && os.versionId ? `${os.id}-${os.versionId}` : undefined;
@@ -110,22 +117,28 @@ export function cycloneDx(input: SbomInput): CycloneDx {
     });
   }
   for (const pkg of packages) {
-    const purl = packageUrl(pkg, os);
+    // A library only its file name identified has no Package URL: the document would
+    // state a group the archive never gave. It says how it was found instead.
+    const purl = pkg.inferred ? null : packageUrl(pkg, os);
+    const ref = purl ?? `jar:${enc(pkg.name)}@${enc(pkg.version)}`;
     // Two packages can share a purl (the same npm package at two versions of a
     // manifest, never in our own listing); the reference must still be unique.
-    const seen = refs.get(purl) ?? 0;
-    refs.set(purl, seen + 1);
+    const seen = refs.get(ref) ?? 0;
+    refs.set(ref, seen + 1);
     const properties: { name: string; value: string }[] = [];
     if (layerDigests[pkg.layer]) properties.push({ name: 'cargopeek:layer', value: layerDigests[pkg.layer] });
     if (pkg.size !== undefined) properties.push({ name: 'cargopeek:installed-size', value: String(pkg.size) });
     if (pkg.source) properties.push({ name: 'cargopeek:source-package', value: pkg.source });
     if (pkg.sourceVersion) properties.push({ name: 'cargopeek:source-version', value: pkg.sourceVersion });
+    if (pkg.inferred) properties.push({ name: 'cargopeek:identified-by', value: pkg.inferred });
+    const colon = pkg.name.indexOf(':');
+    if (pkg.inferred && colon > 0) properties.push({ name: 'cargopeek:maven-group-guess', value: pkg.name.slice(0, colon) });
     const component: Record<string, unknown> = {
       type: 'library',
-      'bom-ref': seen ? `${purl}#${seen + 1}` : purl,
-      name: pkg.name,
+      'bom-ref': seen ? `${ref}#${seen + 1}` : ref,
+      name: pkg.inferred && colon > 0 ? pkg.name.slice(colon + 1) : pkg.name,
       version: pkg.version,
-      purl,
+      ...(purl ? { purl } : {}),
     };
     // A license is kept as the package writes it: most are not SPDX identifiers
     // (`GPLv2+ and LGPLv3+`), and a wrong identifier makes the document invalid.

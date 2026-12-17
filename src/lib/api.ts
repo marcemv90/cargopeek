@@ -2,7 +2,7 @@
 import type { ImageConfig, Manifest } from './image';
 import type { ImageRef } from './ref';
 
-export type ApiKind = 'search' | 'manifests' | 'blobs' | 'tags' | 'has';
+export type ApiKind = 'search' | 'manifests' | 'blobs' | 'tags' | 'has' | 'config';
 
 export function apiUrl(kind: ApiKind, ref: Pick<ImageRef, 'registry' | 'repo'> | null, extra: Record<string, string> = {}): string {
   const params = new URLSearchParams({ kind, ...(ref ? { registry: ref.registry, repo: ref.repo } : {}), ...extra });
@@ -16,10 +16,21 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
   throw new Error(body.error || `Request failed (${res.status})`);
 }
 
-export const getManifest = async (ref: ImageRef, reference: string): Promise<{ body: Manifest; digest: string | null }> => {
+export const getManifest = async (ref: ImageRef, reference: string): Promise<{ body: Manifest; digest: string | null; private: boolean }> => {
   const res = await apiFetch(apiUrl('manifests', ref, { ref: reference }));
-  return { body: (await res.json()) as Manifest, digest: res.headers.get('docker-content-digest') };
+  return { body: (await res.json()) as Manifest, digest: res.headers.get('docker-content-digest'), private: res.headers.get('x-cargopeek-private') === '1' };
 };
+
+// What this server lets the page do, as the operator set it.
+export interface Features {
+  // The page may check the packages of an image against OSV.dev without being asked.
+  vulnerabilities: boolean;
+}
+
+export async function getFeatures(): Promise<Features> {
+  const body = (await (await apiFetch(apiUrl('config', null))).json()) as { vulnerabilities?: unknown };
+  return { vulnerabilities: body.vulnerabilities === true };
+}
 
 export const getImageConfig = async (ref: ImageRef, digest: string): Promise<ImageConfig> =>
   (await (await apiFetch(apiUrl('blobs', ref, { ref: digest }))).json()) as ImageConfig;

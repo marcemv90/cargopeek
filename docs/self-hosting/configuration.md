@@ -13,6 +13,7 @@ names the setting, so a typo is never silently ignored.
 | `CARGOPEEK_PRIVATE_HOSTS` | empty | Registries on a private network that the gateway may reach. See [below](#cargopeek_private_hosts) and [Private registries](private-registries.md). |
 | `CARGOPEEK_DISABLE_SEARCH` | `false` | `true` turns off the Docker Hub suggestions. See [below](#cargopeek_disable_search). |
 | `CARGOPEEK_DISABLE_BASES` | `false` | `true` turns off the lookup of base images. See [below](#cargopeek_disable_bases). |
+| `CARGOPEEK_DISABLE_VULNS` | `false` | `true` turns off the vulnerability check. See [below](#cargopeek_disable_vulns). |
 | `CARGOPEEK_DIST` | `dist/` next to the server | Directory with the built web application. Only needed when you run the server from another layout. |
 | `NODE_EXTRA_CA_CERTS` | unset | Path to a PEM file with extra certificate authorities, for registries that use a private CA. Read by Node.js. |
 | `NODE_USE_ENV_PROXY` | unset | Set to `1` to make outgoing requests use `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. Read by Node.js. |
@@ -75,6 +76,20 @@ it. Set it to `true` (`1`, `yes` and `on` also work) to skip the lookup. The
 timeline is then the flat list of steps, and the gateway answers
 `404 Base image detection is turned off on this server`.
 
+### `CARGOPEEK_DISABLE_VULNS`
+
+The [Vulnerabilities tab](../usage/vulnerabilities.md) asks `api.osv.dev`, from
+the browser, about the packages of the image, and it starts by itself for images
+from public registries. The gateway is not on that path, so it cannot stop the
+request, but it can tell the page not to make it. Set it to `true` (`1`, `yes`
+and `on` also work) and the page, which asks the gateway for its features
+(`/api/registry?kind=config`), shows that the check is off and sends no package
+name anywhere. On a network that cannot reach `api.osv.dev` it also saves a
+failing request on every image.
+
+Images from the hosts of `CARGOPEEK_PRIVATE_HOSTS` never start the scan by
+themselves, with or without this setting.
+
 ## Examples
 
 A registry behind a corporate CA, with an object store on another host:
@@ -84,6 +99,7 @@ docker run -d --name cargopeek -p 8080:8080 \
   -e CARGOPEEK_PRIVATE_HOSTS="registry.corp.example, *.s3.corp.example" \
   -e CARGOPEEK_DISABLE_SEARCH=true \
   -e CARGOPEEK_DISABLE_BASES=true \
+  -e CARGOPEEK_DISABLE_VULNS=true \
   -e NODE_EXTRA_CA_CERTS=/certs/corp-ca.pem \
   -v /etc/ssl/corp-ca.pem:/certs/corp-ca.pem:ro \
   ghcr.io/marcemv90/cargopeek:latest

@@ -8,12 +8,13 @@ import type { VulnScan } from '../hooks/useVulnScan';
 import type { Finding } from '../lib/findings';
 import { componentKey, componentsWithoutFindings, groupByComponent, groupByLayer } from '../lib/groups';
 import type { FindingGroup, GroupBy } from '../lib/groups';
-import { formatSize } from '../lib/image';
-import type { LayerState } from '../lib/layer-store';
+import type { PackageKind } from '../lib/packages';
 import { recordLink, remediationLink } from '../links';
 import { LayerLink } from './LayerLink';
+import { NameGuess } from './NameGuess';
 import { opKind } from './op';
-import { ProgressBar } from './ui/ProgressBar';
+import { KIND_LABEL } from './PackagesTab';
+import { ScanStatus } from './ScanStatus';
 import { SelectMenu } from './ui/SelectMenu';
 import type { MenuOption } from './ui/SelectMenu';
 
@@ -23,73 +24,15 @@ const GROUP_PAGE = 50;
 
 interface Props {
   owners: OwnerStep[];
-  states: readonly LayerState[];
   scan: VulnScan;
   onScan: () => void;
   // Opens the files a layer changes (by index among the layers).
   onOpenLayer: (index: number) => void;
 }
 
-export function VulnerabilitiesTab({ owners, states, scan, onScan, onOpenLayer }: Props) {
-  switch (scan.status) {
-    case 'idle': {
-      const remaining = owners.reduce((sum, s, i) => sum + (states[i]?.status === 'ready' ? 0 : s.layer.size), 0);
-      return (
-        <div className="box">
-          <div className="box-body">
-            <p><strong>Check this image for known vulnerabilities.</strong></p>
-            <p className="muted">
-              cargopeek reads every layer in your browser to list the installed packages: system packages of Debian, Ubuntu and Alpine images,
-              and Python and npm packages.{remaining > 0 ? ` That downloads ${formatSize(remaining)} of layers.` : ''}
-            </p>
-            <p className="muted">
-              Then it asks OSV.dev (api.osv.dev) about them. Only package names and versions are sent, never files or the image name.
-            </p>
-            <div className="step-actions">
-              <button className="btn btn-primary" onClick={onScan} disabled={!owners.length}>Scan for vulnerabilities</button>
-            </div>
-          </div>
-        </div>
-      );
-    }
-    case 'reading':
-      // The progress of the download is the card the page shows above the tabs.
-      return (
-        <div className="box" aria-live="polite">
-          <div className="box-body"><p><span className="spinner" /> Reading the layers to list the installed packages...</p></div>
-        </div>
-      );
-    case 'layer-error':
-      return (
-        <div className="error-box">
-          <p>{scan.message}</p>
-          <button className="btn" onClick={onScan}>Retry</button>
-        </div>
-      );
-    case 'checking': {
-      const { progress } = scan;
-      const percent = progress.phase === 'details' && progress.total ? (progress.done / progress.total) * 100 : 0;
-      return (
-        <div className="box" aria-live="polite">
-          <div className="box-body">
-            <p><span className="spinner" /> {progress.phase === 'matching'
-              ? 'Looking up the packages in OSV.dev...'
-              : `Reading vulnerability records: ${progress.done.toLocaleString()} of ${progress.total.toLocaleString()}`}</p>
-            <ProgressBar size="lg" active percent={percent} label="Reading vulnerability records" />
-          </div>
-        </div>
-      );
-    }
-    case 'error':
-      return (
-        <div className="error-box">
-          <p>{scan.message}</p>
-          <button className="btn" onClick={onScan}>Retry</button>
-        </div>
-      );
-    case 'done':
-      return <Results owners={owners} scan={scan} onOpenLayer={onOpenLayer} />;
-  }
+export function VulnerabilitiesTab({ owners, scan, onScan, onOpenLayer }: Props) {
+  if (scan.status === 'done') return <Results owners={owners} scan={scan} onOpenLayer={onOpenLayer} />;
+  return <ScanStatus scan={scan} onScan={onScan} canStart={owners.length > 0} subject="image" />;
 }
 
 const VIEWS: MenuOption[] = [
@@ -106,24 +49,34 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
   const [text, setText] = useState('');
   const [onlyFixable, setOnlyFixable] = useState(false);
   const [showClean, setShowClean] = useState(false);
+  // Which kinds of package to show: none chosen is all.
+  const [kinds, setKinds] = useState<ReadonlySet<PackageKind>>(new Set());
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
 
   const fixable = useMemo(() => result.findings.filter((f) => f.fixedIn !== null).length, [result.findings]);
   const needle = text.trim().toLowerCase();
+  // How many findings each kind of package has, system packages and libraries alike.
+  const kindCounts = useMemo(() => {
+    const out = new Map<PackageKind, number>();
+    for (const f of result.findings) out.set(f.component.kind, (out.get(f.component.kind) ?? 0) + 1);
+    return out;
+  }, [result.findings]);
   const shown = useMemo(
-    () => result.findings.filter((f) => (!onlyFixable || f.fixedIn !== null) && (!needle || searchable(f).includes(needle))),
-    [result.findings, onlyFixable, needle],
+    () => result.findings.filter((f) => (!kinds.size || kinds.has(f.component.kind)) && (!onlyFixable || f.fixedIn !== null) && (!needle || searchable(f).includes(needle))),
+    [result.findings, kinds, onlyFixable, needle],
   );
   // Components with no finding at all, for the component view. A component
   // whose findings the filters hide is not clean, so they come from the whole scan.
   const clean = useMemo(() => componentsWithoutFindings(inventory.components, result.findings), [inventory.components, result.findings]);
   const groups = useMemo<FindingGroup[]>(() => {
     if (by === 'component') {
-      const visibleClean = showClean && !onlyFixable ? clean.filter((c) => !needle || [c.name, ...c.packages].join(' ').toLowerCase().includes(needle)) : [];
+      const visibleClean = showClean && !onlyFixable
+        ? clean.filter((c) => (!kinds.size || kinds.has(c.kind)) && (!needle || [c.name, ...c.packages].join(' ').toLowerCase().includes(needle)))
+        : [];
       return groupByComponent(shown, visibleClean);
     }
     return by === 'layer' ? groupByLayer(shown) : [];
-  }, [by, shown, clean, showClean, onlyFixable, needle]);
+  }, [by, shown, clean, showClean, onlyFixable, needle, kinds]);
 
   const toggle = (key: string) => setOpen((keys) => {
     const next = new Set(keys);
@@ -141,7 +94,7 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
             ? `cargopeek found no packages it can check${inventory.os ? ` in ${inventory.os}` : ''}.`
             : <>
               Checked {plural(result.checked, 'component', 'components')}{inventory.os ? ` of ${inventory.os}` : ''}
-              {' '}({plural(inventory.total, 'package', 'packages')}) against OSV.dev{inventory.ecosystem ? `, system packages as ${inventory.ecosystem}` : ''}.
+              {' '}({plural(inventory.total, 'package', 'packages')}, system and application libraries) against OSV.dev{inventory.ecosystem ? `, system packages as ${inventory.ecosystem}` : ''}.
             </>}
         </p>
         {inventory.skipped.map((note) => <p key={note} className="note"><AlertIcon size={16} /> {note}</p>)}
@@ -166,6 +119,21 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
               Components without vulnerabilities ({clean.length.toLocaleString()})
             </label>
           )}
+        </div>
+      )}
+      {kindCounts.size > 1 && (
+        <div className="chips" role="group" aria-label="Kind of package">
+          <button className="chip" aria-pressed={kinds.size === 0} onClick={() => setKinds(new Set())}>All <span className="count">{found.toLocaleString()}</span></button>
+          {[...kindCounts].map(([kind, count]) => (
+            <button
+              key={kind}
+              className="chip"
+              aria-pressed={kinds.has(kind)}
+              onClick={() => setKinds((current) => { const next = new Set(current); if (!next.delete(kind)) next.add(kind); return next; })}
+            >
+              {KIND_LABEL[kind]} <span className="count">{count.toLocaleString()}</span>
+            </button>
+          ))}
         </div>
       )}
       <div className="box">
@@ -219,7 +187,7 @@ const searchable = (f: Finding): string =>
   [...f.ids, f.title, f.component.name, ...f.component.packages].join(' ').toLowerCase();
 
 // Links to other sites open in a new tab, without telling them where from.
-function External({ href, children }: { href: string; children: ReactNode }) {
+export function External({ href, children }: { href: string; children: ReactNode }) {
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}<LinkExternalIcon size={12} /></a>;
 }
 
@@ -237,6 +205,7 @@ function GroupHead({ group, by, step, open, onToggle, onOpenLayer }: {
       <>
         <code className="name">{component.name}</code>
         <code className="muted">{component.version}</code>
+        {component.approximate && <NameGuess grouped />}
         {component.packages.length > 0 && <span className="muted" title={component.packages.join(', ')}>{packageList(component.packages)}</span>}
       </>
     )
@@ -319,6 +288,7 @@ function Row({ finding, step, show, onOpenLayer }: { finding: Finding; step: Own
               <>
                 <code>{component.name}</code>
                 <code className="muted">{component.version}</code>
+                {component.approximate && <NameGuess grouped />}
                 {component.packages.length > 0 && <span className="muted" title={component.packages.join(', ')}>{packageList(component.packages)}</span>}
               </>
             )}

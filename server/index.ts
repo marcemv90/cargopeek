@@ -23,7 +23,7 @@ const dist = process.env.CARGOPEEK_DIST || fileURLToPath(new URL('../dist', impo
 const server = createApp({ dist, headers: securityHeaders, policy, log: stamp });
 server.listen(port, host, () => {
   stamp(`cargopeek listening on http://${host}:${port}`);
-  stamp(`private hosts: ${policy.trusted.length ? policy.trusted.map((t) => `${t.http ? 'http://' : ''}${t.wildcard ? '*.' : ''}${t.host}:${t.port}`).join(', ') : 'none'}; search: ${policy.search ? 'on' : 'off'}; bases: ${policy.bases ? 'on' : 'off'}`);
+  stamp(`private hosts: ${policy.trusted.length ? policy.trusted.map((t) => `${t.http ? 'http://' : ''}${t.wildcard ? '*.' : ''}${t.host}:${t.port}`).join(', ') : 'none'}; search: ${policy.search ? 'on' : 'off'}; bases: ${policy.bases ? 'on' : 'off'}; vulnerabilities: ${policy.vulns ? 'on' : 'off'}`);
 });
 
 // Docker sends SIGTERM on stop. Finish open downloads, but not forever.

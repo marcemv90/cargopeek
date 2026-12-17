@@ -43,15 +43,17 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
 
 - **[Packages](usage/packages.md)**
 
-    Everything the package managers installed (deb, apk, rpm, Python, npm) with
+    Everything the package managers installed (deb, apk, rpm, Python, npm) and the
+    libraries of Java, Go, Ruby, PHP and .NET applications, with
     version, size, license and the layer that brought it in, searchable, and a
     software bill of materials (CycloneDX) to download.
 
 - **[Vulnerabilities](usage/vulnerabilities.md)**
 
-    The known CVEs of the system, Python and npm packages in the image, with a
-    link to the official record, the page that explains the fix and the version
-    that fixes it.
+    The known CVEs of the system packages and of the libraries of the applications
+    (Java, Go, Python, Node.js, Ruby, PHP, .NET) in the image, found by themselves
+    when you open it, with a link to the official record, the page that explains
+    the fix and the version that fixes it.
 
 - **[Secrets](usage/secrets.md)**
 

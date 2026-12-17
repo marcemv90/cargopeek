@@ -12,10 +12,12 @@ export interface LoadedImage {
   platform: PlatformEntry | null;
   config: ImageConfig;
   steps: Step[];
+  // The registry is one of the server's private hosts.
+  private: boolean;
 }
 
 export async function loadImage(image: ImageRef, wantedPlatform: string | null): Promise<LoadedImage> {
-  let { body: manifest, digest } = await getManifest(image, (image.digest || image.tag)!);
+  let { body: manifest, digest, private: internal } = await getManifest(image, (image.digest || image.tag)!);
   let platforms: PlatformEntry[] = [];
   let platform: PlatformEntry | null = null;
   if (manifest.manifests) {
@@ -23,9 +25,9 @@ export async function loadImage(image: ImageRef, wantedPlatform: string | null):
     platform = platforms.find((m) => platformName(m.platform) === wantedPlatform)
       || platforms.find((m) => platformName(m.platform) === 'linux/amd64') || platforms[0] || null;
     if (!platform) throw new Error('No runnable platform in this image');
-    ({ body: manifest, digest } = await getManifest(image, platform.digest));
+    ({ body: manifest, digest, private: internal } = await getManifest(image, platform.digest));
   }
   if (!manifest.config || !manifest.layers) throw new Error('Unsupported manifest format');
   const config = await getImageConfig(image, manifest.config.digest);
-  return { digest, layers: manifest.layers, platforms, platform, config, steps: buildSteps(manifest, config) };
+  return { digest, layers: manifest.layers, platforms, platform, config, steps: buildSteps(manifest, config), private: internal };
 }

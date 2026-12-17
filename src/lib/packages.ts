@@ -1,8 +1,15 @@
 // Finds the installed packages of an image from the files layers write: the
-// dpkg, apk and rpm databases, Python metadata directories and npm package.json
-// files. Framework-free, so the layer worker and the tests share it.
+// dpkg, apk and rpm databases, and what applications bring with them: Python
+// metadata directories, npm package.json files, Ruby gem specifications, PHP's
+// installed.json, .NET's deps.json, and (read by `java.ts` and `golang.ts`) the
+// libraries inside Java archives and Go programs. Framework-free, so the layer
+// worker and the tests share it.
 
-export type PackageKind = 'deb' | 'apk' | 'rpm' | 'pypi' | 'npm';
+export type PackageKind = 'deb' | 'apk' | 'rpm' | 'pypi' | 'npm' | 'maven' | 'go' | 'gem' | 'composer' | 'nuget';
+
+// The kinds that come from the system's package manager. The rest are libraries an
+// application carries, found by looking at the files.
+export const SYSTEM_KINDS: readonly PackageKind[] = ['deb', 'apk', 'rpm'];
 
 export interface Pkg {
   kind: PackageKind;
@@ -19,6 +26,11 @@ export interface Pkg {
   arch?: string;
   size?: number;
   license?: string;
+  // Set on a Java library the archive did not name (it has no META-INF/maven
+  // descriptor, as Gradle and Ant write none): the artifact and the version are the
+  // ones in the file name, and the group, when `name` has one, is the usual one for
+  // that artifact. A guess, which every screen says. See `jarname.ts`.
+  inferred?: 'file-name';
 }
 
 // One file that lists packages, with what it listed when a layer wrote it. A
@@ -29,10 +41,13 @@ export interface PackageSource {
   // Set on a database that is there and gave no packages: why, as the end of
   // "was not read: ...".
   unsupported?: string;
+  // Set on a Java archive that says nothing about what it is: no Maven descriptor, and
+  // a file name that gives no version. Nothing can be listed for it.
+  unidentified?: true;
 }
 
 // Which files the worker reads for packages, and how.
-export type SourceKind = 'dpkg' | 'apk' | 'rpm' | 'npm' | 'os-release';
+export type SourceKind = 'dpkg' | 'apk' | 'rpm' | 'npm' | 'os-release' | 'composer' | 'dotnet';
 
 const DPKG_STATUS = 'var/lib/dpkg/status';
 const DPKG_PARTS = 'var/lib/dpkg/status.d/';
@@ -42,6 +57,10 @@ const PYTHON_INFO = /^(.*\/)?(?:site|dist)-packages\/[^/]+\.(?:dist|egg)-info(?=
 // It lives in /var/lib/rpm, or in /usr/lib/sysimage/rpm where a distribution moved it.
 const RPM_DATABASE = /^(?:var\/lib\/rpm|usr\/lib\/sysimage\/rpm)\/(?:rpmdb\.sqlite|Packages(?:\.db)?)$/;
 const NPM_MANIFEST = /^(?:.*\/)?node_modules\/((?:@[^/]+\/)?[^./][^/]*)\/package\.json$/;
+const COMPOSER_INSTALLED = /^(?:.*\/)?vendor\/composer\/installed\.json$/;
+const DOTNET_DEPS = /^(?:.*\/)?[^/]+\.deps\.json$/;
+// Ruby installs one specification per gem, named after it: "rails-7.0.4.gemspec".
+const GEM_SPEC = /^(?:.*\/)?specifications\/(?:default\/)?([^/]+)\.gemspec$/;
 
 // Files whose content is read. Python packages are named by their directory,
 // so they need no reading (see pythonSource).
@@ -52,7 +71,55 @@ export function sourceKind(path: string): SourceKind | null {
   if (RPM_DATABASE.test(path)) return 'rpm';
   if (path === 'etc/os-release' || path === 'usr/lib/os-release') return 'os-release';
   if (NPM_MANIFEST.test(path)) return 'npm';
+  if (COMPOSER_INSTALLED.test(path)) return 'composer';
+  if (DOTNET_DEPS.test(path)) return 'dotnet';
   return null;
+}
+
+// "rails-7.0.4" and "nokogiri-1.16.2-x86_64-linux": the name is what comes before the
+// first dash that a digit follows, the version is the dotted run after it, and what
+// is left is the platform the gem was built for. Null for a name that does not fit.
+export function parseGemSpec(path: string): Pkg | null {
+  const base = GEM_SPEC.exec(path)?.[1];
+  const match = base && /^(.+?)-(\d+(?:\.[0-9A-Za-z]+)*)(?:-[A-Za-z_][\w.-]*)?$/.exec(base);
+  return match ? { kind: 'gem', name: match[1], version: match[2] } : null;
+}
+export const isGemSpec = (path: string): boolean => GEM_SPEC.test(path);
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// vendor/composer/installed.json: Composer 2 writes { packages: [...] }, Composer 1 a bare
+// list. Each entry has a name ("symfony/console") and a version ("v6.4.1").
+export function parseComposerInstalled(text: string): Pkg[] {
+  let json: unknown;
+  try { json = JSON.parse(text); } catch { return []; }
+  const list = Array.isArray(json) ? json : isObject(json) && Array.isArray(json.packages) ? json.packages : [];
+  const out: Pkg[] = [];
+  for (const entry of list) {
+    if (!isObject(entry) || typeof entry.name !== 'string' || typeof entry.version !== 'string' || !entry.name || !entry.version) continue;
+    // "dev-main" is a branch, not a release anyone published an advisory for.
+    if (entry.version.startsWith('dev-') || entry.version.endsWith('-dev')) continue;
+    const pkg: Pkg = { kind: 'composer', name: entry.name, version: entry.version };
+    const license = Array.isArray(entry.license) ? entry.license.filter((l): l is string => typeof l === 'string').join(' OR ') : '';
+    if (license) pkg.license = license.slice(0, 200);
+    out.push(pkg);
+  }
+  return out;
+}
+
+// An application's <name>.deps.json: its libraries as "Name/1.2.3", each a NuGet
+// package, a project of the same solution, or a reference to an assembly.
+export function parseDotnetDeps(text: string): Pkg[] {
+  let json: unknown;
+  try { json = JSON.parse(text); } catch { return []; }
+  const libraries = isObject(json) && isObject(json.libraries) ? json.libraries : {};
+  const out: Pkg[] = [];
+  for (const [key, value] of Object.entries(libraries)) {
+    if (!isObject(value) || value.type !== 'package') continue;
+    const slash = key.lastIndexOf('/');
+    if (slash > 0 && slash < key.length - 1) out.push({ kind: 'nuget', name: key.slice(0, slash), version: key.slice(slash + 1) });
+  }
+  return out;
 }
 
 // The directory that names a Python package, e.g.

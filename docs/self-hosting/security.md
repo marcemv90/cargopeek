@@ -44,16 +44,24 @@ wider opening than a single name.
 ## The vulnerability scan
 
 The [Vulnerabilities tab](../usage/vulnerabilities.md) is the one place where
-the browser calls a third party: `https://api.osv.dev`. It does so only when a
-user presses the scan button, and sends package names and versions, nothing
-else. The gateway is not involved, so the gateway's address checks do not apply
-to it, and `CARGOPEEK_PRIVATE_HOSTS` has no effect on it.
+the browser calls a third party: `https://api.osv.dev`. The scan starts by itself
+for images from public registries, and sends package names and versions, nothing
+else. The gateway is not involved in that call, so the gateway's address checks
+do not apply to it.
 
 For an instance in front of private registries this decides what leaves your
-network: the package list of an internal image. If that is not acceptable, block
-`api.osv.dev` for the browsers that use the instance (the scan then fails with a
-message and nothing else changes). There is no setting yet to hide the tab or to
-use another OSV server.
+network: the package list of an internal image. Two things protect it:
+
+- An image from one of the hosts of `CARGOPEEK_PRIVATE_HOSTS` is marked by the
+  gateway (an `x-cargopeek-private` response header), and the scan of such an
+  image waits for a person to press the button.
+- [`CARGOPEEK_DISABLE_VULNS=true`](configuration.md#cargopeek_disable_vulns)
+  turns the check off for every image: the page asks the gateway
+  (`kind=config`), shows that the check is off and sends nothing.
+
+If neither is enough, block `api.osv.dev` for the browsers that use the instance
+(the scan then fails with a message and nothing else changes). There is no
+setting yet to use another OSV server.
 
 ## Authentication
 

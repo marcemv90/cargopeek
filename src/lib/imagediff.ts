@@ -10,6 +10,7 @@ import type { Accounts } from './accounts';
 import { formatDelta, snapshot } from './compare';
 import type { FileState } from './compare';
 import { formatMode, mergeLayers } from './fs';
+import type { DirNode } from './fs';
 import { formatSize } from './image';
 import type { ContainerConfig } from './image';
 import type { IndexResult } from './protocol';
@@ -38,14 +39,13 @@ export interface ImageSide {
 
 export interface FilesDiff {
   files: FileDelta[];
-  // Everything else that differs, to show on request.
+  // Everything else that differs (libraries, binaries, package data and the like), to
+  // show on request. `total` is `items.length`, kept for what only counts them.
   other: { total: number; items: FileDelta[] };
   // Files that matter and have the same size, but were not hashed (never read
   // for their content), so they may or may not have changed.
   unverified: number;
 }
-
-const OTHER_LIMIT = 1000;
 
 // Files and links are compared; directories hold nothing of their own and the
 // rest (devices, hard links) are not part of an image that someone starts.
@@ -76,7 +76,6 @@ export function diffImages(a: ImageSide, b: ImageSide, starts: ReadonlySet<strin
   const entries = followLinks(starts, [a.files, b.files]);
   const files: FileDelta[] = [];
   const others: FileDelta[] = [];
-  let otherTotal = 0;
   let unverified = 0;
 
   const consider = (path: string) => {
@@ -118,8 +117,7 @@ export function diffImages(a: ImageSide, b: ImageSide, starts: ReadonlySet<strin
     if (category) {
       files.push(delta);
     } else {
-      otherTotal++;
-      if (others.length < OTHER_LIMIT) others.push(delta);
+      others.push(delta);
     }
   };
 
@@ -129,7 +127,7 @@ export function diffImages(a: ImageSide, b: ImageSide, starts: ReadonlySet<strin
   const order = (c: Category | null) => (c ? CATEGORIES.indexOf(c) : CATEGORIES.length);
   files.sort((p, q) => order(p.category) - order(q.category) || byPath(p, q));
   others.sort(byPath);
-  return { files, other: { total: otherTotal, items: others }, unverified };
+  return { files, other: { total: others.length, items: others }, unverified };
 }
 
 export interface FilesSummary {
@@ -160,6 +158,8 @@ export interface ImageInput {
 export interface ImageFiles {
   diff: FilesDiff;
   accounts: [Accounts, Accounts];
+  // The merged filesystem of each image, to tell whether a finding is still in it.
+  trees: [DirNode, DirNode];
 }
 
 export function compareImages(a: ImageInput, b: ImageInput): ImageFiles {
@@ -170,7 +170,7 @@ export function compareImages(a: ImageInput, b: ImageInput): ImageFiles {
     { files: snapshot(merged[1].tree), digestOf: (i) => b.digests[i] },
     starts,
   );
-  return { diff, accounts: [merged[0].accounts, merged[1].accounts] };
+  return { diff, accounts: [merged[0].accounts, merged[1].accounts], trees: [merged[0].tree, merged[1].tree] };
 }
 
 const EXEC = 0o111;

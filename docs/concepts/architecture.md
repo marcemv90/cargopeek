@@ -65,11 +65,13 @@ Everything else happens in the page:
    [highlight.js](https://highlightjs.org/), one small file per language,
    fetched the first time a file in that language is opened. What it returns is
    read back as plain text and never inserted as HTML.
-6. **Vulnerabilities.** Only when you ask for a scan, the page joins the package
-   lists of every layer (honouring whiteouts), asks `api.osv.dev` which packages
-   are affected, and reads the records it names. This is the one request the
-   page makes to a third party, and it goes straight from the browser: the
-   gateway is not involved. See [Vulnerabilities](../usage/vulnerabilities.md).
+6. **Vulnerabilities.** Once every layer is read (it starts by itself, unless the
+   image is large, comes from a private host or the server turned it off), the
+   page joins the package lists of every layer, system packages and application
+   libraries alike (honouring whiteouts), asks `api.osv.dev` which are affected,
+   and reads the records it names. This is the one request the page makes to a
+   third party, and it goes straight from the browser: the gateway is not
+   involved. See [Vulnerabilities](../usage/vulnerabilities.md).
 
 All of this runs in the browser, so the amount of work scales with the number of
 visitors and not with the server.

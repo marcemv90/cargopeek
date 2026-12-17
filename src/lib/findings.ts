@@ -29,9 +29,13 @@ export const cvesOf = (record: VulnRecord): string[] => [...new Set([record.id, 
 // "Ubuntu:22.04". They are the same release.
 const sameEcosystem = (a: string, b: string): boolean => a.replace(/:LTS$/, '') === b.replace(/:LTS$/, '');
 
-// PyPI names are compared without case and with "-", "_" and "." alike.
-const sameName = (ecosystem: string, a: string, b: string): boolean =>
-  ecosystem === 'PyPI' ? a.toLowerCase().replace(/[-_.]+/g, '-') === b.toLowerCase().replace(/[-_.]+/g, '-') : a === b;
+// PyPI names are compared without case and with "-", "_" and "." alike; NuGet and
+// Packagist ones without case.
+const sameName = (ecosystem: string, a: string, b: string): boolean => {
+  if (ecosystem === 'PyPI') return a.toLowerCase().replace(/[-_.]+/g, '-') === b.toLowerCase().replace(/[-_.]+/g, '-');
+  if (ecosystem === 'NuGet' || ecosystem === 'Packagist') return a.toLowerCase() === b.toLowerCase();
+  return a === b;
+};
 
 // The first version, above the installed one, that an advisory says fixes the
 // problem for this component. A project that fixes old branches too lists a

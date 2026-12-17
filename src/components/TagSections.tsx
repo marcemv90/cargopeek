@@ -2,6 +2,7 @@
 // images side by side, how they start and their environment.
 import { AlertIcon, CheckCircleIcon, InfoIcon, KeyIcon } from '@primer/octicons-react';
 import { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Segment } from '../lib/diff';
 import { formatSize, platformName } from '../lib/image';
 import type { LoadedImage } from '../lib/load';
@@ -9,6 +10,7 @@ import { formatRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import type { ConfigChange, EnvDiff, Hint } from '../lib/tagdiff';
 import { envRows } from '../lib/tagdiff';
+import type { CompareTab } from '../lib/viewurl';
 import { ValueDiff } from './DiffTable';
 
 const SECTION_LABEL: Record<Hint['section'], string> = { config: 'Start-up', env: 'Environment', files: 'Files', packages: 'Packages' };
@@ -168,6 +170,36 @@ export function EnvSection({ env, same }: { env: EnvDiff; same: number }) {
           </table>
         </div>
       )}
+    </section>
+  );
+}
+
+export interface SummaryItem {
+  tab: CompareTab;
+  label: string;
+  icon: ReactNode;
+  // The headline of the section: how much differs, or what it is waiting for.
+  text: string;
+  detail?: string;
+  tone: 'neutral' | 'danger' | 'success' | 'attention';
+  pending?: boolean;
+}
+
+// One card for each tab, with how much of it differs. A card opens its tab.
+export function Summary({ items, onOpen }: { items: readonly SummaryItem[]; onOpen: (tab: CompareTab) => void }) {
+  return (
+    <section aria-label="Differences by section">
+      <ul className="summary-list">
+        {items.map((item) => (
+          <li key={item.tab}>
+            <button type="button" className={`summary-card is-${item.tone}`} onClick={() => onOpen(item.tab)}>
+              <span className="summary-label">{item.icon}{item.label}</span>
+              <span className="summary-text">{item.pending && <span className="spinner" />}{item.text}</span>
+              {item.detail && <span className="summary-detail muted">{item.detail}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

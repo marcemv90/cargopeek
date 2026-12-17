@@ -1,28 +1,39 @@
 # Vulnerabilities
 
-The Vulnerabilities tab lists the known vulnerabilities of the packages installed
-in the image. For each one it shows the CVE, a title, where the package comes
+The Vulnerabilities tab lists the known vulnerabilities of what is installed in
+the image: the packages of the operating system and the libraries of the
+applications (Java, Go, Python, Node.js, Ruby, PHP and .NET). For each one it shows the CVE, a title, where the package comes
 from, whether upgrading the package fixes it and to which version, and links to
 the official record and to the page that explains how to fix it.
 
 ## Running a scan
 
-A scan never starts by itself, because it has two costs the other tabs do not:
+The scan **starts by itself** when you open an image. cargopeek reads every layer
+of the selected platform (the progress card shows above the tabs, and the layers
+are shared with the [Files tab](files.md), so nothing is downloaded twice), lists
+what is installed, asks OSV which of it is affected and then reads the record of
+every vulnerability it found. The counter on the tab shows the result when it is
+done. Records are cached in your browser, so scanning a second image, or the
+same one again, is much faster.
 
-- It reads **every layer** of the selected platform, like the
-  [Files tab](files.md). The layers are shared with the other tabs, so anything
-  already read is not downloaded again. The button tells you how much is left to
-  download.
-- It sends data to a third party: the names and versions of the packages, to
-  [OSV.dev](https://osv.dev) (`api.osv.dev`). Nothing else leaves your browser:
-  not the image name, not any file, not the registry. See
-  [Privacy](#privacy).
+It sends data to a third party: the names and versions of the packages, to
+[OSV.dev](https://osv.dev) (`api.osv.dev`). Nothing else leaves your browser: not
+the image name, not any file, not the registry. See [Privacy](#privacy).
 
-Open the tab and press **Scan for vulnerabilities**. cargopeek reads the layers
-(progress is shown as in the Files tab), lists the packages, asks OSV which of
-them are affected and then reads the record of every vulnerability it found.
-Records are cached in your browser, so scanning a second image, or the same one
-again, is much faster.
+In three cases it waits for you, and the tab shows a **Scan for vulnerabilities**
+button with the reason:
+
+- **The image comes from a private host** of a self-hosted instance (see
+  [Private registries](../self-hosting/private-registries.md)). Nothing about an
+  internal image is sent to a third party unless you ask.
+- **The layers are a long download**: more than 500 MB are still to read. The
+  button says how much.
+- **The server could not say whether the check is allowed**, for example because
+  `/api/registry?kind=config` did not answer.
+
+A self-hosted instance can turn the check off altogether with
+[`CARGOPEEK_DISABLE_VULNS`](../self-hosting/configuration.md#cargopeek_disable_vulns):
+the tab then says so and nothing is sent.
 
 ## What is read
 
@@ -35,6 +46,11 @@ again, is much faster.
 | Azure Linux (and CBL-Mariner) | the rpm database | `Azure Linux:<major>` |
 | Python | `*.dist-info` and `*.egg-info` folders in `site-packages` and `dist-packages` | `PyPI` |
 | Node.js | `package.json` of every folder in `node_modules` | `npm` |
+| Java | `META-INF/maven/*/*/pom.properties` inside JAR, WAR, EAR and similar archives, also nested inside each other | `Maven` (`group:artifact`) |
+| Go | the module list that the Go toolchain embeds in every compiled program (Go 1.18 and later), and the Go version itself as `stdlib` | `Go` |
+| Ruby | `specifications/*.gemspec` | `RubyGems` |
+| PHP | `vendor/composer/installed.json` | `Packagist` |
+| .NET | `*.deps.json` next to an application | `NuGet` |
 
 The release of a system comes from `/etc/os-release` (or `/usr/lib/os-release`).
 For system packages, cargopeek asks about the **source package** and its
@@ -59,8 +75,24 @@ The tab says so when it finds something it cannot read:
   cargopeek can match for them, and the tab says which were not checked. SUSE
   images also use the NDB database, which is not read yet.
 - Other distributions and releases OSV has no advisories for.
-- Java archives, Go and Rust binaries, and other language ecosystems.
-- Software that was copied into the image without a package manager.
+- **Java archives without a Maven descriptor.** Maven writes `pom.properties`
+  into every archive it builds; Gradle and Ant builds do not, so the group of
+  such a library is not in the file, and OSV needs it. cargopeek reads the
+  artifact and the version out of the file name (`guava-31.1-jre.jar`) and, for
+  the well-known libraries (Spring, Jackson, Log4j, Guava, Netty, Tomcat and a
+  few hundred more), takes the group that is usually published for that artifact.
+  Those are checked and marked **Matched by file name**, because it is a guess:
+  another project could publish the same name and version under another group,
+  so check that it is the library you expect. A library whose group is not known
+  is listed in the [Packages tab](packages.md) as **Group unknown** and is not
+  checked; the line above the list counts them. A name with no version
+  (`app.jar`) gives nothing to list. An application (a fat JAR, a WAR) is not
+  named by its own file, only the libraries inside it are, and the jars in
+  `/usr/share/java` are left to the system's package manager.
+- **Go programs built before Go 1.18** or stripped of their build information,
+  and Rust binaries.
+- Software that was copied into the image without a package manager and carries
+  no descriptor of the kinds above.
 
 An image that has none of the supported sources shows no vulnerabilities, which
 means "none found among what was read", not "safe". The line above the list says
@@ -94,8 +126,10 @@ Newest CVE first. Each row has:
   packages, and the GitHub advisory or the advisory the record points to for
   Python and npm. When an advisory has no CVE, *Advisory* opens its page.
 
-Use the filter to search by CVE, package or title, and **Only with a fix** to hide
-what cannot be fixed by upgrading.
+Use the filter to search by CVE, package or title, **Only with a fix** to hide
+what cannot be fixed by upgrading, and the chips (**Debian**, **Java**, **npm**
+and so on, shown when the image has more than one kind) to narrow the list to
+one kind of package.
 
 ### Three views
 
@@ -140,4 +174,11 @@ or removed is not listed.
   software, so think before scanning images of a private registry on a network
   that must not talk to the Internet.
 - The scan needs the browser to reach `api.osv.dev`. On a closed network it
-  fails with a clear message and the other tabs keep working.
+  fails with a clear message and the other tabs keep working. An instance on a
+  closed network can turn it off with `CARGOPEEK_DISABLE_VULNS`.
+- For an image from a private host of a self-hosted instance the scan only starts
+  when you press the button, so an internal package list never leaves unasked.
+
+On the tag comparison page, the same scan runs on both tags and the
+[Vulnerabilities tab of the comparison](compare-tags.md#vulnerabilities) shows
+which vulnerabilities are new, fixed or unchanged.

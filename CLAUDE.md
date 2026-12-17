@@ -40,7 +40,9 @@ No emojis.
 
 ## Layout
 - `api/registry.ts`: stateless gateway (token flow, redirects, SSRF checks,
-  trusted-host policy, `kind=has` blob existence by HEAD). Exports a web-standard `GET(request)` for Vercel (the
+  trusted-host policy, `kind=has` blob existence by HEAD, `kind=config` the
+  features of this server: `{ vulnerabilities }`, and the `x-cargopeek-private: 1`
+  header on an answer from a trusted private host). Exports a web-standard `GET(request)` for Vercel (the
   policy comes from the environment) and `handleRequest(request, policy)` for
   the self-hosted server. Vercel compiles it with the project `tsconfig.json`;
   it references `@types/node` from the file itself so that works from Vercel's
@@ -78,9 +80,11 @@ No emojis.
   Compare and History view state and keeps it in the address (`lib/viewurl`),
   creates the layer store shared by the tabs, lists the packages once every
   layer is read, and draws the `LoadProgress` card above the tabs while any
-  layer is queued or loading), `ComparePage` (two tags: loads both images, one
-  store for both, composes the sections, the package and file comparisons, the
-  open file in the address, the Markdown and link buttons).
+  layer is queued or loading, and runs the automatic vulnerability scan through
+  `useVulnScan`), `ComparePage` (two tags: loads both images, one store for both,
+  computes every comparison once, and shows them in eight tabs: Overview, Layers,
+  Files, Environment, Packages, Vulnerabilities, Secrets, Config; the tab and the
+  open file are in the address, and so are the Markdown and link buttons).
 - `src/components/`: `SearchForm`, `LayersTab` (timeline, what each layer
   adds), `FilesTab` (+ `LoadProgress`, `CargoScene`, `ui/PercentRing`), `FilePreview` (the file viewer window: header, search bar, marks; `CodeView` draws the text, the numbers and the marks), `CompareTab` (two layers,
   list of changes, diff dialog), `HistoryTab` (path search, timeline of one
@@ -97,9 +101,21 @@ No emojis.
   `TagSections` (what to check, the two images, how they start, the environment:
   no layers needed), `TagPackages` (the packages that differ, with status chips
   and the inline marks of the version; it takes the diff, so it needs no gate),
-  `TagFiles` (entrypoint, scripts and configuration that
-  differ, inside a `LayersGate`; the diff window is `FileDiff` with the second
-  version in the other image), `op.ts` (colour group of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
+  `TagFiles` (every file that differs, the entrypoint, scripts and
+  configuration first, with chips for kind and change and "Show N more"; the diff
+  window is `FileDiff` with the second version in the other image; it takes
+  `files` null until the layers are read and shows `Waiting`), `TagLayers` (the
+  two build histories lined up, from `lib/layerdiff`), `TagVulns` and `TagSecrets`
+  (new, fixed or gone, unchanged; from `lib/vulndiff` and `lib/secretdiff`),
+  `ScanStatus` (what the scan says while it has no results: waiting for a button,
+  off, reading, looking up, failed; shared by `VulnerabilitiesTab` and `TagVulns`),
+  `TagSections` also has `Summary` (a card per tab on the Overview),
+  `op.ts` (colour group of a Dockerfile instruction). `ui/`: `TabBar` (the row of
+  tabs of both pages: it never scrolls or wraps; two hidden rulers, one with every
+  tab in full and one compact, are measured with a `ResizeObserver` and it picks
+  `full`, `compact` (the active tab keeps its name, the others show an icon and a
+  counter) or `menu` (a `SelectMenu`); `tabMode` is the pure rule; panels name
+  themselves with `aria-label`), `SelectMenu` (accessible
   dropdown, replaces native selects), `Modal` (the `<dialog>` of the file viewer and
   of the Compare diff: focus trap, Escape, click outside to close), `ProgressBar`, `CopyButton` (an optional icon: the link buttons), `CopyTextButton`
   (copies a text built when pressed, or saves it as a file where there is no
@@ -110,8 +126,12 @@ No emojis.
   (the tag pages of a repository, shared by `TagsTab` and `TagPicker`),
   `useDelayed` (true once something has been on for a while: keeps the progress
   card from flashing for a cached layer), `useBaseImages` (names the base image of each run of
-  layers, in the background), `useThroughput` (download speed), `useVulnScan`
-  (asks for the layers, builds the inventory, runs the OSV scan).
+  layers, in the background), `useThroughput` (download speed), `useFeatures`
+  (`getFeatures()` once: `undefined` while loading, `null` if it failed),
+  `useVulnScan` (the scan of one image) and `usePairScan` (the scan of two tags
+  over one store, the second image asked after the first), both built on one
+  `useScanGate` (reads the layers when the scan may start by itself, or when the
+  user asks; says why it waits) and `useOsvCheck` (an inventory to findings).
 - `src/lib/`: framework-free logic: `ref` (parse references), `image`
   (manifest and history to steps), `load` (resolve platform and config),
   `api` (gateway client, direct blob download), `tar`, `fs` (layer merge,
@@ -148,8 +168,17 @@ No emojis.
   lists of the layers with whiteouts; `listPackages` for the tab and the tag
   comparison; `buildInventory` for the scan, grouped by source package),
   `sbom` (CycloneDX 1.5 from the list), `pkgdiff` (two package lists to
-  changes and hints). Link: `viewurl` (the view of the image page as query
-  parameters, validated on the way in). Markdown: `markdown` (the tag
+  changes and hints), `zip` (a ZIP central directory and entries, `DecompressionStream`
+  for deflate with a limit), `java` (JAR, WAR, EAR and similar: `pom.properties`,
+  nested archives up to depth 3 with budgets), `jarname` (a jar with no descriptor
+  named by its file name: `parseJarName`, the table of well-known artifacts and their
+  groups, `resolveGuess`), `golang` (the module list a Go
+  program embeds, read from the ELF `.go.buildinfo`). Link: `viewurl` (the view of
+  the image page as query parameters, validated on the way in; the tab and open
+  file of the comparison page: `readCompareView`, `writeCompareView`). Tag
+  comparison, beyond the above: `layerdiff` (the two histories lined up by
+  instruction: same, rebuilt, changed, added, removed), `vulndiff`, `secretdiff`
+  (new, fixed or gone, unchanged, by the same id, package or place). Markdown: `markdown` (the tag
   comparison as text).
   Vulnerabilities: `versions` (deb, apk, rpm, semver, PEP 440 comparison), `osv` (API client, record
   parsing, record loader), `findings` (records to findings, fixed version, CVE
@@ -203,8 +232,14 @@ No emojis.
   `^CVE-\d{4}-\d{4,}$` or a GHSA pattern, or from `externalUrl` (http(s) only, no
   login), all in `src/links.ts`, and opens with `rel="noopener noreferrer"`. The
   page calls `api.osv.dev` straight from the browser (`connect-src https:` in the
-  CSP already allows it), only after the user presses the scan button, and sends
-  package names and versions only.
+  CSP already allows it), and sends package names and versions only. It starts by
+  itself, so the cases where a package list must not leave unasked are gated in
+  `useScanGate`: an image from a trusted private host (the gateway marks it with
+  `x-cargopeek-private`, the page keeps it in `LoadedImage.private`) waits for the
+  button, so does a download over `LARGE_IMAGE` (500 MB of layers still to read) and
+  a server that could not say what is allowed, and `CARGOPEEK_DISABLE_VULNS`
+  (`Policy.vulns`, answered by `kind=config`) turns it off: the page then shows
+  that and sends nothing. Do not make it start by itself in any other case.
 - Every upstream URL (registry, token realm, redirect) goes through `checkUrl`
   and the public-address lookup. Never forward tokens across hosts.
 - Private networks are opt-in, for self-hosting only: `CARGOPEEK_PRIVATE_HOSTS`
@@ -223,6 +258,9 @@ No emojis.
   registries of the candidate base images (Docker Hub, mcr, gcr.io), so a
   self-hosted instance can turn it off with `CARGOPEEK_DISABLE_BASES`
   (`Policy.bases`, the gateway answers 404 and the page stops asking).
+- `kind=config` returns `{ vulnerabilities }` and nothing else, calls no upstream
+  and takes no image, so it reaches no host. The page asks it once (`getFeatures`)
+  to know whether the vulnerability check may run.
 - Secrets: the scan runs in the browser and sends nothing anywhere. What is kept
   in the IndexedDB index is a `SecretHit` (rule, path, line, masked snippet):
   never the value of a secret. `snippetOf` masks the match and any other
@@ -304,10 +342,12 @@ No emojis.
   then read again.
 - The IndexedDB database is at version 2 (`src/lib/cache.ts`, stores `layers` and
   `vulns`); an old tab holding version 1 blocks the upgrade, which then runs
-  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 7 (the
+  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 8 (the
   index gained `osRelease` and `packages`, then `secrets`; 5 is a rule fix; 6 added
   the `hash` of the files that tag comparison needs, on the entry; 7 added the rpm
-  databases to `packages`, and `arch`, `size` and `license` on every package).
+  databases to `packages`, and `arch`, `size` and `license` on every package; 8 the
+  libraries of applications: Maven, Go, RubyGems, Packagist, NuGet, and
+  `unidentified` on a source for Java archives with no descriptor).
 - rpm: the database is one header blob per package (`parseRpmHeader`: big
   endian, `il`, `dl`, entries of tag, type, offset and count, the data store).
   `rpmdb.sqlite` is read with `lib/sqlite.ts` (table `Packages`, the blob is
@@ -354,8 +394,50 @@ No emojis.
   differs from `searchNow`. Only the parameters of the open tab are written. A
   layer is the step number its badge shows (`step.number`), not an index among
   the layers (`owners[i].layer.index`).
-- Vulnerabilities: the scan is never automatic, because it reads every layer and
-  sends package names to a third party. Package lists are per file (`path`): a
+- Application libraries: found while the layer is indexed, with the same
+  per-file lists as the system packages. Java: `META-INF/maven/*/*/pom.properties`
+  inside the archive (`readJavaArchive`), nested archives up to depth 3, each up to
+  128 MB (`MAX_NESTED`), 512 MB of archives in total, `pom.properties` up to 16 KB.
+  Maven writes it into every archive it builds; **Gradle and Ant write none**, so the
+  group of such a library is nowhere in the file. Those are named by their file name
+  (`jarname.ts`), as a guess that every screen says: `readJavaArchive(bytes, name)`
+  adds `{ kind: 'maven', name: artifactId, version, inferred: 'file-name' }` for an
+  archive that has no descriptor of its own and holds no other archive (a fat JAR or a
+  WAR is an application, its libraries are what counts; a nested jar is named by its
+  entry name; `-sources`, `-javadoc` and `-tests` jars name nothing; a jar under
+  `usr/share/java/` is left to dpkg, apk or rpm, which list it). The index keeps only
+  that. The group is decided when the layers are replayed (`resolveGuess` in `replay`,
+  so a better table needs no `CACHE_VERSION` bump): a table of well-known artifacts,
+  by exact artifact id (a few by version, where the group moved: `hibernate-core` 6,
+  `okhttp` 3, `jsch` 0.2, `asm` 4...) and by a few prefixes that no other project uses
+  (`jackson-datatype-`, `netty-codec`...). **No broad prefix** (`spring-*` would match
+  `spring-petclinic`), and nothing goes in unless the coordinate is certain; an
+  artifact in two groups of the table is left out (a test fails on it). With a group,
+  the name becomes `group:artifact` and the component gets `approximate: true`; without
+  one it stays a bare artifact id (`hasNoGroup`): listed in the Packages tab as "Group
+  unknown", never sent to OSV, counted in a notice. An exact descriptor wins over a
+  guess for the same name and version, whichever layer comes first (`packagesOf` yields
+  the exact ones first). Only names and versions go to OSV, as before. The SBOM gives
+  such a library no purl and no `group`: `cargopeek:identified-by` and, when the table
+  had one, `cargopeek:maven-group-guess`. A jar whose name gives no version (`app.jar`)
+  is still "unidentified" (empty list), counted per layer (cap 200) and reported by
+  `unreadNotices`. Checked against the jars of a Maven and a Gradle installation of the
+  sandbox: of 365 jars, 108 had a descriptor, the first run of the table matched 84 of
+  those, got 1 wrong (`jsch` 0.2 moved to another group) and did not know 22; after
+  adding what that sample showed, 100 right, 0 wrong, 7 unknown (not independent: the
+  table was fixed with the same jars). The other 257 jars, Gradle's own distribution,
+  gave 37 with a known group and 218 by name only (its `gradle-*` internal jars). Go: `.go.buildinfo` of an
+  ELF (`mayBeGoProgram`: execute bit, 512 kB to 256 MB), Go 1.18 and later (the
+  inline-strings form), the `stdlib` package comes from the Go version, versions lose
+  the leading `v` for OSV (`osvPackage`). RubyGems from `specifications/*.gemspec`
+  (path only), Packagist from `vendor/composer/installed.json` (`dev-` versions
+  skipped), NuGet from `*.deps.json` (type `package`). Versions compare with
+  `compareMaven` (a port of Maven's `ComparableVersion`), `compareGem` and semver.
+  Not run against real Go binaries in the sandbox, and the real OSV was
+  not reachable: the ecosystem strings `Maven`, `Go`, `RubyGems`, `Packagist` and
+  `NuGet` and the Maven name form `group:artifact` are the documented ones.
+- Vulnerabilities: the scan starts by itself (see the OSV security rule for when it
+  waits), because it needs every layer. Package lists are per file (`path`): a
   later layer that writes the same path replaces it, a whiteout or an opaque
   directory removes it (`applyWhiteouts` in `inventory.ts`), so the inventory is
   the final filesystem. dpkg and apk advisories are written against the source
@@ -471,6 +553,29 @@ No emojis.
   step is shown as `default` (event with `step: null`). `looksSecret` is a guess
   from the name only, and ignores names that point at a credential
   (`*_FILE`, `*_PATH`, `*_CONFIG`...) and empty values.
+- Tag comparison tabs (`ComparePage`): the page computes each comparison once and
+  hands it to its tab and to the counters and the Overview cards. The layers are
+  read from the page, not from a tab: a `LayersGate` with `active` and a child that
+  renders nothing sits above the tabs and shows only the size warning and the retry
+  button, so the Overview, the counters and the Hints work whichever tab is open,
+  and the tabs that need the layers show `Waiting` while `files` or `packages` is
+  null. A panel is drawn the first time its tab is shown and kept. The tab and the
+  open file are one state (`CompareView`) written into the address with the same
+  `synced` and `searchNow` refs as the image page; a file belongs to the Files tab,
+  a link with `file` and no `tab` opens Files (links written before the tabs), and
+  opening a file from a hint switches to Files. `diffImages` lists every file that
+  differs (`other.items` has no cap any more, `other.total` is its length), the
+  tab pages them 200 at a time. `layerdiff` lines the two histories up by
+  `op` and `args` (longest common subsequence), pairs what is left in each gap by
+  the kind of instruction, and calls a step with the same text and another layer
+  digest `rebuilt`; it needs no layer. `vulndiff` and `secretdiff` key a finding by
+  id, ecosystem and package name (not the version: an upgrade that did not fix it
+  is unchanged), and by source, rule, name, path and masked sample (not the line)
+  respectively. The secrets of the files need the merged trees, which
+  `compareImages` returns in `trees`, for `withPresence`. The scan of two tags is
+  `usePairScan`: both inventories from the same unit states, the second image
+  looked up after the first so the records are in the cache. The Markdown does not
+  include the build steps, the vulnerabilities or the secrets.
 - Tag comparison (`ComparePage`): the page loads image A, then image B on A's
   platform, and reads both through one `LayerStore` over `pairLayers` (layers
   deduplicated by digest, so the shared base is read once; the unit keeps an
@@ -970,6 +1075,78 @@ Packages, rpm, links and Markdown (v0.2, twelfth slice):
   screenshots of the Packages tab in the docs (`scripts/docs-screenshots.mjs` needs
   internet).
 
+Tabs, application libraries, automatic scan and tag comparison tabs (v0.2, thirteenth slice):
+- What it does: (1) the row of tabs never scrolls and never wraps: full, then
+  compact (the active tab named, the others an icon and a counter), then a menu, on
+  the image page and the comparison page. (2) The scan reads libraries of
+  applications: Java (JAR, WAR, EAR nested, through `pom.properties`), Go
+  binaries, RubyGems, Composer and .NET, next to the system packages, with a chip per
+  kind in the tab and the same kinds in the Packages tab, the SBOM and the tag
+  comparison. (3) The scan starts by itself once the layers are read, except for a
+  private host, a large download or a server that does not say; `CARGOPEEK_DISABLE_VULNS`
+  and `kind=config` turn it off. (4) The tag comparison has the tabs of an image
+  (Overview, Layers, Files, Environment, Packages, Vulnerabilities, Secrets, Config),
+  each showing how the two images differ, and the Overview keeps what it had (what to
+  check, the two images) plus a card per tab. The Compare, History and Tags tabs of
+  the image page have no counterpart there on purpose (the comparison is of two
+  images, not of layers of one, and the tags are the picker).
+- Verified in the sandbox: typecheck, 455 tests (the ZIP reader against a test-only
+  writer, prefixed and damaged archives, nested JAR, WAR and EAR, the depth limit, ELF
+  builders for four Go layouts, gem specs, Composer, .NET, the five version
+  comparisons, an indexer and inventory over a real `tar`, the tab rule, the three
+  comparisons, the address of the comparison, the gateway's `kind=config`, the
+  disable switch and the private header), `npm run build`, `mkdocs build --strict`,
+  and in Chromium with the production CSP (no console output): the tabs at 1280, 1024,
+  900, 768, 640 and 390 px, one row each time, light and dark, the menu; the scan on
+  `gcr.io/cloud-builders/mvn:latest` (589 MB, so it waited for the button, then
+  found 40 Maven artifacts and 2 PyPI packages, with OSV answers faked in the
+  browser because the sandbox blocks `api.osv.dev`); the comparison page on a
+  throwaway registry with two tags (a changed `ENV`, a rebuilt `COPY`, an added `RUN`,
+  a new and a gone secret, a package and a composer library upgraded, one added) at
+  1280 and 390 px in light and dark, a link written before the tabs, a hint that opens
+  a diff and switches to Files, an edited hash, a card that opens its tab; and on the
+  real `mcr.microsoft.com/dotnet/runtime-deps:8.0-alpine` against `:9.0-alpine`, where
+  the scan started by itself with no click.
+- Not verified: the real `api.osv.dev` (CORS, and above all the ecosystem strings
+  and the Maven `group:artifact` form for `Maven`, `Go`, `RubyGems`, `Packagist` and
+  `NuGet`), a real Go binary through the browser (only synthetic ELF files, and the
+  Go version of a real `stdlib` was not checked against OSV), a Maven image under 500 MB that starts the scan with no click (the one tried was
+  589 MB), Firefox and Safari (only Chromium), a screen reader on the tab menu and on
+  the new tabs, and a comparison of two large images.
+- Not done: the build steps, vulnerabilities and secrets in the tag comparison's
+  Markdown, "View file" for a secret in the comparison, a Dependencies tab, Rust
+  binaries.
+
+Java libraries by file name (v0.2, fourteenth slice):
+- What it does: a JAR with no Maven descriptor (Gradle and Ant write none) is no
+  longer left out. Its artifact and version come from the file name
+  (`guava-31.1-jre.jar`) and its group from a table of well-known libraries; those are
+  listed and checked against OSV with a "Matched by file name" mark that says it is a
+  guess (another project can publish the same name and version), and the ones whose
+  group is unknown are listed as "Group unknown" and not checked, with a note that
+  counts them. The Packages tab, the Vulnerabilities tab, the SBOM (no purl for a
+  guess) and the notices say it. `CACHE_VERSION` is 9. Docs: `docs/usage/vulnerabilities.md`,
+  `packages.md`, `troubleshooting.md`.
+- Verified in the sandbox: typecheck, 465 unit tests (`test/jarname.test.ts`: the name
+  rules, the table, versions where the group moved, a jar with and without a
+  descriptor, a fat JAR with nested jars, an indexer and inventory over a real `tar`, an
+  exact descriptor winning over a name in either layer order, the SBOM), the table
+  against the real jars of the sandbox (see the Application libraries gotcha), and in
+  Chromium with the production CSP (no console output) on a throwaway registry with
+  jars built with no descriptor, a fat JAR and a descriptor: OSV was asked about
+  `com.google.guava:guava`, `commons-lang3` and `spring-core` and not about the
+  unknown ones, the label shows in both tabs, the notices count the rest. OSV answers
+  were faked in the browser.
+- Not verified: the table against Maven Central (it answered 429 to the sandbox after
+  two requests, so the coordinates rest on what the real jars above showed and on
+  knowledge, not on a check of each entry), the real `api.osv.dev`, and how many false
+  matches the guess gives on a large application image.
+- Not done: the group of a library that is not in the table (a lookup of the SHA-1 of
+  the file in Maven Central or deps.dev would give the exact coordinates, at the price
+  of a third party that receives file hashes: it needs the owner's agreement first),
+  taking a group from the image itself (a descriptor of the same artifact elsewhere),
+  Rust binaries.
+
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
   sandbox proxy only passes HTTPS on port 443 (connection reset on 4567).
@@ -996,16 +1173,18 @@ Findings from the real-registry runs:
 ## Roadmap
 1. v0.2: vulnerabilities (priority for Marcelo). Done: first slice, rpm of Alma,
    Rocky and Azure Linux. Next: verify against the real OSV API (see Status);
-   severity (CVSS or `database_specific`) and filters by severity and package
-   type; rpm of Red Hat, Fedora, Amazon and SUSE (NDB), and JARs nested in
-   WAR/EAR; "introduced by layer N" is done (`Component.layer`, views by layer
-   and component), "resolved by a later layer" is not; an off switch or another
-   OSV URL for self-hosted instances on closed networks.
+   severity (CVSS or `database_specific`) and a filter by severity (the filter by
+   package kind is done); rpm of Red Hat, Fedora, Amazon and SUSE (NDB); the group
+   of Java libraries the file name identifies and the table does not know (by hash:
+   needs a third party) and Rust; "introduced by layer N" is done
+   (`Component.layer`, views by layer and component), "resolved by a later layer"
+   is not; another OSV URL for self-hosted instances on closed networks (the off
+   switch, `CARGOPEEK_DISABLE_VULNS`, is done).
 2. Secrets: entropy next to a name that hints at one, archives (`.jar`, `.zip`),
    custom rules and an allow list. Dependencies tab, wasted space, SPDX next to
    the CycloneDX SBOM. Tag comparison and Packages are done (see Status); next for
-   the comparison: the build steps and the variables of every changed script in
-   one place.
+   the comparison: the variables of every changed script in one place, and the
+   build steps, vulnerabilities and secrets in the Markdown.
 3. Local `docker save` tar upload (no gateway needed).
 4. Later: base images by tag (the layers cannot tell `python:3.11` from
    `python:3.12`; the manifest list of each candidate tag could), more

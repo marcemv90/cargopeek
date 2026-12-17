@@ -86,3 +86,34 @@ export function writeView(params: URLSearchParams, view: ViewState, steps: reado
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// The tag comparison page: its tab, and the file whose diff is open in the Files tab.
+
+export const COMPARE_TAB_IDS = ['overview', 'layers', 'files', 'environment', 'packages', 'vulnerabilities', 'secrets', 'config'] as const;
+export type CompareTab = (typeof COMPARE_TAB_IDS)[number];
+
+export interface CompareView {
+  tab: CompareTab;
+  file: string | null;
+}
+
+// The parameters the comparison page owns. `from`, `to` and `platform` are not ours.
+const COMPARE_KEYS = ['tab', 'file'] as const;
+
+// A link that names a file and no tab (written before the tabs) opens the Files tab.
+export function readCompareView(params: URLSearchParams): CompareView {
+  const file = pathParam(params.get('file'));
+  const named = COMPARE_TAB_IDS.find((id) => id === params.get('tab'));
+  const tab = named ?? (file ? 'files' : 'overview');
+  return { tab, file: tab === 'files' ? file : null };
+}
+
+// The first tab and a closed file are left out, like the image page does.
+export function writeCompareView(params: URLSearchParams, view: CompareView): URLSearchParams {
+  const out = new URLSearchParams(params);
+  for (const key of COMPARE_KEYS) out.delete(key);
+  if (view.tab !== 'overview') out.set('tab', view.tab);
+  if (view.tab === 'files' && view.file) out.set('file', view.file);
+  return out;
+}

@@ -1,96 +1,110 @@
-// The files of the two tags that decide how the container starts and what it is
-// told: the entrypoint and the scripts it runs, and the configuration. Everything
-// else (binaries, libraries, package data) is counted and can be listed.
+// The files that differ between two tags. The ones that decide how the container starts
+// and what it is told (the entrypoint, the scripts it runs, the configuration) come first,
+// and everything else (binaries, libraries, package data) follows, so the list is the whole
+// difference, and a chip narrows it to one kind.
 import { FileIcon, FileSymlinkFileIcon, SearchIcon, XIcon } from '@primer/octicons-react';
 import { useMemo, useState } from 'react';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import { describeFile } from '../lib/imagediff';
 import type { FileDelta, ImageFiles } from '../lib/imagediff';
-import type { LayerState, LayerStore } from '../lib/layer-store';
-import type { Pair } from '../lib/pair';
 import type { ImageRef } from '../lib/ref';
 import { CATEGORIES, CATEGORY_LABEL, diffNames, envReferences } from '../lib/relevance';
 import type { Category } from '../lib/relevance';
+import type { DiffStatus } from '../lib/tagdiff';
 import { FileDiff } from './FileDiff';
-import { LayersGate } from './LayersGate';
 import { Modal } from './ui/Modal';
+
+const PAGE = 200;
+type Kind = Category | 'other' | 'all';
+const STATUS_LABEL: Record<DiffStatus, string> = { added: 'Added', modified: 'Modified', deleted: 'Deleted' };
+const STATUSES: DiffStatus[] = ['added', 'modified', 'deleted'];
 
 interface Props {
   from: ImageRef;
   to: ImageRef;
   ownersA: OwnerStep[];
   ownersB: OwnerStep[];
-  pair: Pair;
-  store: LayerStore | null;
-  states: readonly LayerState[];
-  // Null until every layer is read.
+  // Null until every layer is read; the page says why it is not there yet.
   files: ImageFiles | null;
   // The path whose diff is open. The page owns it so that a hint can open one.
   open: string | null;
   onOpen: (path: string | null) => void;
 }
 
-export function TagFiles({ from, to, ownersA, ownersB, pair, store, states, files, open, onOpen }: Props) {
-  const list = () => (files ? <FilesList from={from} to={to} ownersA={ownersA} ownersB={ownersB} files={files} open={open} onOpen={onOpen} /> : null);
+export function TagFiles({ from, to, ownersA, ownersB, files, open, onOpen }: Props) {
+  if (!files) return <Waiting />;
+  return <FilesList from={from} to={to} ownersA={ownersA} ownersB={ownersB} files={files} open={open} onOpen={onOpen} />;
+}
+
+// What a tab that needs every layer says until they are read. The page draws the progress
+// card, the size warning and the retry button above the tabs.
+export function Waiting({ what = 'files' }: { what?: string }) {
   return (
-    <section aria-label="Files">
-      <LayersGate owners={pair.steps} store={store} states={states} active purpose="Comparing the files of two tags" partial={(status) => status}>
-        {list}
-      </LayersGate>
-    </section>
+    <div className="box" aria-live="polite">
+      <p className="empty"><span className="spinner" /> The {what} of both images show here once every layer is read.</p>
+    </div>
   );
 }
 
-interface ListProps {
-  from: ImageRef;
-  to: ImageRef;
-  ownersA: OwnerStep[];
-  ownersB: OwnerStep[];
-  files: ImageFiles;
-  open: string | null;
-  onOpen: (path: string | null) => void;
-}
-
-function FilesList({ from, to, ownersA, ownersB, files, open, onOpen }: ListProps) {
+function FilesList({ from, to, ownersA, ownersB, files, open, onOpen }: Props & { files: ImageFiles }) {
   const { diff } = files;
-  const [category, setCategory] = useState<Category | 'all'>('all');
+  const [kind, setKind] = useState<Kind>('all');
+  const [status, setStatus] = useState<DiffStatus | 'all'>('all');
   const [query, setQuery] = useState('');
-  const [others, setOthers] = useState(false);
+  const [visible, setVisible] = useState(PAGE);
 
-  const count = (id: Category | 'all') => (id === 'all' ? diff.files.length : diff.files.filter((f) => f.category === id).length);
-  const source = others ? diff.other.items : diff.files;
+  // The ones that matter first, then the rest.
+  const everything = useMemo(() => [...diff.files, ...diff.other.items], [diff]);
+  const inKind = (f: FileDelta, id: Kind) => id === 'all' || (id === 'other' ? f.category === null : f.category === id);
+  const kindCount = (id: Kind) => (id === 'all' ? everything.length : id === 'other' ? diff.other.items.length : diff.files.filter((f) => f.category === id).length);
+  const statusCount = (id: DiffStatus) => everything.filter((f) => inKind(f, kind) && f.status === id).length;
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return source.filter((f) => (others || category === 'all' || f.category === category) && (!needle || f.path.toLowerCase().includes(needle)));
-  }, [source, others, category, query]);
-  const opened = open === null ? null : [...diff.files, ...diff.other.items].find((f) => f.path === open) ?? null;
+    return everything.filter((f) => inKind(f, kind) && (status === 'all' || f.status === status) && (!needle || f.path.toLowerCase().includes(needle)));
+  }, [everything, kind, status, query]);
+  const page = rows.slice(0, visible);
+  const opened = open === null ? null : everything.find((f) => f.path === open) ?? null;
+  const reset = () => setVisible(PAGE);
 
   return (
-    <div>
+    <section aria-label="Files">
       <div className="toolbar">
-        <h2 className="section-title">Scripts and configuration</h2>
+        <h2 className="section-title">Files</h2>
+        <span className="muted">{everything.length.toLocaleString()} {everything.length === 1 ? 'file differs' : 'files differ'}</span>
         <div className="input-wrap">
           <SearchIcon size={16} />
-          <input className="input" type="search" placeholder="Find in files" aria-label="Find in files" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="input" type="search" placeholder="Find in files" aria-label="Find in files" value={query} onChange={(e) => { setQuery(e.target.value); reset(); }} />
         </div>
       </div>
-      {!others && (
-        <div className="chips" role="group" aria-label="Kind of file">
-          <button className="chip" aria-pressed={category === 'all'} onClick={() => setCategory('all')}>All <span className="count">{count('all').toLocaleString()}</span></button>
-          {CATEGORIES.map((id) => (
-            <button key={id} className="chip" aria-pressed={category === id} onClick={() => setCategory(id)}>{CATEGORY_LABEL[id]} <span className="count">{count(id).toLocaleString()}</span></button>
+      <div className="chips" role="group" aria-label="Kind of file">
+        <button className="chip" aria-pressed={kind === 'all'} onClick={() => { setKind('all'); reset(); }}>All <span className="count">{kindCount('all').toLocaleString()}</span></button>
+        {CATEGORIES.map((id) => (
+          <button key={id} className="chip" aria-pressed={kind === id} onClick={() => { setKind(id); reset(); }}>{CATEGORY_LABEL[id]} <span className="count">{kindCount(id).toLocaleString()}</span></button>
+        ))}
+        <button
+          className="chip" aria-pressed={kind === 'other'} onClick={() => { setKind('other'); reset(); }}
+          title="Libraries, binaries, package data and the like"
+        >
+          Other <span className="count">{kindCount('other').toLocaleString()}</span>
+        </button>
+      </div>
+      {STATUSES.filter((id) => statusCount(id) > 0).length > 1 && (
+        <div className="chips" role="group" aria-label="Kind of change">
+          <button className="chip" aria-pressed={status === 'all'} onClick={() => { setStatus('all'); reset(); }}>Any change</button>
+          {STATUSES.filter((id) => statusCount(id) > 0).map((id) => (
+            <button key={id} className="chip" aria-pressed={status === id} onClick={() => { setStatus(id); reset(); }}>{STATUS_LABEL[id]} <span className="count">{statusCount(id).toLocaleString()}</span></button>
           ))}
         </div>
       )}
       {rows.length === 0 ? (
-        <div className="box"><p className="empty">{source.length ? 'Nothing matches.' : 'No script or configuration file differs between the two images.'}</p></div>
+        <div className="box"><p className="empty">{everything.length ? 'Nothing matches.' : 'No file differs between the two images.'}</p></div>
       ) : (
         <div className="box">
           <div className="scroll">
             <table>
-              <thead><tr><th>Change</th><th>Path</th>{!others && <th>Kind</th>}<th className="detail">What changed</th></tr></thead>
+              <thead><tr><th>Change</th><th>Path</th><th>Kind</th><th className="detail">What changed</th></tr></thead>
               <tbody>
-                {rows.map((file) => (
+                {page.map((file) => (
                   <tr key={file.path}>
                     <td><span className={`change ${file.status}`}>{file.status}</span></td>
                     <td>
@@ -99,27 +113,26 @@ function FilesList({ from, to, ownersA, ownersB, files, open, onOpen }: ListProp
                         <button className="mono" onClick={() => onOpen(file.path)}>{`/${file.path}`}</button>
                       </span>
                     </td>
-                    {!others && <td>{file.category && <span className={`label kind-${file.category}`}>{CATEGORY_LABEL[file.category]}</span>}</td>}
+                    <td>{file.category ? <span className={`label kind-${file.category}`}>{CATEGORY_LABEL[file.category]}</span> : <span className="muted">Other</span>}</td>
                     <td className="detail muted" title={describeFile(file)}>{describeFile(file)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {rows.length > page.length && (
+            <div className="list-foot">
+              <button className="btn" onClick={() => setVisible((v) => v + PAGE)}>Show {Math.min(PAGE, rows.length - page.length).toLocaleString()} more</button>
+              <span>Showing {page.length.toLocaleString()} of {rows.length.toLocaleString()}</span>
+            </div>
+          )}
         </div>
       )}
       {diff.unverified > 0 && (
         <p className="muted list-note files-note">{diff.unverified.toLocaleString()} {diff.unverified === 1 ? 'file that matters has' : 'files that matter have'} the same size on both sides and could not be told apart, because they were not read for their content.</p>
       )}
-      {diff.other.total > 0 && (
-        <p className="muted list-note files-note">
-          {diff.other.total.toLocaleString()} other {diff.other.total === 1 ? 'file differs' : 'files differ'} (libraries, binaries, package data and the like), left out.{' '}
-          <button className="btn-link" onClick={() => setOthers(!others)}>{others ? 'Back to scripts and configuration' : 'List them'}</button>
-          {others && diff.other.total > diff.other.items.length && ` Showing ${diff.other.items.length.toLocaleString()} of them.`}
-        </p>
-      )}
       {opened && <FileDialog key={opened.path} file={opened} from={from} to={to} ownersA={ownersA} ownersB={ownersB} files={files} onClose={() => onOpen(null)} />}
-    </div>
+    </section>
   );
 }
 

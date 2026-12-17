@@ -9,6 +9,10 @@ export type LayerState =
   | ({ status: 'ready' } & IndexResult)
   | { status: 'error'; message: string };
 
+// An image with more compressed layers than this asks before reading them all, and a
+// check that would start by itself waits for the user.
+export const LARGE_IMAGE = 500e6;
+
 export type FetchIndex = (index: number, onProgress: (received: number) => void, signal: AbortSignal) => Promise<IndexResult>;
 
 export class LayerStore {

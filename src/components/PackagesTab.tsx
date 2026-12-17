@@ -13,7 +13,9 @@ import type { ImageRef } from '../lib/ref';
 import { cycloneDx, sbomFileName } from '../lib/sbom';
 import { LayerLink } from './LayerLink';
 import { LayersGate } from './LayersGate';
+import { hasNoGroup } from '../lib/jarname';
 import { layerOptions } from './layerOptions';
+import { NameGuess } from './NameGuess';
 import { saveFile } from './ui/saveFile';
 import { SelectMenu } from './ui/SelectMenu';
 import type { MenuOption } from './ui/SelectMenu';
@@ -44,8 +46,10 @@ export function PackagesTab({ image, digest, platform, owners, store, states, ac
 const PAGE = 100;
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-export const KIND_LABEL: Record<PackageKind, string> = { deb: 'deb', apk: 'apk', rpm: 'rpm', pypi: 'Python', npm: 'npm' };
-const KINDS: PackageKind[] = ['deb', 'apk', 'rpm', 'pypi', 'npm'];
+export const KIND_LABEL: Record<PackageKind, string> = {
+  deb: 'deb', apk: 'apk', rpm: 'rpm', pypi: 'Python', npm: 'npm', maven: 'Java', go: 'Go', gem: 'Ruby', composer: 'PHP', nuget: '.NET',
+};
+const KINDS: PackageKind[] = ['deb', 'apk', 'rpm', 'pypi', 'npm', 'maven', 'go', 'gem', 'composer', 'nuget'];
 
 const SORTS: MenuOption[] = [
   { value: 'name', label: 'Name', buttonLabel: <span><span className="muted">Sort:</span> Name</span> },
@@ -103,8 +107,8 @@ function Report({ image, digest, platform, owners, list, onOpenLayer }: Omit<Pro
     <div>
       <div className="notes">
         <p className="muted">
-          What the image says is installed: the packages of the dpkg, apk and rpm databases, and the Python and npm packages that carry metadata. A program a build
-          step copied in, such as a Go or Java binary, has no record and is not listed.
+          What the image says is installed: the packages of the dpkg, apk and rpm databases, the Python and npm packages that carry metadata, and the libraries that
+          Java archives, Go programs and the like carry. A program a build step copied in with nothing of the kind has no record and is not listed.
         </p>
         {list.notices.map((notice) => <p key={notice} className="muted">{notice}</p>)}
       </div>
@@ -182,6 +186,7 @@ function Table({ packages, owners, onOpenLayer }: { packages: readonly Installed
                 <tr key={`${p.kind}|${p.name}|${p.version}|${p.arch ?? ''}`}>
                   <td>
                     <span className="pkg-name">{p.name}</span>
+                    {p.inferred && <span className="pkg-sub"><NameGuess grouped={!hasNoGroup(p)} /></span>}
                     {(p.arch || p.source) && (
                       <span className="pkg-sub">{[p.arch, p.source ? `from ${p.source}` : ''].filter(Boolean).join(', ')}</span>
                     )}

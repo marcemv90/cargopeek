@@ -4,20 +4,22 @@ What is planned, in rough order.
 
 ## Vulnerabilities
 
-The [first version](usage/vulnerabilities.md) lists the CVEs of the Debian,
-Ubuntu, Alpine, AlmaLinux, Rocky Linux, Azure Linux, Python and npm packages of
-an image, with the version that fixes each one. What comes next:
+The [scan](usage/vulnerabilities.md) starts by itself and lists the CVEs of the
+Debian, Ubuntu, Alpine, AlmaLinux, Rocky Linux and Azure Linux packages of an
+image and of the libraries of its Java, Go, Python, Node.js, Ruby, PHP and .NET
+applications, with the version that fixes each one. What comes next:
 
 - **More package sources:** the rpm of Red Hat, Fedora, Amazon Linux and SUSE
   (the [Packages tab](usage/packages.md) already lists them, and SUSE's NDB
-  database is not read yet), Java archives (including JARs nested in WAR and EAR
-  files), Go and Rust binaries.
+  database is not read yet), the group of Java libraries that only a file name
+  identifies (Gradle and Ant builds) when it is not a well-known one, Rust
+  binaries.
 - **Severity,** and **filters** by severity and by package type.
 - **Resolved vulnerabilities.** The tab already shows the layer that introduces
   each vulnerability. Marking one as resolved when a later layer upgrades or
   removes the package is still to do.
-- **A way to turn it off,** or to point it at another OSV server, for a
-  self-hosted instance in a closed network.
+- **Another OSV server,** for a self-hosted instance in a closed network
+  (turning the check off is done: `CARGOPEEK_DISABLE_VULNS`).
 
 ## Secrets
 

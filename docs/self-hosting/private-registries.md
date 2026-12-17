@@ -16,8 +16,10 @@ how.
 !!! warning "The vulnerability scan talks to the Internet"
     Reading an image from a private registry stays inside your network. The
     [Vulnerabilities tab](../usage/vulnerabilities.md) does not: when someone
-    presses **Scan**, their browser sends the package names and versions of the
-    image to `api.osv.dev`. See [Security](security.md#the-vulnerability-scan).
+    presses **Scan** (it never starts by itself for an image from a trusted
+    private host), their browser sends the package names and versions of the
+    image to `api.osv.dev`. Set `CARGOPEEK_DISABLE_VULNS=true` to turn it off.
+    See [Security](security.md#the-vulnerability-scan).
 
 ## The shortest path
 
@@ -147,6 +149,9 @@ An air-gapped instance works as long as:
 - `CARGOPEEK_DISABLE_BASES=true`, because the base image lookup asks Docker Hub,
   `mcr.microsoft.com` and `gcr.io`. It stays out of the way when they cannot be
   reached, but each image view would still try.
+- `CARGOPEEK_DISABLE_VULNS=true`, because the vulnerability check asks
+  `api.osv.dev` from the browser. Without it the tab fails with "Could not reach
+  api.osv.dev" on a closed network.
 - Image references use your internal registries.
 
 The web page itself loads nothing from outside: its policy allows only its own
