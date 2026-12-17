@@ -11,7 +11,7 @@ import type { ConfigChange, EnvDiff, Hint } from '../lib/tagdiff';
 import { envRows } from '../lib/tagdiff';
 import { ValueDiff } from './DiffTable';
 
-const SECTION_LABEL: Record<Hint['section'], string> = { config: 'Start-up', env: 'Environment', files: 'Files' };
+const SECTION_LABEL: Record<Hint['section'], string> = { config: 'Start-up', env: 'Environment', files: 'Files', packages: 'Packages' };
 
 // `onOpenFile` opens the diff of the file a hint is about.
 export function Hints({ hints, pending, onOpenFile }: { hints: readonly Hint[]; pending: boolean; onOpenFile?: (path: string) => void }) {
@@ -87,7 +87,7 @@ export function Overview({ from, to, a, b, shared }: { from: ImageRef; to: Image
 
 // A value in a cell. `parts` marks what differs from the other side: `kind` says
 // whether that part was removed (before) or added (after).
-const shown = (value: string | null, parts?: readonly Segment[], kind?: 'del' | 'add') => {
+export const shown = (value: string | null, parts?: readonly Segment[], kind?: 'del' | 'add') => {
   if (value === null) return <span className="muted">not set</span>;
   if (value === '') return <span className="muted">(empty)</span>;
   if (!parts || !kind) return <code>{value}</code>;

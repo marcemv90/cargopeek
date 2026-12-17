@@ -884,3 +884,8 @@ dialog.picker-dialog { width: min(520px, calc(100vw - 32px)); height: min(calc(1
 .pkg-version code { overflow-wrap: anywhere; }
 .pkg-license { max-width: 220px; font-size: 12px; overflow-wrap: anywhere; }
 .pkg-layer { max-width: 300px; }
+.change.upgraded { border-color: var(--borderColor-accent-muted); background: var(--bgColor-accent-muted); color: var(--fgColor-accent); }
+.change.downgraded { border-color: var(--borderColor-attention-muted); background: var(--bgColor-attention-muted); color: var(--fgColor-attention); }
+.change.removed { border-color: var(--borderColor-danger-muted); background: var(--bgColor-danger-muted); color: var(--fgColor-danger); }
+.change.changed { border-color: var(--borderColor-attention-muted); background: var(--bgColor-attention-muted); color: var(--fgColor-attention); }
+.version-item { display: block; }

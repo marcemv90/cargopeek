@@ -7,15 +7,18 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ConfigSection, EnvSection, Hints, Overview } from '../components/TagSections';
 import { LoadProgress } from '../components/LoadProgress';
 import { TagFiles } from '../components/TagFiles';
+import { TagPackages } from '../components/TagPackages';
 import { TagPicker } from '../components/TagPicker';
 import { useDelayed } from '../hooks/useDelayed';
 import { useUnitStore } from '../hooks/useLayerStore';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import { platformName } from '../lib/image';
 import { compareImages, fileHints } from '../lib/imagediff';
+import { listPackages } from '../lib/inventory';
 import { loadImage } from '../lib/load';
 import type { LoadedImage } from '../lib/load';
 import { pairLayers } from '../lib/pair';
+import { comparePackages, packageHints } from '../lib/pkgdiff';
 import { formatRef, parseRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import { buildHints, diffConfig, diffEnv } from '../lib/tagdiff';
@@ -184,14 +187,22 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
     return compareImages(side(0, a, ownersA), side(1, b, ownersB));
   }, [allReady, same, states, pair, a, b, ownersA, ownersB]);
 
+  // What each image has installed, and what differs. Both need every layer.
+  const packages = useMemo(() => {
+    if (!allReady || same) return null;
+    const side = (index: 0 | 1) => listPackages(pair.of[index].map((unit) => states[unit] as Extract<typeof states[number], { status: 'ready' }>));
+    const [before, after] = [side(0), side(1)];
+    return { diff: comparePackages(before.packages, after.packages), os: [before.os, after.os] as const, notices: [...before.notices, ...after.notices] };
+  }, [allReady, same, states, pair]);
+
   const hints = useMemo(() => {
     const out: Hint[] = [];
     if (a.config.os !== b.config.os || a.config.architecture !== b.config.architecture) {
       out.push({ severity: 'warning', section: 'config', title: 'The two images are not the same platform', detail: 'Their files differ for that reason too.', diff: { before: `${a.config.os}/${a.config.architecture}`, after: `${b.config.os}/${b.config.architecture}` } });
     }
-    out.push(...buildHints(config, env), ...(files ? fileHints(files.diff.files) : []));
+    out.push(...buildHints(config, env), ...(files ? fileHints(files.diff.files) : []), ...(packages ? packageHints(packages.diff, packages.os[0], packages.os[1]) : []));
     return out.map((hint, i) => ({ hint, i })).sort((x, y) => SEVERITY[x.hint.severity] - SEVERITY[y.hint.severity] || x.i - y.i).map(({ hint }) => hint);
-  }, [a, b, config, env, files]);
+  }, [a, b, config, env, files, packages]);
 
   if (same) {
     return (
@@ -203,10 +214,11 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
   return (
     <div className="pair-sections">
       {reading && <LoadProgress owners={pair.steps} states={states} />}
-      <Hints hints={hints} pending={!files} onOpenFile={setOpenFile} />
+      <Hints hints={hints} pending={!files || !packages} onOpenFile={setOpenFile} />
       <Overview from={from} to={to} a={a} b={b} shared={pair.shared} />
       <ConfigSection changes={config} />
       <EnvSection env={env} same={unchangedEnv(a.config.config?.Env, b.config.config?.Env)} />
+      {packages && <TagPackages diff={packages.diff} notices={packages.notices} />}
       <TagFiles from={from} to={to} ownersA={ownersA} ownersB={ownersB} pair={pair} store={store} states={states} files={files} open={openFile} onOpen={setOpenFile} />
     </div>
   );
