@@ -5,6 +5,7 @@ import type { PackageSource } from './packages';
 import type { IndexResult } from './protocol';
 import { wantsHash } from './relevance';
 import { isNoise, scanFile, shouldScanContent } from './secrets';
+import { sha256 } from './sha256';
 import { readTar } from './tar';
 
 // /etc/passwd and /etc/group are small. Anything bigger is not read.
@@ -20,9 +21,12 @@ const MAX_SECRETS = 2000;
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 // First 96 bits of the SHA-256, in hex. It tells whether two files are the same,
-// nothing else: the content cannot be recovered from it.
+// nothing else: the content cannot be recovered from it. `crypto.subtle` only
+// exists in a secure context, so a page served over plain HTTP from an internal
+// host falls back to the JavaScript version (same digest).
 export async function contentHash(bytes: Uint8Array): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
+  const subtle = globalThis.crypto?.subtle;
+  const digest = subtle ? new Uint8Array(await subtle.digest('SHA-256', bytes as BufferSource)) : sha256(bytes);
   let hex = '';
   for (let i = 0; i < 12; i++) hex += digest[i].toString(16).padStart(2, '0');
   return hex;

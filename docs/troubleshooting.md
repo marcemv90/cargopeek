@@ -29,7 +29,7 @@ quickest place to look. See [Logs](self-hosting/docker.md#logs).
 | **OSV answered NNN** | OSV.dev refused or failed. `429` and `5xx` are tried three times first. Try again later. |
 | **OSV sent an unexpected answer** | The reply of OSV.dev did not have the expected shape, usually a captive portal or a proxy that rewrote it. |
 | **OSV did not return the vulnerability records** | OSV listed vulnerabilities but none of their records could be read. Retry. |
-| **Layer worker failed** | The browser could not start or run the worker that reads layers. Reload; check that the browser is current and that no extension blocks workers. |
+| **The layer worker could not start** (or **Layer worker failed: ...**) | The browser could not load or start the script that reads layers. Every layer fails at once, before any byte arrives. The usual cause is a page left open while a new version was deployed: the script it asks for no longer exists, and a reload fixes it. If it persists, look in the browser's developer tools (Network tab) for the request to `assets/worker-...js`: a proxy, a content filter or an extension may be blocking it. |
 
 ## Problems without a message
 
