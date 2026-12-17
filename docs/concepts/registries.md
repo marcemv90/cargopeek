@@ -60,6 +60,9 @@ request comes from, which is the **gateway's** address, not yours.
 | Syntax highlighting of a preview | 300,000 characters and 3,000 per line, otherwise plain. |
 | Matches counted by the search in a preview | 10,000. |
 | Files tab without confirmation | 500 MB of layers. |
+| Compare tags without confirmation | 500 MB of layers not read yet, the two tags counted together. |
+| File compared between two tags | 256 kB. |
+| Other differing files listed in Compare tags | 1,000. |
 | Changes listed for one layer | 1,000. |
 | Search results in the file list | 500. |
 

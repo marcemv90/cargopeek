@@ -276,3 +276,42 @@ export function buildHints(config: readonly ConfigChange[], env: EnvDiff): Hint[
   }
   return hints;
 }
+
+export interface EnvRow {
+  key: string;
+  name: string;
+  // The new name, for a variable that most likely was renamed.
+  renamedTo: string | null;
+  status: DiffStatus | 'renamed';
+  reason: EnvRename['reason'] | null;
+  towardsFile: boolean;
+  before: string | null;
+  after: string | null;
+  secret: boolean;
+  list: EnvChange['list'];
+}
+
+// The rows to show: a renamed variable is one row, with both names, the others
+// one each.
+export function envRows(diff: EnvDiff): EnvRow[] {
+  const byName = new Map(diff.changes.map((change) => [change.name, change]));
+  const used = new Set<string>();
+  const rows: EnvRow[] = [];
+  for (const r of diff.renames) {
+    const from = byName.get(r.from)!;
+    const to = byName.get(r.to)!;
+    used.add(r.from).add(r.to);
+    rows.push({
+      key: `${r.from}>${r.to}`, name: r.from, renamedTo: r.to, status: 'renamed', reason: r.reason, towardsFile: r.towardsFile,
+      before: from.before, after: to.after, secret: from.secret || to.secret, list: null,
+    });
+  }
+  for (const change of diff.changes) {
+    if (used.has(change.name)) continue;
+    rows.push({
+      key: change.name, name: change.name, renamedTo: null, status: change.status, reason: null, towardsFile: false,
+      before: change.before, after: change.after, secret: change.secret, list: change.list,
+    });
+  }
+  return rows;
+}

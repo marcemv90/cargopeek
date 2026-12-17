@@ -16,6 +16,10 @@ const READABLE = /%(?:3A|2F|40)/g;
 export const imageLink = (ref: string, params: Record<string, string> = {}): string =>
   `/image?${new URLSearchParams({ ref, ...params }).toString().replace(READABLE, decodeURIComponent)}`;
 
+// Two images side by side. `to` is left out to ask for it on the page.
+export const compareLink = (from: string, to: string | null, params: Record<string, string> = {}): string =>
+  `/compare?${new URLSearchParams({ from, ...(to ? { to } : {}), ...params }).toString().replace(READABLE, decodeURIComponent)}`;
+
 // Links to other sites, for the vulnerabilities tab. What an advisory database
 // sends is untrusted too: a link is built from an id that passed a strict
 // pattern, or comes from a URL that is plain http(s) and carries no login.

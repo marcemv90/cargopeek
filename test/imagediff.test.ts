@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { snapshot } from '../src/lib/compare';
 import { mergeLayers } from '../src/lib/fs';
-import { diffImages, followLinks, summarise } from '../src/lib/imagediff';
+import { compareImages, diffImages, fileHints, followLinks, summarise } from '../src/lib/imagediff';
 import type { ImageSide } from '../src/lib/imagediff';
 import { contentHash, indexLayerStream } from '../src/lib/indexer';
 import type { IndexResult } from '../src/lib/protocol';
@@ -154,5 +154,58 @@ describe('diffImages', () => {
     const b = side([await layer({ 'etc/app/app.conf': 'y\n' })], ['b']);
     const { files } = diffImages(a, b, NONE);
     expect(files.map((f) => [f.path, f.status])).toEqual([['etc/app/app.conf', 'added'], ['etc/app/app.conf/inner', 'deleted']]);
+  });
+});
+
+describe('compareImages and fileHints', () => {
+  it('starts from the two configs and says what to look at first', async () => {
+    const a = {
+      layers: [await layer(BASE), await layer({
+        'opt/svc/serve': { content: '#!/bin/sh\nexec "$DB_PASSWORD"\n', mode: EXEC },
+        'usr/local/bin/helper': { content: '#!/bin/sh\n', mode: EXEC },
+        'usr/local/bin/migrate.sh': { content: '#!/bin/sh\necho 1\n', mode: EXEC },
+        'etc/app/app.conf': 'a=1\n',
+      })],
+      digests: ['base', 'a1'],
+      config: { Entrypoint: ['/opt/svc/serve'] },
+    };
+    const b = {
+      layers: [await layer(BASE), await layer({
+        'opt/svc/serve': { content: '#!/bin/sh\nexec "$DB_PASSWORD_FILE"\n', mode: EXEC },
+        'usr/local/bin/helper': { content: '#!/bin/sh\n', mode: 0o644 },
+        'usr/local/bin/migrate.sh': { content: '#!/bin/sh\necho 2\n', mode: EXEC },
+        'etc/app/app.conf': 'a=2\n',
+        'etc/app/extra.conf': 'x=1\n',
+      })],
+      digests: ['base', 'b1'],
+      config: { Entrypoint: ['/opt/svc/serve'] },
+    };
+    const { diff, accounts } = compareImages(a, b);
+    expect(accounts).toHaveLength(2);
+    expect(diff.files.map((f) => [f.path, f.category])).toEqual([
+      ['opt/svc/serve', 'entrypoint'],
+      ['usr/local/bin/helper', 'script'],
+      ['usr/local/bin/migrate.sh', 'script'],
+      ['etc/app/app.conf', 'config'],
+      ['etc/app/extra.conf', 'config'],
+    ]);
+    const hints = fileHints(diff.files).map((h) => [h.severity, h.title]);
+    expect(hints).toEqual([
+      ['warning', '/opt/svc/serve changed'],
+      ['warning', '/usr/local/bin/helper is no longer executable'],
+      ['info', '1 script differs'],
+      ['info', '2 configuration files differ'],
+    ]);
+  });
+
+  it('warns about a script that was removed and says nothing about a config that was', async () => {
+    const a = side([await layer({ 'usr/local/bin/healthcheck.sh': { content: '#!/bin/sh\n', mode: EXEC }, 'etc/app/old.conf': 'x=1\n' })], ['a']);
+    const b = side([await layer({ 'usr/bin/tool': { content: 'x', mode: EXEC } })], ['b']);
+    const hints = fileHints(diffImages(a, b, NONE).files).map((h) => [h.severity, h.title]);
+    expect(hints).toEqual([['warning', '/usr/local/bin/healthcheck.sh was removed'], ['info', '1 configuration file differs']]);
+  });
+
+  it('has no hints when nothing differs', () => {
+    expect(fileHints([])).toEqual([]);
   });
 });

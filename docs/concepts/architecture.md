@@ -44,13 +44,17 @@ Everything else happens in the page:
    is an *index*. It also holds what the package databases of the layer list
    (dpkg, apk, Python and npm packages), the `os-release` text and the secrets
    the scan of the files found (a rule, a line number and a masked sample, never
-   the value; see [Secrets](../usage/secrets.md)). Layers are
+   the value; see [Secrets](../usage/secrets.md)), and a short digest of the
+   small scripts and configuration files that
+   [Compare tags](../usage/compare-tags.md) puts side by side. Layers are
    immutable and named by digest, so the index is cached forever in the browser
    (IndexedDB, database `cargopeek`).
 4. **Merge.** For the Files tab the page applies the indexes in order, honouring
    whiteouts, to get the final filesystem and the per-layer changes. The Compare
    and History tabs replay the same merge to get the filesystem after any layer,
-   which is how they tell what changed between two of them.
+   which is how they tell what changed between two of them. Compare tags merges
+   the layers of two images, read as one list where a shared layer appears once,
+   and compares the two filesystems.
 5. **Preview and diff.** Opening a file downloads its layer again and extracts
    that one file, up to 1 MB. The Compare and History tabs do the same for each
    version of a file they show, and diff the texts in the page. What was read

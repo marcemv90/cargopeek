@@ -7,7 +7,9 @@ grouped by the base image each comes from, the instructions, the merged
 filesystem, a diff between any two layers, the history of a single file across
 layers, how the environment variables change along the build, file owners, known
 vulnerabilities of the installed packages, secrets left in the environment, the
-build commands and the files, configuration and tags.
+build commands and the files, configuration and tags. Two tags of one image can be
+compared for what breaks a deployment: the entrypoint and command, the
+environment, and the scripts and configuration files.
 
 Vite, React and TypeScript single-page app, plus one stateless function
 (`api/registry.ts`) that proxies registry requests. It runs on Vercel, or as a

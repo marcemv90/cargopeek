@@ -6,11 +6,15 @@
 // may be compared, so a rewrite with the same size is told apart from a copy.
 // A layer both images share (same digest) holds the same entry in both: it is
 // skipped without looking at it.
+import type { Accounts } from './accounts';
+import { snapshot } from './compare';
 import type { FileState } from './compare';
-import { classifyFile, normalise } from './relevance';
+import { mergeLayers } from './fs';
+import type { ContainerConfig } from './image';
+import type { IndexResult } from './protocol';
+import { CATEGORIES, classifyFile, normalise, startPaths } from './relevance';
 import type { Category } from './relevance';
-import { CATEGORIES } from './relevance';
-import type { DiffStatus } from './tagdiff';
+import type { DiffStatus, Hint } from './tagdiff';
 
 export type FileAspect = 'content' | 'mode' | 'owner' | 'type' | 'target';
 
@@ -102,8 +106,9 @@ export function diffImages(a: ImageSide, b: ImageSide, starts: ReadonlySet<strin
     } else {
       status = y ? 'added' : 'deleted';
     }
-    const subject = (y ?? x)!;
-    const category = classifyFile(path, subject.mode, subject.size, entries);
+    // A script that lost its executable bit no longer looks like one, so the
+    // side it came from decides too.
+    const category = (y && classifyFile(path, y.mode, y.size, entries)) || (x && classifyFile(path, x.mode, x.size, entries)) || null;
     if (status === 'modified' && !aspects.length) {
       if (unknown && category) unverified++;
       return;
@@ -139,4 +144,76 @@ export function summarise(files: readonly FileDelta[]): FilesSummary {
     byStatus[file.status]++;
   }
   return { byCategory, byStatus };
+}
+
+// ---------------------------------------------------------------------------
+// The two images together
+
+export interface ImageInput {
+  // The layers, base first, each read.
+  layers: readonly IndexResult[];
+  digests: readonly string[];
+  config: ContainerConfig | undefined;
+}
+
+export interface ImageFiles {
+  diff: FilesDiff;
+  accounts: [Accounts, Accounts];
+}
+
+export function compareImages(a: ImageInput, b: ImageInput): ImageFiles {
+  const merged = [mergeLayers(a.layers), mergeLayers(b.layers)] as const;
+  const starts = new Set([...startPaths(a.config), ...startPaths(b.config)]);
+  const diff = diffImages(
+    { files: snapshot(merged[0].tree), digestOf: (i) => a.digests[i] },
+    { files: snapshot(merged[1].tree), digestOf: (i) => b.digests[i] },
+    starts,
+  );
+  return { diff, accounts: [merged[0].accounts, merged[1].accounts] };
+}
+
+const EXEC = 0o111;
+const names = (files: readonly FileDelta[], limit = 3): string => {
+  const shown = files.slice(0, limit).map((f) => `/${f.path}`).join(', ');
+  return files.length > limit ? `${shown} and ${files.length - limit} more` : shown;
+};
+
+// What to look at first among the files, in plain words.
+export function fileHints(files: readonly FileDelta[]): Hint[] {
+  const hints: Hint[] = [];
+  const scripts: FileDelta[] = [];
+  const configs: FileDelta[] = [];
+  for (const f of files) {
+    const path = `/${f.path}`;
+    const changed = f.aspects.includes('content') || f.aspects.includes('target') || f.aspects.includes('type');
+    if (f.status === 'modified' && f.before && f.after && !(f.before.mode & EXEC) !== !(f.after.mode & EXEC) && f.aspects.includes('mode')) {
+      const lost = !!(f.before.mode & EXEC);
+      hints.push({
+        severity: lost ? 'warning' : 'info', section: 'files',
+        title: `${path} ${lost ? 'is no longer' : 'is now'} executable`,
+        detail: lost ? 'Starting it directly will fail with "permission denied".' : undefined,
+      });
+    }
+    if (f.category === 'entrypoint') {
+      if (f.status === 'deleted') {
+        hints.push({ severity: 'warning', section: 'files', title: `${path} was removed`, detail: 'It is, or looks like, something the image runs when it starts. Anything that calls it will fail.' });
+      } else if (f.status === 'added') {
+        hints.push({ severity: 'info', section: 'files', title: `${path} is new`, detail: 'It is, or looks like, something the image runs when it starts.' });
+      } else if (changed) {
+        hints.push({
+          severity: 'warning', section: 'files', title: `${path} changed`,
+          detail: 'It runs when the container starts, so what it reads (variables, arguments, files) may be different now. Open its diff.',
+        });
+      }
+    } else if (f.category === 'script' && f.status === 'deleted') {
+      hints.push({ severity: 'warning', section: 'files', title: `${path} was removed`, detail: 'Whatever calls it (the entrypoint, a healthcheck, a cron job) will fail.' });
+    } else if (f.category === 'script' && (f.status !== 'modified' || changed)) {
+      scripts.push(f);
+    } else if (f.category === 'config' && (f.status !== 'modified' || changed)) {
+      configs.push(f);
+    }
+  }
+  if (scripts.length) hints.push({ severity: 'info', section: 'files', title: `${scripts.length} ${scripts.length === 1 ? 'script differs' : 'scripts differ'}`, detail: names(scripts) });
+  if (configs.length) hints.push({ severity: 'info', section: 'files', title: `${configs.length} configuration ${configs.length === 1 ? 'file differs' : 'files differ'}`, detail: names(configs) });
+  return hints;
 }

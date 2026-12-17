@@ -1,7 +1,7 @@
-import { CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, LockIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
+import { ArrowSwitchIcon, CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, LockIcon, PackageIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { CompareTab } from '../components/CompareTab';
 import type { CompareView } from '../components/CompareTab';
 import { ConfigTab } from '../components/ConfigTab';
@@ -30,7 +30,7 @@ import type { LoadedImage } from '../lib/load';
 import { DOCKER_HUB, formatRef, parseRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import { fileFindings, scanEnv, scanHistory } from '../lib/secrets';
-import { imageLink } from '../links';
+import { compareLink, imageLink } from '../links';
 import { Home } from './Home';
 
 const TABS = [
@@ -143,6 +143,9 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
           <strong>{image.repo}</strong>
         </h1>
         {image.tag && <span className="label">{image.tag}</span>}
+        <Link className="btn btn-sm title-action" to={compareLink(ref, null, platform && platforms.length > 1 ? { platform: platformName(platform.platform) } : {})}>
+          <ArrowSwitchIcon size={16} /> Compare with another tag
+        </Link>
       </div>
       <div className="image-meta">
         {platforms.length > 1 && platform ? (

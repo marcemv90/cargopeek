@@ -61,6 +61,7 @@ static host does not see which images you look at.
 | [Secrets](secrets.md) | Find tokens, passwords and private keys left in the environment, the build commands and the files. |
 | [Config](config.md) | Read entrypoint, user, ports and the rest of the runtime configuration. |
 | [Tags](tags.md) | Find a tag among thousands. |
+| [Compare tags](compare-tags.md) | See what a new tag changes in the entrypoint, the environment, the scripts and the configuration. |
 
 ## Theme
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildHints, diffConfig, diffEnv, findRenames } from '../src/lib/tagdiff';
+import { buildHints, diffConfig, diffEnv, envRows, findRenames } from '../src/lib/tagdiff';
 
 const map = (...entries: [string, string][]) => new Map(entries);
 
@@ -167,5 +167,21 @@ describe('buildHints', () => {
   it('reports volumes and ports', () => {
     const hints = hintsFor({ ExposedPorts: { '80/tcp': {} } }, { Volumes: { '/data': {} } });
     expect(hints.map((h) => h.title)).toEqual(['Port 80/tcp is no longer exposed', '/data is now a volume']);
+  });
+});
+
+describe('envRows', () => {
+  it('puts a rename on one row, then the rest by name', () => {
+    const rows = envRows(diffEnv(
+      ['MYSQL_PASSWORD=secret', 'OLD=1', 'KEEP=1', 'CHANGED=a'],
+      ['MYSQL_PASSWORD_FILE=/run/secrets/p', 'NEW=1', 'KEEP=1', 'CHANGED=b'],
+    ));
+    expect(rows.map((r) => [r.name, r.renamedTo, r.status, r.before, r.after])).toEqual([
+      ['MYSQL_PASSWORD', 'MYSQL_PASSWORD_FILE', 'renamed', 'secret', '/run/secrets/p'],
+      ['CHANGED', null, 'modified', 'a', 'b'],
+      ['NEW', null, 'added', null, '1'],
+      ['OLD', null, 'deleted', '1', null],
+    ]);
+    expect(rows[0]).toMatchObject({ reason: 'file', towardsFile: true, secret: true });
   });
 });

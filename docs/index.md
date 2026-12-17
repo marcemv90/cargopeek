@@ -63,6 +63,12 @@ tags of the repository. Nothing to install, no account, no Docker daemon.
     Thousands of tags sorted by version, filtered by variant, with machine-made
     tags (commit ids, signatures) out of the way.
 
+- **[Compare tags](usage/compare-tags.md)**
+
+    What a new tag changes that can break a deployment: the entrypoint and
+    command, the environment (a password that became `_FILE`), the scripts and
+    the configuration files.
+
 </div>
 
 ## Why it exists

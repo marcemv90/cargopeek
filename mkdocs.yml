@@ -86,6 +86,7 @@ nav:
       - Secrets: usage/secrets.md
       - Config: usage/config.md
       - Tags: usage/tags.md
+      - Compare tags: usage/compare-tags.md
   - How it works:
       - Architecture: concepts/architecture.md
       - Registries and limits: concepts/registries.md

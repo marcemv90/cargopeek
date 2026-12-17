@@ -73,24 +73,36 @@ No emojis.
   headers in preview. It imports the gateway, so editing it restarts the dev
   server.
 - `src/main.tsx`, `src/App.tsx`: entry and routes (`HashRouter`: `#/` and
-  `#/image?ref=...&platform=...`).
+  `#/image?ref=...&platform=...` and `#/compare?from=...&to=...&platform=...`).
 - `src/pages/`: `Home`, `ImagePage` (loads the image, owns the tab, Files,
-  Compare and History view state, creates the layer store shared by the tabs).
+  Compare and History view state, creates the layer store shared by the tabs,
+  and draws the `LoadProgress` card above the tabs while any layer is queued or
+  loading), `ComparePage` (two tags: loads both images, one store for both,
+  composes the sections).
 - `src/components/`: `SearchForm`, `LayersTab` (timeline, what each layer
   adds), `FilesTab` (+ `LoadProgress`, `CargoScene`), `FilePreview` (the file viewer window: header, search bar, marks; `CodeView` draws the text, the numbers and the marks), `CompareTab` (two layers,
   list of changes, diff dialog), `HistoryTab` (path search, timeline of one
   path), `FileDiff` (headers and line diff of one path, shared by both),
-  `LayersGate` (loading card, size warning and retry until every layer is read;
-  Files, Compare and History render inside it), `layerOptions` (menu rows for
+  `LayersGate` (size warning and retry until every layer is read; Files,
+  Compare and History render inside it; the progress card is the page's, not
+  the gate's), `layerOptions` (menu rows for
   picking a layer), `EnvTab` (variables and how each changed, no layers
   needed), `VulnerabilitiesTab`, `SecretsTab` (environment and history findings
   at once, file findings once `LayersGate` has every layer, through its
   `partial` prop), `LayerLink` (the button that opens a layer in Files),
-  `ConfigTab`, `TagsTab`, `op.ts` (colour group of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
+  `ConfigTab`, `TagsTab`, `TagPicker` (modal to pick the tag to compare with),
+  `TagSections` (what to check, the two images, how they start, the environment:
+  no layers needed), `TagFiles` (entrypoint, scripts and configuration that
+  differ, inside a `LayersGate`; the diff window is `FileDiff` with the second
+  version in the other image), `op.ts` (colour group of a Dockerfile instruction). `ui/`: `SelectMenu` (accessible
   dropdown, replaces native selects), `Modal` (the `<dialog>` of the file viewer and
   of the Compare diff: focus trap, Escape, click outside to close), `ProgressBar`, `CopyButton`, `ThemeMenu`.
 - `src/hooks/`: `useLayerStore` (one `LayerStore` per image, via
-  `useSyncExternalStore`), `useBaseImages` (names the base image of each run of
+  `useSyncExternalStore`; `useUnitStore` is the same for a list of
+  `{ image, layer }`, which is what the tag comparison feeds it), `useTagList`
+  (the tag pages of a repository, shared by `TagsTab` and `TagPicker`),
+  `useDelayed` (true once something has been on for a while: keeps the progress
+  card from flashing for a cached layer), `useBaseImages` (names the base image of each run of
   layers, in the background), `useThroughput` (download speed), `useVulnScan`
   (asks for the layers, builds the inventory, runs the OSV scan).
 - `src/lib/`: framework-free logic: `ref` (parse references), `image`
@@ -105,6 +117,12 @@ No emojis.
   `env` (ENV steps replayed into variables with their history), `bases`
   (candidate repositories, prefix search by blob existence, groups of layers,
   where each step goes),
+  Tag comparison: `tagdiff` (config diff, environment diff with rename
+  detection, plain-words hints), `relevance` (which files matter: entrypoint,
+  script, configuration; the paths an image starts; the variables a script
+  reads), `imagediff` (what differs among those files between two merged
+  filesystems, and the file hints), `pair` (the layers of two images as one list,
+  a shared layer once).
   `summary` (what one layer writes), `compare` (filesystem after any layer,
   changes between two layers, history of one path, path index and search),
   `diff` (Myers line diff into unified hunks), `contents` (text of a file in a
@@ -196,6 +214,13 @@ No emojis.
   one place that shows a value is `FilePreview`, opened on purpose by the user.
   Test fixtures build every token from pieces (`j('gh', 'p_', ...)`), or the
   push is flagged by secret scanning.
+- Tag comparison: the index keeps a 96 bit SHA-256 of the small files that may be
+  compared (`wantsHash`: configuration, scripts, small executables outside the
+  distribution directories, up to 256 kB), never their content. A digest of a
+  whole file cannot give back a secret inside it. The contents shown in the diff
+  window are read again from the layer on demand, as in the Compare tab, and
+  rendered as text. Everything is computed in the browser and no request is new:
+  two images of the same registry go through the same gateway.
 - The self-hosted server serves GET and HEAD only, no dotfiles, no traversal,
   and sends the same headers as `vercel.json` on every response. Keep it free
   of runtime dependencies (`dist-server/index.js` imports only Node built-ins).
@@ -240,8 +265,9 @@ No emojis.
   then read again.
 - The IndexedDB database is at version 2 (`src/lib/cache.ts`, stores `layers` and
   `vulns`); an old tab holding version 1 blocks the upgrade, which then runs
-  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 5 (the
-  index gained `osRelease` and `packages`, then `secrets`; 5 is a rule fix).
+  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 6 (the
+  index gained `osRelease` and `packages`, then `secrets`; 5 is a rule fix; 6 added
+  the `hash` of the files that tag comparison needs, on the entry).
 - Vulnerabilities: the scan is never automatic, because it reads every layer and
   sends package names to a third party. Package lists are per file (`path`): a
   later layer that writes the same path replaces it, a whiteout or an opaque
@@ -321,8 +347,11 @@ No emojis.
   that deleted it.
 - `LayersGate` mounts its content the first time its tab is shown and keeps it,
   so the merge or the path index is not computed for a tab nobody opened. Each
-  tab has its own "load files" confirmation state; once layers are queued or
-  loading, the progress card shows in all of them.
+  tab has its own "load files" confirmation state. The progress card is drawn
+  by the page, above the tabs, whenever any layer is queued or loading, whichever
+  tab asked (the Layers timeline, the scan, a gate): the gates only show the retry
+  and the size warning. It waits 300 ms (`useDelayed`) so a layer from the cache
+  does not push the page down and back up.
 - Layers carry numeric uid and gid, and usually no names. Names come from the
   last `/etc/passwd` and `/etc/group` any layer wrote, read by the worker while
   indexing. In the Layers tab that is best effort: names appear once a layer
@@ -356,6 +385,28 @@ No emojis.
   step is shown as `default` (event with `step: null`). `looksSecret` is a guess
   from the name only, and ignores names that point at a credential
   (`*_FILE`, `*_PATH`, `*_CONFIG`...) and empty values.
+- Tag comparison (`ComparePage`): the page loads image A, then image B on A's
+  platform, and reads both through one `LayerStore` over `pairLayers` (layers
+  deduplicated by digest, so the shared base is read once; the unit keeps an
+  image whose repository holds the blob). Every per-image array (`owners`, the
+  layers handed to `mergeLayers`, the digests for `digestOf`) follows the
+  image's own owner order, which is what `FsNode.layer` indexes, so `FileDiff`
+  gets `owners` for the first image and `afterOwners` for the second. Same layer
+  digest in both images means the same entry, skipped; otherwise a file differs
+  when its hash differs, or its size when one side has no hash. A file with the
+  same size and no hash on a side is counted as `unverified`, not reported.
+  `classifyFile` is by path, mode and size only (it also runs in the indexer, which
+  does not know the config): the entrypoint category adds the paths of the
+  Entrypoint and Cmd of both images (`startPaths`, a bare name is looked up in
+  the usual `bin` directories) and the targets of the links among them
+  (`followLinks`, because `/entrypoint.sh` is often a link). A script that lost
+  its executable bit no longer looks like one, so `diffImages` classifies by
+  either side. Environment renames are a guess (`findRenames`: `_FILE` suffix
+  first, then the same value with a shared word or a long unique value, then
+  names sharing most words) and each name takes part in one pair. `envReferences`
+  reads names from text (`$NAME`, quoted `'NAME'`, `process.env`, `os.environ`,
+  `getenv`...) and leaves out shell variables. A tag that does not exist gives
+  the registry's 404 as an error box and a console line: not a bug.
 - Tags: a registry can hold thousands of machine-made tags (commit ids such as
   `amd64-3f9c...`, cosign `sha256-....sig`). `distroless/static-debian12` has
   18,471 tags, 24 of them real. They are hidden behind a toggle (`classifyTag`
@@ -631,6 +682,39 @@ File viewer (v0.2, seventh slice):
 - Not done: marking lines with the keyboard, a link that opens the file with its
   lines marked, word wrap, a regular expression search, the diff with colours.
 
+Tag comparison, progress card and theme menu (v0.2, eighth slice):
+- What it does: `#/compare` puts two tags of one repository side by side: a box
+  of plain-words things to check (entrypoint, command, user, variable renamed or
+  moved to a file, volume, port, removed script...), the two images, how they
+  start, the environment (renames such as `MYSQL_PASSWORD` to
+  `MYSQL_PASSWORD_FILE` on one row) and the entrypoint, scripts and configuration
+  that differ, each with a diff window that also lists the variables the script
+  now mentions. Entry points: a button on the image page and **Compare** on each
+  tag row. Swap, change either tag, type a tag or a reference. Docs:
+  `docs/usage/compare-tags.md`.
+- Also in this slice: the progress card and animation now show above every tab
+  while layers download (it was only inside the tabs that need layers), and the
+  theme menu text is readable in the light theme (the panel inherited the light
+  text of the dark header).
+- Verified in the sandbox: typecheck, 332 unit tests (config diff, rename
+  detection, hints, relevance by path, start paths, variables read, pairing of
+  layers, and the indexer and the file diff over real `tar` layers), docs strict
+  build, and in Chromium with the production CSP (no violations) and in dev
+  (StrictMode) on a made-up registry with two tags of `demo/db` (a password that
+  became a file, a changed entrypoint script, a config added, a script removed):
+  the shared base layer is requested once, swap, change, an unknown tag, the same
+  image under two tags, the Compare link of the Tags tab, the diff window, the
+  progress card while layers download slowly, light, dark and 390 px.
+  Regression of the image page tabs (Files, Compare, Secrets, History, scan
+  button) on the same image after the index change.
+- Not verified: real images (the sandbox reaches no Docker Hub: 429), a very large
+  pair of tags (several hundred MB), how the rename guess behaves on a big
+  environment, Firefox and Safari.
+- Not done: the build steps of the two tags, the variables the changed scripts read
+  gathered in one list (they are in each diff window), a link that opens one file
+  of the comparison, more than two tags, screenshots of the page in the docs
+  (`scripts/docs-screenshots.mjs` needs a machine with internet).
+
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
   sandbox proxy only passes HTTPS on port 443 (connection reset on 4567).
@@ -662,8 +746,9 @@ Findings from the real-registry runs:
    and component), "resolved by a later layer" is not; an off switch or another
    OSV URL for self-hosted instances on closed networks.
 2. Secrets: entropy next to a name that hints at one, archives (`.jar`, `.zip`),
-   custom rules and an allow list. Dependencies tab, tag comparison (the diff view of Compare can be reused),
-   wasted space.
+   custom rules and an allow list. Dependencies tab, wasted space. Tag
+   comparison is done (see Status); next for it: the build steps, a deep link to
+   one file, and the variables of every changed script in one place.
 3. Local `docker save` tar upload (no gateway needed).
 4. Later: base images by tag (the layers cannot tell `python:3.11` from
    `python:3.12`; the manifest list of each candidate tag could), more
