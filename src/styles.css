@@ -873,3 +873,14 @@ dialog.picker-dialog { width: min(520px, calc(100vw - 32px)); height: min(calc(1
 .picker-body .tag-row { padding: 0; }
 .picker-body .status, .picker-body .list-note, .picker-body .error-box, .picker-body .empty { margin: 12px 16px; }
 .picker-foot { margin: 0; padding: 8px 16px; border-top: 1px solid var(--borderColor-muted); }
+
+/* Packages */
+
+.pkg-table { min-width: 760px; }
+.pkg-table td { vertical-align: top; }
+.pkg-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pkg-name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.pkg-sub { display: block; color: var(--fgColor-muted); font-size: 12px; }
+.pkg-version code { overflow-wrap: anywhere; }
+.pkg-license { max-width: 220px; font-size: 12px; overflow-wrap: anywhere; }
+.pkg-layer { max-width: 300px; }
