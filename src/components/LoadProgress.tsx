@@ -23,14 +23,18 @@ export function LoadProgress({ owners, states }: { owners: OwnerStep[]; states: 
   return (
     <section className="loadcard" aria-live="polite" aria-label="Reading layers">
       <div className="loadcard-head">
-        <CargoScene />
-        <div className="loadcard-info">
+        <div className="loadcard-stage">
           <div className="loadcard-title">
             <DownloadIcon size={20} />
             <h2>Reading layers</h2>
+            {/* The picture shows the percentage on wide screens. */}
             <span className="loadcard-pct">{Math.floor(percent)}%</span>
           </div>
-          <ProgressBar size="lg" active percent={percent} label="Overall progress" />
+          <CargoScene percent={percent} />
+          {/* On wide screens the belt is the bar and this one is only for assistive technology. */}
+          <div className="loadcard-bar">
+            <ProgressBar size="lg" active percent={percent} label="Overall progress" />
+          </div>
           <div className="loadcard-stats">
             <span><strong>{formatSize(received)}</strong> of {formatSize(total)}</span>
             <span><strong>{done}</strong> of {owners.length} layers</span>

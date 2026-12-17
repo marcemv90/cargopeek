@@ -9,8 +9,9 @@ export const SCENE = {
   height: 168,
   // Scale of a layer, which is 52.7 units wide in the icon.
   scale: 0.85,
-  // Top of the belts, and of the floor under them.
+  // Top of the belts, how thick they are, and the top of the floor under them.
   ground: 142,
+  beltHeight: 11,
   floor: 158,
   // Where the container arrives and is taken apart, and where it is built again.
   dockX: 118,
@@ -80,6 +81,32 @@ export const CABLE_MAX = SCENE.cableMin + hookDrop(0);
 // Where the posts under the belts stand.
 export const POSTS: readonly number[] = [2, SCENE.feederEnd - 50, SCENE.beltStart + 40];
 
+// The operator's cab: a round window on the jib, against the mast, where the
+// progress is written. Its centre is on the bottom chord of the jib.
+export const CAB = { cx: SCENE.mastX + 8 + 17, cy: PIVOT_Y - 7, r: 17, ring: 14.2 } as const;
+
+// The progress of the work, drawn along the lower lip of the two belts: a groove
+// that the progress fills from left to right, first the feeder and then the belt
+// that carries the finished container away. `x` and `length` are in picture
+// units, short of both ends so the rounded end of a belt stays clear.
+const RAIL_MARGIN = 6;
+export const RAIL = {
+  y: SCENE.ground + 6.3,
+  height: 3.6,
+  feeder: { x: RAIL_MARGIN, length: SCENE.feederEnd - 2 * RAIL_MARGIN },
+  exit: { x: SCENE.beltStart + RAIL_MARGIN, length: SCENE.width - SCENE.beltStart - 2 * RAIL_MARGIN },
+} as const;
+
+// How much of each stretch of the rail a percentage fills, from 0 to 1. The two
+// stretches are one bar: the feeder fills first, with the gap between them
+// counting for nothing.
+export function railFill(percent: number): { feeder: number; exit: number } {
+  const share = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0)) / 100;
+  const filled = share * (RAIL.feeder.length + RAIL.exit.length);
+  const part = (length: number, from: number) => Math.max(0, Math.min(1, (filled - from) / length));
+  return { feeder: part(RAIL.feeder.length, 0), exit: part(RAIL.exit.length, RAIL.feeder.length) };
+}
+
 export interface CraneDrawing {
   // Every line of the frame, as one path.
   lines: string;
@@ -117,9 +144,7 @@ export function crane(): CraneDrawing {
   ].join('');
   return {
     lines,
-    boxes: [
-      [x0 + 2, jibBottom + 2, 18, 15],
-      [mastX + 8, jibTop - 1, 16, 11],
-    ],
+    // The counterweight. The cab is round and drawn on top (CAB).
+    boxes: [[x0 + 2, jibBottom + 2, 18, 15]],
   };
 }

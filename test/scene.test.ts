@@ -3,11 +3,12 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CargoScene } from '../src/components/CargoScene';
-import { CABLE_MAX, DASH_PERIOD, HOOK_UP, PIVOT_Y, POSTS, SCENE, SLING_HEIGHT, crane, hookDrop, layerY } from '../src/lib/scene';
+import { CAB, CABLE_MAX, DASH_PERIOD, HOOK_UP, PIVOT_Y, POSTS, RAIL, SCENE, SLING_HEIGHT, crane, hookDrop, layerY, railFill } from '../src/lib/scene';
 import { sceneCss, timeline, tracks } from '../src/lib/scene-css';
 
 const css = sceneCss();
-const markup = renderToStaticMarkup(createElement(CargoScene));
+const draw = (percent: number) => renderToStaticMarkup(createElement(CargoScene, { percent }));
+const markup = draw(0);
 const blocks = [...css.matchAll(/@keyframes (cs-\w+) \{\n([\s\S]*?)\n\}/g)].map((m) => ({ name: m[1], lines: m[2].split('\n') }));
 
 describe('scene.css', () => {
@@ -58,9 +59,29 @@ describe('CargoScene', () => {
     for (const name of defined) expect(css, name).toContain(`.${name} { animation-name: ${name}; }`);
   });
 
-  it('is decorative and styled by classes only, which the CSP allows', () => {
+  it('is hidden from assistive technology and styled by classes, with a computed number as the only style', () => {
     expect(markup).toContain('aria-hidden="true"');
-    expect(markup).not.toMatch(/\sstyle=|<style|<script|href=|<image|foreignObject/);
+    expect(markup).not.toMatch(/<style|<script|href=|<image|foreignObject/);
+    // Only the rail and the ring take a style, and it is one number.
+    const styles = [...draw(37).matchAll(/\sstyle="([^"]*)"/g)].map((m) => m[1]);
+    expect(styles.length).toBeGreaterThan(0);
+    for (const style of styles) expect(style).toMatch(/^(transform:scaleX\(\d+(\.\d+)?\)|stroke-dashoffset:\d+(\.\d+)?)$/);
+  });
+
+  it('shows the percentage in the cab and fills the rail and the ring by it', () => {
+    expect(draw(0)).toContain('>0%<');
+    expect(draw(84.9)).toContain('>84%<');
+    expect(draw(100)).toContain('>100%<');
+    expect(draw(100)).toContain('cs-cab-text is-full');
+    expect(draw(99)).not.toContain('is-full');
+    // Out of range or not a number never breaks the picture.
+    expect(draw(250)).toContain('>100%<');
+    expect(draw(-5)).toContain('>0%<');
+    expect(draw(Number.NaN)).toContain('>0%<');
+    expect(draw(25)).toContain('stroke-dashoffset:75');
+    expect(draw(100)).toContain('stroke-dashoffset:0');
+    expect(draw(0)).toContain('transform:scaleX(0)');
+    expect(draw(100)).toContain('transform:scaleX(1)');
   });
 
   it('draws what it animates: three layers at the dock, three on the belt, one hook', () => {
@@ -104,6 +125,57 @@ describe('scene geometry', () => {
     const half = 26.34 * s;
     expect(SCENE.dockX - SCENE.arrive + half).toBeLessThan(0);
     expect(SCENE.beltX - half + SCENE.exit).toBeGreaterThan(SCENE.width);
+  });
+});
+
+describe('cab and rail', () => {
+  const [jibTop, jibBottom] = [PIVOT_Y - 17, PIVOT_Y - 7];
+
+  it('puts the cab on the jib, against the mast, clear of the trolley and of the crane\'s ends', () => {
+    expect(CAB.cy).toBeCloseTo(jibBottom);
+    // Starts at the mast and stays inside the picture, above the belts.
+    expect(CAB.cx - CAB.r).toBeGreaterThanOrEqual(SCENE.mastX + 8 - 0.5);
+    expect(CAB.cy - CAB.r).toBeGreaterThan(0);
+    expect(CAB.cy + CAB.r).toBeLessThan(SCENE.ground);
+    // The trolley and the hook move between the dock and the belt, and the container
+    // comes in from the left at the height of the belts, well under the cab.
+    expect(CAB.cx + CAB.r).toBeLessThan(SCENE.dockX - 11 - 10);
+    expect(CAB.cy).toBeGreaterThan(jibTop);
+    // The ring is inside the window and leaves room for the digits.
+    expect(CAB.ring + 1.3).toBeLessThan(CAB.r);
+    // No box of the crane is left where the cab is.
+    for (const [x, , w] of crane().boxes) expect(x + w).toBeLessThan(CAB.cx - CAB.r);
+  });
+
+  it('keeps the rail on the lower lip of both belts, short of their ends', () => {
+    // Under the dashes that move along the middle of the belt (centre at 3.6, 2 wide).
+    expect(RAIL.y).toBeGreaterThanOrEqual(SCENE.ground + 3.6 + 1);
+    expect(RAIL.y + RAIL.height).toBeLessThanOrEqual(SCENE.ground + SCENE.beltHeight - 1);
+    expect(RAIL.feeder.x).toBeGreaterThan(0);
+    expect(RAIL.feeder.x + RAIL.feeder.length).toBeLessThan(SCENE.feederEnd);
+    expect(RAIL.exit.x).toBeGreaterThan(SCENE.beltStart);
+    expect(RAIL.exit.x + RAIL.exit.length).toBeLessThan(SCENE.width);
+  });
+
+  it('fills the feeder first and then the other belt, as one bar', () => {
+    expect(railFill(0)).toEqual({ feeder: 0, exit: 0 });
+    expect(railFill(100)).toEqual({ feeder: 1, exit: 1 });
+    const total = RAIL.feeder.length + RAIL.exit.length;
+    const at = (percent: number) => railFill(percent);
+    expect(at(10).exit).toBe(0);
+    expect(at(10).feeder).toBeCloseTo((0.1 * total) / RAIL.feeder.length);
+    // The feeder is full at its share of the bar, and from there the exit belt fills.
+    const full = (RAIL.feeder.length / total) * 100;
+    expect(at(full).feeder).toBeCloseTo(1);
+    expect(at(full).exit).toBeCloseTo(0);
+    expect(at(full + 10).exit).toBeGreaterThan(0);
+    const [a, b] = [at(40), at(60)];
+    expect(b.feeder + b.exit).toBeGreaterThan(a.feeder + a.exit);
+    // Never outside 0 to 1, whatever it is given.
+    for (const value of [-50, 250, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const r = railFill(value);
+      for (const part of [r.feeder, r.exit]) { expect(part).toBeGreaterThanOrEqual(0); expect(part).toBeLessThanOrEqual(1); }
+    }
   });
 });
 

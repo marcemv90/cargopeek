@@ -1,17 +1,22 @@
 // The picture next to the loading progress: a tower crane takes a grey container
 // apart, one layer at a time, and builds it again on the belt to the right,
 // where the layers have the colours of the application icon. Then the belt
-// carries the container away and the next one arrives. Decorative: the numbers
-// next to it say how far the work is.
+// carries the container away and the next one arrives. The picture is also the
+// progress bar: the belts have a rail that fills from left to right and the
+// operator's cab shows the percentage. It is hidden from assistive technology;
+// the page keeps a real progress bar for them (LoadProgress).
 //
 // The geometry is in lib/scene.ts, the keyframes in scene.css (npm run scene).
 // All of it is CSS, which the strict CSP allows: the attributes below are
 // presentation attributes, not style, and nothing here comes from the registry.
+// The only `style` is a number computed here (the scale of the rail, the offset
+// of the ring), set by React through the CSSOM.
 import { memo } from 'react';
-import { CABLE_MAX, LAYER, PIVOT_Y, POSTS, SCENE, SLING, SLING_HEIGHT, crane, layerY } from '../lib/scene';
+import { CAB, CABLE_MAX, LAYER, PIVOT_Y, POSTS, RAIL, SCENE, SLING, SLING_HEIGHT, crane, layerY, railFill } from '../lib/scene';
 import '../scene.css';
 
-const { width, height, ground, floor, dockX, beltX, feederEnd, beltStart, cableMin } = SCENE;
+const { width, height, ground, beltHeight, floor, dockX, beltX, feederEnd, beltStart, cableMin } = SCENE;
+const clamp = (v: number): number => Math.max(0, Math.min(100, Number.isFinite(v) ? v : 0));
 const frame = crane();
 const levels = [0, 1, 2] as const;
 const animated = (name: string): string => `cs-an cs-${name}`;
@@ -31,20 +36,28 @@ function Layer({ tone }: { tone: 0 | 1 | 2 | 'source' }) {
   );
 }
 
-export const CargoScene = memo(function CargoScene() {
+// The crane, the belts and the floor.
+const Backdrop = memo(function Backdrop() {
   return (
-    <svg className="cargo-scene" viewBox={`0 0 ${width} ${height}`} width={width} height={height} aria-hidden="true" focusable="false">
+    <>
       <g className="cs-crane">
         <path d={frame.lines} />
         {frame.boxes.map(([x, y, w, h]) => <rect key={x} className="cs-solid" x={x} y={y} width={w} height={h} />)}
       </g>
-      <rect className="cs-belt" x={-20} y={ground} width={feederEnd + 20} height={9} rx={4.5} />
-      <rect className="cs-belt" x={beltStart} y={ground} width={width - beltStart + 30} height={9} rx={4.5} />
-      <path className={`cs-mark ${animated('mf')}`} d={`M-10 ${ground + 4.5}H${feederEnd - 8}`} />
-      <path className={`cs-mark ${animated('mb')}`} d={`M${beltStart + 8} ${ground + 4.5}H${width + 20}`} />
+      <rect className="cs-belt" x={-20} y={ground} width={feederEnd + 20} height={beltHeight} rx={beltHeight / 2} />
+      <rect className="cs-belt" x={beltStart} y={ground} width={width - beltStart + 30} height={beltHeight} rx={beltHeight / 2} />
+      <path className={`cs-mark ${animated('mf')}`} d={`M-10 ${ground + 3.6}H${feederEnd - 8}`} />
+      <path className={`cs-mark ${animated('mb')}`} d={`M${beltStart + 8} ${ground + 3.6}H${width + 20}`} />
       <rect className="cs-floor" x={0} y={floor} width={width} height={height - floor} />
-      {POSTS.map((x) => <rect key={x} className="cs-floor" x={x} y={ground + 9} width={4} height={floor - ground - 9} />)}
+      {POSTS.map((x) => <rect key={x} className="cs-floor" x={x} y={ground + beltHeight} width={4} height={floor - ground - beltHeight} />)}
+    </>
+  );
+});
 
+// The layers and what carries them.
+const Load = memo(function Load() {
+  return (
+    <>
       {/* The container waiting at the dock, bottom layer first. */}
       {levels.map((level) => (
         <g key={level} className={animated(`dk${level}`)}>
@@ -79,6 +92,59 @@ export const CargoScene = memo(function CargoScene() {
           </g>
         </g>
       </g>
-    </svg>
+    </>
   );
 });
+
+// Both stretches of the rail: the groove, and the progress filling it. The fill
+// is a full length bar scaled from its left end, so it can slide (a transition on
+// `transform`) and needs no geometry per update. The scale goes through the style
+// property, which the CSP allows for a number we compute.
+function Rail({ percent }: { percent: number }) {
+  const fill = railFill(percent);
+  return (
+    <g>
+      {(['feeder', 'exit'] as const).map((part) => (
+        <g key={part}>
+          <rect className="cs-groove" x={RAIL[part].x} y={RAIL.y} width={RAIL[part].length} height={RAIL.height} rx={RAIL.height / 2} />
+          <rect className="cs-fill" x={RAIL[part].x} y={RAIL.y} width={RAIL[part].length} height={RAIL.height} style={{ transform: `scaleX(${round(fill[part])})` }} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+// The cab: a round window with a ring that fills as the work goes, and the
+// percentage inside.
+function Cab({ percent }: { percent: number }) {
+  const value = clamp(percent);
+  return (
+    <g>
+      <circle className="cs-cab" cx={CAB.cx} cy={CAB.cy} r={CAB.r} />
+      <circle className="cs-ring-track" cx={CAB.cx} cy={CAB.cy} r={CAB.ring} />
+      <circle
+        className="cs-ring"
+        cx={CAB.cx}
+        cy={CAB.cy}
+        r={CAB.ring}
+        pathLength={100}
+        transform={`rotate(-90 ${CAB.cx} ${CAB.cy})`}
+        style={{ strokeDashoffset: round(100 - value) }}
+      />
+      {/* Three digits are set smaller to stay inside the ring. */}
+      <text className={`cs-cab-text${value >= 100 ? ' is-full' : ''}`} x={CAB.cx} y={CAB.cy} dy=".35em">{Math.floor(value)}%</text>
+    </g>
+  );
+}
+
+// `percent` is 0 to 100.
+export function CargoScene({ percent }: { percent: number }) {
+  return (
+    <svg className="cargo-scene" viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">
+      <Backdrop />
+      <Rail percent={percent} />
+      <Load />
+      <Cab percent={percent} />
+    </svg>
+  );
+}
