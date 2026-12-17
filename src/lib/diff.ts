@@ -169,6 +169,101 @@ export function diffText(before: string, after: string, context = 3, maxEdits = 
   return { hunks, added, removed, coarse };
 }
 
+// A piece of a short value. `changed` is the part that the other value does not
+// have: removed on the old side, added on the new one.
+export interface Segment {
+  text: string;
+  changed: boolean;
+}
+
+export interface InlineDiff {
+  before: Segment[];
+  after: Segment[];
+}
+
+// Words (letters, digits, underscore), runs of white space and each other
+// character alone, so `5.2.1` is five tokens and a change in the middle of a
+// version points at that number. A slash goes with the word after it, so a path
+// that came or went (`/opt/bin`) is marked whole and not as `opt/bin:/`.
+const TOKEN = /\s+|\/?\w+|[^\s\w]/g;
+const isWord = (token: string): boolean => /\w/.test(token);
+
+// Joins neighbours of the same kind, and counts an unchanged gap of only
+// punctuation or spaces between two changed pieces as changed, so `a.b` against
+// `x.y` is one mark and not two with a dot between them.
+function tidy(segments: Segment[]): Segment[] {
+  const joined: Segment[] = [];
+  const push = (text: string, changed: boolean) => {
+    const last = joined[joined.length - 1];
+    if (last && last.changed === changed) last.text += text;
+    else joined.push({ text, changed });
+  };
+  for (const s of segments) push(s.text, s.changed);
+  for (let i = 1; i < joined.length - 1; i++) {
+    if (!joined[i].changed && joined[i - 1].changed && joined[i + 1].changed && !isWord(joined[i].text)) joined[i].changed = true;
+  }
+  const out: Segment[] = [];
+  for (const s of joined) {
+    const last = out[out.length - 1];
+    if (last && last.changed === s.changed) last.text += s.text;
+    else out.push({ ...s });
+  }
+  return out;
+}
+
+// What changed inside one short value, for each side. null when marking it
+// would not help: the two have no word in common (the whole value changed),
+// they are the same, or they are too different to compare (see `maxEdits`).
+// Joining the text of the segments of a side gives that side's value back.
+export function inlineDiff(before: string, after: string, maxEdits = 400): InlineDiff | null {
+  if (before === after) return null;
+  const a = before.match(TOKEN) ?? [];
+  const b = after.match(TOKEN) ?? [];
+  const ids = new Map<string, number>();
+  const idOf = (token: string): number => {
+    let id = ids.get(token);
+    if (id === undefined) ids.set(token, (id = ids.size));
+    return id;
+  };
+  const x = a.map(idOf);
+  const y = b.map(idOf);
+
+  let start = 0;
+  while (start < x.length && start < y.length && x[start] === y[start]) start++;
+  let endA = x.length;
+  let endB = y.length;
+  while (endA > start && endB > start && x[endA - 1] === y[endB - 1]) { endA--; endB--; }
+  const middleA = x.slice(start, endA);
+  const middleB = y.slice(start, endB);
+  const ops = middleA.length || middleB.length ? myers(middleA, middleB, maxEdits) : new Uint8Array(0);
+  if (!ops) return null;
+
+  const left: Segment[] = [];
+  const right: Segment[] = [];
+  let sharedWord = false;
+  const same = (token: string) => {
+    if (isWord(token)) sharedWord = true;
+    left.push({ text: token, changed: false });
+    right.push({ text: token, changed: false });
+  };
+  for (let i = 0; i < start; i++) same(a[i]);
+  let i = start;
+  let j = start;
+  for (const op of ops) {
+    if (op === EQUAL) {
+      same(a[i]);
+      i++;
+      j++;
+    } else if (op === DELETE) {
+      left.push({ text: a[i++], changed: true });
+    } else {
+      right.push({ text: b[j++], changed: true });
+    }
+  }
+  for (let k = endA; k < a.length; k++) same(a[k]);
+  return sharedWord ? { before: tidy(left), after: tidy(right) } : null;
+}
+
 // A side with no lines starts at the line before, as in `diff -u`.
 export const hunkHeader = (h: Hunk): string =>
   `@@ -${h.oldCount ? h.oldStart : h.oldStart - 1},${h.oldCount} +${h.newCount ? h.newStart : h.newStart - 1},${h.newCount} @@`;

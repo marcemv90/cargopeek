@@ -98,6 +98,10 @@ test('shows what a change added to a list', () => {
   expect(listDelta('/usr/bin:/bin', '/usr/bin:/sbin')).toEqual({ added: ['/sbin'], removed: ['/bin'] });
   expect(listDelta('a', 'b')).toBeNull();
   expect(listDelta('/a:/b', '/a:/b')).toBeNull();
+  // A colon inside a value is not a list: JVM options, a URL, host:port.
+  expect(listDelta('-Dx=/conf/app', '-Dx=/conf/app -XX:-UseBASE64Intrinsics')).toBeNull();
+  expect(listDelta('http://a:80', 'http://b:80')).toBeNull();
+  expect(listDelta('db:5432', 'db:5433')).toBeNull();
 });
 
 test('flags names that usually hold a credential', () => {

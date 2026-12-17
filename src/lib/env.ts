@@ -171,11 +171,13 @@ export function envAt(vars: readonly EnvVar[], step: number | null): EnvAt[] {
 }
 
 // For a value such as PATH: what a change added and removed, by entry. null for
-// a value that is not a list.
+// a value that is not a list of absolute paths. A colon alone does not make a
+// list: `-XX:-UseBASE64Intrinsics`, a URL or `host:port` have one too.
 export function listDelta(before: string, after: string, separator = ':'): { added: string[]; removed: string[] } | null {
   if (!before.includes(separator) && !after.includes(separator)) return null;
   const a = before.split(separator).filter(Boolean);
   const b = after.split(separator).filter(Boolean);
+  if (![...a, ...b].every((entry) => entry.startsWith('/'))) return null;
   const added = b.filter((entry) => !a.includes(entry));
   const removed = a.filter((entry) => !b.includes(entry));
   return added.length || removed.length ? { added, removed } : null;

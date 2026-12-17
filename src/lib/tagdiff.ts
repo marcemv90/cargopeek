@@ -3,7 +3,9 @@
 // volumes and environment. No layer is read. These are the changes that break a
 // deployment without a word in the release notes: a variable that became the
 // path of a file, an entrypoint that changed, a user that is not root any more.
-import { looksSecret, listDelta } from './env';
+import { inlineDiff } from './diff';
+import type { InlineDiff } from './diff';
+import { looksSecret } from './env';
 import type { ContainerConfig } from './image';
 
 // The words of the Compare tab: a thing is added, deleted or modified.
@@ -91,86 +93,16 @@ export interface EnvChange {
   after: string | null;
   // The name suggests a credential.
   secret: boolean;
-  // For a list such as PATH, what entries came and went.
-  list: { added: string[]; removed: string[] } | null;
-}
-
-export interface EnvRename {
-  from: string;
-  to: string;
-  // `file`: one is the other with `_FILE`, the value moved into a file.
-  // `value`: the same value under a new name. `name`: names that share most of their words.
-  reason: 'file' | 'value' | 'name';
-  // Which way, for `file`: true when the new name is the one that ends in `_FILE`.
-  towardsFile: boolean;
 }
 
 export interface EnvDiff {
   changes: EnvChange[];
-  renames: EnvRename[];
 }
 
 const split = (entry: string): [string, string] => {
   const eq = entry.indexOf('=');
   return eq < 0 ? [entry, ''] : [entry.slice(0, eq), entry.slice(eq + 1)];
 };
-
-// `MYSQL_PASSWORD_FILE` is `MYSQL_PASSWORD` that reads the value from a file, a
-// convention of many official images.
-const FILE_SUFFIX = /(__?FILE|_FILE_PATH)$/;
-const withoutFile = (name: string): string | null => (FILE_SUFFIX.test(name) ? name.replace(FILE_SUFFIX, '') : null);
-
-const words = (name: string): Set<string> => new Set(name.toUpperCase().split(/[_.-]+/).filter(Boolean));
-
-function similarity(a: string, b: string): { shared: number; ratio: number } {
-  const x = words(a);
-  const y = words(b);
-  let shared = 0;
-  for (const word of x) if (y.has(word)) shared++;
-  return { shared, ratio: shared / (x.size + y.size - shared || 1) };
-}
-
-// Pairs a variable that went away with one that appeared and is most likely the
-// same setting under another name. Each name takes part in one pair at most, and
-// the surest signs go first.
-export function findRenames(removed: ReadonlyMap<string, string>, added: ReadonlyMap<string, string>): EnvRename[] {
-  const renames: EnvRename[] = [];
-  const left = new Set(removed.keys());
-  const right = new Set(added.keys());
-  const take = (from: string, to: string, reason: EnvRename['reason'], towardsFile: boolean) => {
-    left.delete(from);
-    right.delete(to);
-    renames.push({ from, to, reason, towardsFile });
-  };
-
-  for (const from of [...left]) {
-    for (const to of [...right]) {
-      if (!left.has(from) || !right.has(to)) continue;
-      if (withoutFile(to) === from) take(from, to, 'file', true);
-      else if (withoutFile(from) === to) take(from, to, 'file', false);
-    }
-  }
-  const uniqueValue = (map: ReadonlyMap<string, string>, value: string) => [...map.values()].filter((v) => v === value).length === 1;
-  for (const from of [...left]) {
-    const value = removed.get(from)!;
-    if (value.length < 3) continue;
-    for (const to of [...right]) {
-      if (!left.has(from) || !right.has(to) || added.get(to) !== value) continue;
-      // A value such as "true" or "8080" is shared by unrelated settings, so it
-      // needs a word in common, or to be long and the only one like it.
-      if (similarity(from, to).shared > 0 || (value.length >= 8 && uniqueValue(removed, value) && uniqueValue(added, value))) take(from, to, 'value', false);
-    }
-  }
-  for (const from of [...left]) {
-    let best: { to: string; ratio: number } | null = null;
-    for (const to of right) {
-      const { shared, ratio } = similarity(from, to);
-      if (shared >= 2 && ratio >= 0.6 && (!best || ratio > best.ratio)) best = { to, ratio };
-    }
-    if (best) take(from, best.to, 'name', false);
-  }
-  return renames;
-}
 
 export function diffEnv(before: readonly string[] | null | undefined, after: readonly string[] | null | undefined): EnvDiff {
   const a = new Map((before ?? []).map(split));
@@ -181,11 +113,9 @@ export function diffEnv(before: readonly string[] | null | undefined, after: rea
     const y = b.get(name) ?? null;
     const s = status(x, y);
     if (!s) continue;
-    changes.push({ name, status: s, before: x, after: y, secret: looksSecret(name, y ?? x ?? ''), list: x !== null && y !== null ? listDelta(x, y) : null });
+    changes.push({ name, status: s, before: x, after: y, secret: looksSecret(name, y ?? x ?? '') });
   }
-  const gone = new Map(changes.filter((c) => c.status === 'deleted').map((c) => [c.name, c.before!]));
-  const came = new Map(changes.filter((c) => c.status === 'added').map((c) => [c.name, c.after!]));
-  return { changes, renames: findRenames(gone, came) };
+  return { changes };
 }
 
 // Two short texts to draw as a line diff under a hint.
@@ -284,38 +214,11 @@ export function buildHints(config: readonly ConfigChange[], env: EnvDiff): Hint[
     hints.push({ severity: 'info', section: 'config', title: 'The stop signal changed', diff: configDiff(c) });
   }
 
-  const renamed = new Set(env.renames.flatMap((r) => [r.from, r.to]));
-  const byName = new Map(env.changes.map((c) => [c.name, c]));
-  for (const r of env.renames) {
-    const diff = { before: envLine(r.from, byName.get(r.from)?.before), after: envLine(r.to, byName.get(r.to)?.after) };
-    if (r.reason === 'file') {
-      hints.push({
-        severity: 'warning', section: 'env',
-        title: r.towardsFile ? `${r.from} became ${r.to}` : `${r.from} became ${r.to}, the other way round`,
-        detail: r.towardsFile
-          ? `${r.to} holds the path of a file that contains the value, instead of the value. Mount a secret or a file there and set ${r.to} in your compose file or manifest.`
-          : `${r.from} was the path of a file, and ${r.to} now takes the value itself.`,
-        diff,
-      });
-    } else {
-      hints.push({
-        severity: 'warning', section: 'env', title: `${r.from} may have been renamed to ${r.to}`,
-        detail: r.reason === 'value' ? 'Both have the same value.' : 'The names share most of their words.',
-        diff,
-      });
-    }
-  }
   for (const c of env.changes) {
-    if (renamed.has(c.name)) continue;
     if (c.status === 'deleted') {
       hints.push({ severity: 'warning', section: 'env', title: `${c.name} is no longer set`, detail: 'If something reads it, set it yourself.', diff: { before: envLine(c.name, c.before), after: '' } });
     } else if (c.status === 'added') {
-      const base = withoutFile(c.name);
-      hints.push({
-        severity: 'info', section: 'env', title: `${c.name} is now set`,
-        detail: base !== null ? `It holds the path of a file that provides ${base}.` : undefined,
-        diff: { before: '', after: envLine(c.name, c.after) },
-      });
+      hints.push({ severity: 'info', section: 'env', title: `${c.name} is now set`, diff: { before: '', after: envLine(c.name, c.after) } });
     }
   }
   return hints;
@@ -324,38 +227,21 @@ export function buildHints(config: readonly ConfigChange[], env: EnvDiff): Hint[
 export interface EnvRow {
   key: string;
   name: string;
-  // The new name, for a variable that most likely was renamed.
-  renamedTo: string | null;
-  status: DiffStatus | 'renamed';
-  reason: EnvRename['reason'] | null;
-  towardsFile: boolean;
+  status: DiffStatus;
   before: string | null;
   after: string | null;
   secret: boolean;
-  list: EnvChange['list'];
+  // What changed inside the value, when both sides have one and they share
+  // something: the parts to mark in each cell. null to show the values as they are.
+  inline: InlineDiff | null;
 }
 
-// The rows to show: a renamed variable is one row, with both names, the others
-// one each.
-export function envRows(diff: EnvDiff): EnvRow[] {
-  const byName = new Map(diff.changes.map((change) => [change.name, change]));
-  const used = new Set<string>();
-  const rows: EnvRow[] = [];
-  for (const r of diff.renames) {
-    const from = byName.get(r.from)!;
-    const to = byName.get(r.to)!;
-    used.add(r.from).add(r.to);
-    rows.push({
-      key: `${r.from}>${r.to}`, name: r.from, renamedTo: r.to, status: 'renamed', reason: r.reason, towardsFile: r.towardsFile,
-      before: from.before, after: to.after, secret: from.secret || to.secret, list: null,
-    });
-  }
-  for (const change of diff.changes) {
-    if (used.has(change.name)) continue;
-    rows.push({
-      key: change.name, name: change.name, renamedTo: null, status: change.status, reason: null, towardsFile: false,
-      before: change.before, after: change.after, secret: change.secret, list: change.list,
-    });
-  }
-  return rows;
-}
+const inlineOf = (before: string | null, after: string | null): InlineDiff | null =>
+  before === null || after === null || before === '' || after === '' ? null : inlineDiff(before, after);
+
+// The rows to show, one per variable, in name order.
+export const envRows = (diff: EnvDiff): EnvRow[] =>
+  diff.changes.map((change) => ({
+    key: change.name, name: change.name, status: change.status, before: change.before, after: change.after,
+    secret: change.secret, inline: inlineOf(change.before, change.after),
+  }));

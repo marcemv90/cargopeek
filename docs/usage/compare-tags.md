@@ -35,7 +35,7 @@ side, warnings first. Wherever there are two texts to compare, the change is
 drawn under the message as a **diff**, in the same style as a file's: the
 entrypoint and the command one argument per line (so you see which argument
 changed), the user, a port, a volume, the healthcheck, and the environment
-variables (`MYSQL_PASSWORD=...` against `MYSQL_PASSWORD_FILE=...`). A hint about
+variables that were removed or added (`NAME=value` lines). A hint about
 one file, such as a changed entrypoint script, has a **View changes** button that
 opens that file's diff.
 
@@ -44,7 +44,6 @@ opens that file's diff.
 | Entrypoint or command | That a compose `entrypoint` and `command`, or a Kubernetes `command` and `args`, may need an update. |
 | User | The files and volumes the old user owned may not be readable by the new one. |
 | A variable that was removed | The line that is gone. Set it yourself if something reads it. |
-| A variable that became a file | `MYSQL_PASSWORD` to `MYSQL_PASSWORD_FILE`: the new one holds the path of a file with the value, so mount a secret or a file and set it. |
 | A volume or port added or removed | What depended on the declaration. |
 | The entrypoint script changed or was removed | Open its diff to see what it reads now. |
 | A script lost its executable bit | Starting it directly fails with "permission denied". |
@@ -53,20 +52,17 @@ opens that file's diff.
 ## Environment variables
 
 Each variable that was added, removed or changed is a row, with its value on
-each side. A `PATH` style list shows which entries came and went.
+each side. In a variable that changed, the part that differs is marked in both
+values: what the old one had and the new one does not, in red on the left, and
+what the new one added, in green on the right. A version number shows only the
+digit that moved, and an option added to `JAVA_OPTS` or an entry added to `PATH`
+shows only that option or entry.
 
-A variable that went away while another appeared is shown as **one renamed
-row**, when they look like the same setting:
-
-- one is the other with a `_FILE` suffix (`_FILE`, `__FILE` or `_FILE_PATH`):
-  "now read from a file", or "now the value itself" the other way round;
-- they have the same value, and a word of the name in common (or the value is
-  long and the only one like it);
-- their names share most of their words.
-
-It is a guess, and says so ("probably renamed"). Names that look like
-credentials carry a **possible secret** label, as in the
-[Environment tab](environment.md).
+A variable is never matched with another one. If `MYSQL_PASSWORD` goes away and
+`MYSQL_PASSWORD_FILE` appears, they are two rows, one deleted and one added: a
+name does not say what the image does with the value, so the comparison does not
+guess that one replaced the other. Names that look like credentials carry a
+**possible secret** label, as in the [Environment tab](environment.md).
 
 ## Scripts and configuration files
 
