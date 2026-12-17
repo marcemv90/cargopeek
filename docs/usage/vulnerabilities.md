@@ -31,6 +31,8 @@ again, is much faster.
 | Debian and Debian-based distroless | `var/lib/dpkg/status`, `var/lib/dpkg/status.d/*` | `Debian:<release>` |
 | Ubuntu | `var/lib/dpkg/status` | `Ubuntu:<release>` (`:LTS` for long-term releases) |
 | Alpine | `lib/apk/db/installed` | `Alpine:v<major>.<minor>` |
+| AlmaLinux, Rocky Linux | the rpm database (see [Packages](packages.md#rpm)) | `AlmaLinux:<major>`, `Rocky Linux:<major>` |
+| Azure Linux (and CBL-Mariner) | the rpm database | `Azure Linux:<major>` |
 | Python | `*.dist-info` and `*.egg-info` folders in `site-packages` and `dist-packages` | `PyPI` |
 | Node.js | `package.json` of every folder in `node_modules` | `npm` |
 
@@ -38,7 +40,10 @@ The release of a system comes from `/etc/os-release` (or `/usr/lib/os-release`).
 For system packages, cargopeek asks about the **source package** and its
 version, which is how the distributions publish their advisories: `libssl3` and
 `openssl` are one component, `openssl`. The packages it comes from are shown next
-to it.
+to it. rpm systems follow the convention each distribution uses in OSV: AlmaLinux
+and Rocky Linux are asked about the binary package and its `epoch:version-release`,
+Azure Linux about the source package and a version without the epoch and the
+dist tag (`.azl3`, `.cm2`).
 
 A package that a later layer removes or replaces is not counted, so the list is
 about the final filesystem of the image. Each component shows the number of the
@@ -48,7 +53,11 @@ first layer that carries that exact version.
 
 The tab says so when it finds something it cannot read:
 
-- **rpm** based systems (Red Hat, Fedora, Rocky, Amazon Linux, SUSE).
+- **rpm** based systems other than AlmaLinux, Rocky Linux and Azure Linux: Red Hat
+  and UBI, Fedora, Amazon Linux, Oracle Linux, SUSE and openSUSE. Their packages
+  are listed in the [Packages tab](packages.md), but OSV has no advisories
+  cargopeek can match for them, and the tab says which were not checked. SUSE
+  images also use the NDB database, which is not read yet.
 - Other distributions and releases OSV has no advisories for.
 - Java archives, Go and Rust binaries, and other language ecosystems.
 - Software that was copied into the image without a package manager.

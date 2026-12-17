@@ -13,12 +13,19 @@ import type { Finding } from './lib/findings';
 // The router decodes both forms, so older links with "%3A" keep working.
 const READABLE = /%(?:3A|2F|40)/g;
 
-export const imageLink = (ref: string, params: Record<string, string> = {}): string =>
-  `/image?${new URLSearchParams({ ref, ...params }).toString().replace(READABLE, decodeURIComponent)}`;
+// The query of a link, as the address bar should show it.
+export const readableQuery = (params: URLSearchParams | Record<string, string>): string =>
+  new URLSearchParams(params).toString().replace(READABLE, decodeURIComponent);
+
+export const imageLink = (ref: string, params: Record<string, string> = {}): string => `/image?${readableQuery({ ref, ...params })}`;
+
+// The same page with other parameters: the view of the image, or of a comparison.
+export const imageQuery = (params: URLSearchParams): string => `/image?${readableQuery(params)}`;
+export const compareQuery = (params: URLSearchParams): string => `/compare?${readableQuery(params)}`;
 
 // Two images side by side. `to` is left out to ask for it on the page.
 export const compareLink = (from: string, to: string | null, params: Record<string, string> = {}): string =>
-  `/compare?${new URLSearchParams({ from, ...(to ? { to } : {}), ...params }).toString().replace(READABLE, decodeURIComponent)}`;
+  `/compare?${readableQuery({ from, ...(to ? { to } : {}), ...params })}`;
 
 // Links to other sites, for the vulnerabilities tab. What an advisory database
 // sends is untrusted too: a link is built from an id that passed a strict

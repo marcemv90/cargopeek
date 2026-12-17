@@ -1,18 +1,24 @@
 // Finds the installed packages of an image from the files layers write: the
-// dpkg and apk databases, Python metadata directories and npm package.json
+// dpkg, apk and rpm databases, Python metadata directories and npm package.json
 // files. Framework-free, so the layer worker and the tests share it.
 
-export type PackageKind = 'deb' | 'apk' | 'pypi' | 'npm';
+export type PackageKind = 'deb' | 'apk' | 'rpm' | 'pypi' | 'npm';
 
 export interface Pkg {
   kind: PackageKind;
   name: string;
+  // For an rpm, `[epoch:]version-release`, as `rpm -q --qf %{EVR}` writes it.
   version: string;
   // Source package and its version, for the OS packages that come from a
   // bigger one (libssl3 is built from openssl). Security advisories of the
   // distributions are written against the source package.
   source?: string;
   sourceVersion?: string;
+  // What the package database says, when it does: the architecture, the
+  // installed size in bytes and the license as the package writes it.
+  arch?: string;
+  size?: number;
+  license?: string;
 }
 
 // One file that lists packages, with what it listed when a layer wrote it. A
@@ -20,15 +26,21 @@ export interface Pkg {
 export interface PackageSource {
   path: string;
   packages: Pkg[];
+  // Set on a database that is there and gave no packages: why, as the end of
+  // "was not read: ...".
+  unsupported?: string;
 }
 
 // Which files the worker reads for packages, and how.
-export type SourceKind = 'dpkg' | 'apk' | 'npm' | 'os-release';
+export type SourceKind = 'dpkg' | 'apk' | 'rpm' | 'npm' | 'os-release';
 
 const DPKG_STATUS = 'var/lib/dpkg/status';
 const DPKG_PARTS = 'var/lib/dpkg/status.d/';
 const APK_DB = 'lib/apk/db/installed';
 const PYTHON_INFO = /^(.*\/)?(?:site|dist)-packages\/[^/]+\.(?:dist|egg)-info(?=\/|$)/;
+// The rpm database: SQLite, Berkeley DB (`Packages`) or SUSE's NDB (`Packages.db`).
+// It lives in /var/lib/rpm, or in /usr/lib/sysimage/rpm where a distribution moved it.
+const RPM_DATABASE = /^(?:var\/lib\/rpm|usr\/lib\/sysimage\/rpm)\/(?:rpmdb\.sqlite|Packages(?:\.db)?)$/;
 const NPM_MANIFEST = /^(?:.*\/)?node_modules\/((?:@[^/]+\/)?[^./][^/]*)\/package\.json$/;
 
 // Files whose content is read. Python packages are named by their directory,
@@ -37,6 +49,7 @@ export function sourceKind(path: string): SourceKind | null {
   if (path === DPKG_STATUS) return 'dpkg';
   if (path.startsWith(DPKG_PARTS) && !path.slice(DPKG_PARTS.length).includes('/') && !path.endsWith('.md5sums')) return 'dpkg';
   if (path === APK_DB) return 'apk';
+  if (RPM_DATABASE.test(path)) return 'rpm';
   if (path === 'etc/os-release' || path === 'usr/lib/os-release') return 'os-release';
   if (NPM_MANIFEST.test(path)) return 'npm';
   return null;
@@ -62,9 +75,13 @@ export function parseNpmManifest(text: string): Pkg | null {
   let json: unknown;
   try { json = JSON.parse(text); } catch { return null; }
   if (typeof json !== 'object' || json === null) return null;
-  const { name, version } = json as { name?: unknown; version?: unknown };
+  const { name, version, license } = json as { name?: unknown; version?: unknown; license?: unknown };
   if (typeof name !== 'string' || !name || typeof version !== 'string' || !version) return null;
-  return { kind: 'npm', name, version };
+  const pkg: Pkg = { kind: 'npm', name, version };
+  // Most write a string ("MIT"); old manifests wrote { type: "MIT" }.
+  const spdx = typeof license === 'string' ? license : typeof (license as { type?: unknown } | null)?.type === 'string' ? (license as { type: string }).type : '';
+  if (spdx) pkg.license = spdx.slice(0, 200);
+  return pkg;
 }
 
 // Debian control files: paragraphs of "Field: value" lines, separated by
@@ -105,6 +122,11 @@ export function parseDpkgStatus(text: string): Pkg[] {
     if (status !== undefined && status.split(/\s+/).at(-1) !== 'installed') continue;
     const { source, sourceVersion } = parseSource(fields.get('Source'));
     const pkg: Pkg = { kind: 'deb', name, version };
+    const arch = fields.get('Architecture');
+    if (arch) pkg.arch = arch;
+    // Installed-Size is in kibibytes.
+    const size = Number(fields.get('Installed-Size'));
+    if (Number.isFinite(size) && size > 0) pkg.size = size * 1024;
     if (source && source !== name) pkg.source = source;
     // A source without a version in brackets has the version of the package.
     if (source) pkg.sourceVersion = sourceVersion ?? version;
@@ -113,26 +135,36 @@ export function parseDpkgStatus(text: string): Pkg[] {
   return out;
 }
 
-// Alpine's database: paragraphs of one-letter fields, P name, V version and
-// o origin (the source package).
+// Alpine's database: paragraphs of one-letter fields, P name, V version, o origin
+// (the source package), A architecture, I installed size and L license.
 export function parseApkInstalled(text: string): Pkg[] {
   const out: Pkg[] = [];
   let name = '';
   let version = '';
   let origin = '';
+  let arch = '';
+  let size = 0;
+  let license = '';
   const flush = () => {
     if (name && version) {
       const pkg: Pkg = { kind: 'apk', name, version };
       if (origin && origin !== name) pkg.source = origin;
+      if (arch) pkg.arch = arch;
+      if (size > 0) pkg.size = size;
+      if (license) pkg.license = license;
       out.push(pkg);
     }
-    name = version = origin = '';
+    name = version = origin = arch = license = '';
+    size = 0;
   };
   for (const line of text.split('\n')) {
     if (!line) flush();
     else if (line.startsWith('P:')) name = line.slice(2).trim();
     else if (line.startsWith('V:')) version = line.slice(2).trim();
     else if (line.startsWith('o:')) origin = line.slice(2).trim();
+    else if (line.startsWith('A:')) arch = line.slice(2).trim();
+    else if (line.startsWith('I:')) size = Number(line.slice(2).trim()) || 0;
+    else if (line.startsWith('L:')) license = line.slice(2).trim();
   }
   flush();
   return out;
@@ -164,7 +196,9 @@ export function parseOsRelease(text: string): OsRelease {
 
 // The OSV ecosystem that publishes advisories for this distribution release,
 // or null when it is not one we know. OSV names them "Debian:12",
-// "Ubuntu:22.04:LTS" and "Alpine:v3.19".
+// "Ubuntu:22.04:LTS", "Alpine:v3.19", "AlmaLinux:9", "Rocky Linux:9" and
+// "Azure Linux:3". Red Hat, SUSE and openSUSE name theirs by product, which a
+// release number does not tell, and Fedora, Amazon Linux and Oracle Linux have none.
 export function osEcosystem(os: OsRelease): string | null {
   const [major, minor] = os.versionId.split('.');
   switch (os.id) {
@@ -174,6 +208,14 @@ export function osEcosystem(os: OsRelease): string | null {
       return major && minor ? `Ubuntu:${major}.${minor}${/\bLTS\b/.test(os.version) ? ':LTS' : ''}` : null;
     case 'alpine':
       return major && minor && /^\d+$/.test(major) && /^\d+$/.test(minor) ? `Alpine:v${major}.${minor}` : null;
+    case 'almalinux':
+      return /^\d+$/.test(major ?? '') ? `AlmaLinux:${major}` : null;
+    case 'rocky':
+      return /^\d+$/.test(major ?? '') ? `Rocky Linux:${major}` : null;
+    // Mariner is Azure Linux 2.
+    case 'azurelinux':
+    case 'mariner':
+      return /^\d+$/.test(major ?? '') ? `Azure Linux:${major}` : null;
     default:
       return null;
   }

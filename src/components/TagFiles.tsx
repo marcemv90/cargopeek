@@ -4,9 +4,7 @@
 import { FileIcon, FileSymlinkFileIcon, SearchIcon, XIcon } from '@primer/octicons-react';
 import { useMemo, useState } from 'react';
 import type { OwnerStep } from '../hooks/useLayerStore';
-import { formatDelta } from '../lib/compare';
-import { formatMode } from '../lib/fs';
-import { formatSize } from '../lib/image';
+import { describeFile } from '../lib/imagediff';
 import type { FileDelta, ImageFiles } from '../lib/imagediff';
 import type { LayerState, LayerStore } from '../lib/layer-store';
 import type { Pair } from '../lib/pair';
@@ -41,23 +39,6 @@ export function TagFiles({ from, to, ownersA, ownersB, pair, store, states, file
       </LayersGate>
     </section>
   );
-}
-
-const ASPECT = { content: 'content', mode: 'permissions', owner: 'owner', type: 'type', target: 'link target' } as const;
-
-function describe(file: FileDelta): string {
-  const subject = file.after ?? file.before;
-  if (!subject) return '';
-  if (file.status !== 'modified') return subject.type === 'symlink' ? `link to ${subject.link ?? ''}` : formatSize(subject.size);
-  return file.aspects
-    .map((aspect) => {
-      if (!file.before || !file.after) return ASPECT[aspect];
-      if (aspect === 'content' && file.before.size !== file.after.size) return `content, ${formatDelta(file.after.size - file.before.size)}`;
-      if (aspect === 'mode') return `permissions ${formatMode(file.before.type, file.before.mode)} to ${formatMode(file.after.type, file.after.mode)}`;
-      if (aspect === 'target') return `link to ${file.after.link ?? ''}`;
-      return ASPECT[aspect];
-    })
-    .join('; ');
 }
 
 interface ListProps {
@@ -119,7 +100,7 @@ function FilesList({ from, to, ownersA, ownersB, files, open, onOpen }: ListProp
                       </span>
                     </td>
                     {!others && <td>{file.category && <span className={`label kind-${file.category}`}>{CATEGORY_LABEL[file.category]}</span>}</td>}
-                    <td className="detail muted" title={describe(file)}>{describe(file)}</td>
+                    <td className="detail muted" title={describeFile(file)}>{describeFile(file)}</td>
                   </tr>
                 ))}
               </tbody>

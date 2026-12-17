@@ -40,9 +40,11 @@ download. If one layer fails, the tab shows its error and a **Retry** button; th
 layers already read are kept.
 
 **The Vulnerabilities tab finds nothing, or fewer than expected.** It only
-checks what it can read from the layers: Debian, Ubuntu and Alpine system
-packages, Python and npm packages. The line above the list says how many
-components were checked and what was skipped, for example an `rpm` based image.
+checks what it can read from the layers: Debian, Ubuntu, Alpine, AlmaLinux,
+Rocky Linux and Azure Linux system packages, Python and npm packages. The line
+above the list says how many components were checked and what was skipped, for
+example an image of Red Hat, Fedora or SUSE (the [Packages tab](usage/packages.md)
+still lists what it has installed).
 An image built `FROM scratch` with a single static binary has no package
 database, so there is nothing to look up. See
 [What is read](usage/vulnerabilities.md#what-is-read).

@@ -1,7 +1,7 @@
 // "Files" tab: merged filesystem and per-layer changes. The layers come from
 // the store shared with the Layers tab, so nothing is downloaded twice.
 import { FileDirectoryFillIcon, FileIcon, FileSymlinkFileIcon, SearchIcon } from '@primer/octicons-react';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import { ownerIds, ownerLabel } from '../lib/accounts';
@@ -9,7 +9,6 @@ import type { Accounts } from '../lib/accounts';
 import { findNode, formatMode, mergeLayers, search } from '../lib/fs';
 import type { Change, DirNode, FsNode } from '../lib/fs';
 import { formatSize } from '../lib/image';
-import type { Layer } from '../lib/image';
 import type { LayerState, LayerStore } from '../lib/layer-store';
 import type { ImageRef } from '../lib/ref';
 import { FilePreview } from './FilePreview';
@@ -25,6 +24,9 @@ export interface FilesView {
   layer: number | null;
   query: string;
   path: string;
+  // The file open in the viewer, in the merged filesystem. In the view so that the
+  // address of the page can name it.
+  file: string | null;
 }
 
 interface Props {
@@ -68,7 +70,11 @@ function FilesBrowser({ image, owners, tree, changes, accounts, view, onView, on
   onView: (view: FilesView) => void;
   onHistory: (path: string) => void;
 }) {
-  const [preview, setPreview] = useState<{ path: string; layer: Layer } | null>(null);
+  // The file named by the view, if it is still a file of the merged filesystem.
+  const preview = useMemo(() => {
+    const node = view.layer === null && view.file !== null ? findNode(tree, view.file) : null;
+    return node?.type === 'file' && owners[node.layer] ? { path: view.file!, layer: owners[node.layer].layer } : null;
+  }, [tree, owners, view.layer, view.file]);
   const parts = view.path.split('/').filter(Boolean);
 
   const options = useMemo<MenuOption[]>(() => layerOptions(owners, [
@@ -111,9 +117,9 @@ function FilesBrowser({ image, owners, tree, changes, accounts, view, onView, on
         </nav>
       )}
       {view.layer === null
-        ? <TreeTable owners={owners} tree={tree} accounts={accounts} view={view} onView={onView} onPreview={(path, node) => setPreview({ path, layer: owners[node.layer].layer })} />
+        ? <TreeTable owners={owners} tree={tree} accounts={accounts} view={view} onView={onView} onPreview={(path) => onView({ ...view, file: path })} />
         : <ChangesTable changes={changes[view.layer]} accounts={accounts} query={view.query} />}
-      {preview && <FilePreview key={preview.path} image={image} layer={preview.layer} path={preview.path} onHistory={onHistory} onClose={() => setPreview(null)} />}
+      {preview && <FilePreview key={preview.path} image={image} layer={preview.layer} path={preview.path} onHistory={onHistory} onClose={() => onView({ ...view, file: null })} />}
     </div>
   );
 }
@@ -145,7 +151,7 @@ function TreeTable({ owners, tree, accounts, view, onView, onPreview }: {
   accounts: Accounts;
   view: FilesView;
   onView: (view: FilesView) => void;
-  onPreview: (path: string, node: FsNode) => void;
+  onPreview: (path: string) => void;
 }) {
   const rows = useMemo(() => {
     if (view.query) return search(tree, view.query).map(({ path, node }) => ({ name: path, path, node }));
@@ -163,7 +169,7 @@ function TreeTable({ owners, tree, accounts, view, onView, onPreview }: {
         const owner = owners[node.layer];
         const open = () => {
           if (node.type === 'dir') onView({ ...view, path, query: '' });
-          else if (node.type === 'file') onPreview(path, node);
+          else if (node.type === 'file') onPreview(path);
         };
         return (
           <tr key={path}>

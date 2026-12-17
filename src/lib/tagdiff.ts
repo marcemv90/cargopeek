@@ -128,7 +128,7 @@ export interface Hint {
   severity: 'warning' | 'info';
   title: string;
   detail?: string;
-  section: 'config' | 'env' | 'files';
+  section: 'config' | 'env' | 'files' | 'packages';
   // What changed, as a diff.
   diff?: HintDiff;
   // The file the hint is about (no leading slash), so the page can open its diff.

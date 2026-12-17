@@ -43,10 +43,19 @@ Once the image loads, the header shows:
 
 ## Share a link
 
-The address of the page contains the image and the platform, for example
-`#/image?ref=nginx:latest&platform=linux/arm64`. Send it to a colleague and
-they open the same view. The part after `#` never leaves the browser, so a
-static host does not see which images you look at.
+The address of the page contains the image, the platform and what you are
+looking at, for example
+`#/image?ref=nginx:latest&platform=linux/arm64&tab=files&layer=3&file=etc/nginx/nginx.conf`.
+Send it to a colleague and they open the same view: the tab, the layer, the
+folder and the file open in the viewer, the two layers of the Compare tab and the
+file whose diff is open, the path of the History tab. The back button and a
+reload keep the view too. The part after `#` never leaves the browser, so a
+static host does not see which images you look at. The link button in the image
+header, next to **Compare with another tag**, copies the address.
+
+A layer is written as the number of its step, the one its badge shows in the
+[Layers tab](layers.md). A link to a layer or a path that the image does not have
+opens the tab without it.
 
 ## Tabs
 
@@ -57,11 +66,12 @@ static host does not see which images you look at.
 | [Compare](compare.md) | See which files change between two layers, and diff them. |
 | [History](history.md) | Follow one file through every layer that changes it. |
 | [Environment](environment.md) | See the environment variables and how each one changed across the build. |
+| [Packages](packages.md) | List what the package managers installed, with versions, sizes and licenses, and download a software bill of materials. |
 | [Vulnerabilities](vulnerabilities.md) | List the known CVEs of the installed packages. |
 | [Secrets](secrets.md) | Find tokens, passwords and private keys left in the environment, the build commands and the files. |
 | [Config](config.md) | Read entrypoint, user, ports and the rest of the runtime configuration. |
 | [Tags](tags.md) | Find a tag among thousands. |
-| [Compare tags](compare-tags.md) | See what a new tag changes in the entrypoint, the environment, the scripts and the configuration. |
+| [Compare tags](compare-tags.md) | See what a new tag changes in the entrypoint, the environment, the packages, the scripts and the configuration. |
 
 ## Theme
 
@@ -74,6 +84,6 @@ browser.
 Opening an image only fetches its manifest and config, a few kilobytes. Layers
 are downloaded when you ask for them: when you open a small step in the Layers
 tab, press **Analyze**, press **Scan for vulnerabilities**, or open a tab that
-needs the files (Files, Compare, History, Secrets). Layers are read once and cached in
+needs the files (Files, Compare, History, Packages, Secrets). Layers are read once and cached in
 the browser, so coming back to the same image is fast. See
 [Architecture](../concepts/architecture.md) for details.

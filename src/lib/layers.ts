@@ -38,8 +38,10 @@ function runWorker<T>(message: Request, onProgress?: ((received: number) => void
 // changes what it finds (the secret findings are kept here). Older records are
 // read again and overwritten (version 1 was a bare list of entries without
 // owners, version 2 had no package lists, version 3 no secrets, version 4 took
-// `${NAME:?message}` of a shell script for a password).
-const CACHE_VERSION = 6;
+// `${NAME:?message}` of a shell script for a password, version 6 kept the hash
+// of the files a tag comparison needs, version 7 reads the rpm databases and
+// keeps the architecture, size and license of each package).
+const CACHE_VERSION = 7;
 interface Cached {
   version: number;
   index: IndexResult;

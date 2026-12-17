@@ -1,7 +1,7 @@
 // What is installed in an image, from the package lists of its layers, grouped
 // the way vulnerability databases name things.
 import { osEcosystem, parseOsRelease } from './packages';
-import type { PackageKind, PackageSource, Pkg } from './packages';
+import type { OsRelease, PackageKind, PackageSource, Pkg } from './packages';
 import type { IndexResult } from './protocol';
 
 // A thing OSV is asked about. For OS packages it is the source package, so
@@ -29,9 +29,6 @@ export interface Inventory {
   // What could not be checked, in words for the user.
   skipped: string[];
 }
-
-// Where the rpm database lives. It is a SQLite or Berkeley DB file we do not read.
-const RPM_DIRS = ['var/lib/rpm/', 'usr/lib/sysimage/rpm/'];
 
 const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
@@ -62,37 +59,88 @@ function applyWhiteouts(sources: Map<string, unknown>, entries: IndexResult['ent
   }
 }
 
-export function buildInventory(layers: readonly IndexResult[]): Inventory {
+// What the layers leave behind once replayed in order: the package lists still on
+// disk, the first layer that had each package, and the release file.
+interface Replay {
+  sources: PackageSource[];
+  firstLayer: Map<string, number>;
+  osRelease: string | null;
+}
+
+const identityOf = (pkg: Pkg) => `${pkg.kind}\0${pkg.name}\0${pkg.version}`;
+
+function replay(layers: readonly IndexResult[]): Replay {
   // The latest content of every file that lists packages, still on disk.
   const sources = new Map<string, PackageSource>();
   const firstLayer = new Map<string, number>();
   let osRelease: string | null = null;
-  let rpm = false;
 
   layers.forEach((layer, index) => {
     applyWhiteouts(sources, layer.entries);
     for (const source of layer.packages ?? []) {
       sources.set(source.path, source);
       for (const pkg of source.packages) {
-        const key = `${pkg.kind}\0${pkg.name}\0${pkg.version}`;
+        const key = identityOf(pkg);
         if (!firstLayer.has(key)) firstLayer.set(key, index);
       }
     }
     osRelease = layer.osRelease ?? osRelease;
-    if (!rpm) rpm = layer.entries.some((e) => e.type === 'file' && RPM_DIRS.some((dir) => e.path.startsWith(dir)));
   });
+  return { sources: [...sources.values()], firstLayer, osRelease };
+}
 
+// The package databases that are in the image but gave no packages, in words.
+const unreadNotices = (sources: readonly PackageSource[]): string[] =>
+  sources.filter((s) => s.unsupported).map((s) => `The rpm database /${s.path} was not read: ${s.unsupported}.`);
+
+// An installed package with where the image gets it from.
+export interface InstalledPackage extends Pkg {
+  // 0-based index of the first layer that has this name and version.
+  layer: number;
+  // The file that lists it: the package database, a Python metadata directory or an
+  // npm package.json. The first one when the same package is listed in several.
+  path: string;
+}
+
+export interface PackageList {
+  packages: InstalledPackage[];
+  os: OsRelease | null;
+  // Package databases that are there and could not be read.
+  notices: string[];
+}
+
+// Everything installed in the final filesystem, each package once.
+export function listPackages(layers: readonly IndexResult[]): PackageList {
+  const { sources, firstLayer, osRelease } = replay(layers);
+  const seen = new Set<string>();
+  const packages: InstalledPackage[] = [];
+  for (const source of sources) {
+    for (const pkg of source.packages) {
+      const key = `${identityOf(pkg)}\0${pkg.arch ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      packages.push({ ...pkg, layer: firstLayer.get(identityOf(pkg)) ?? 0, path: source.path });
+    }
+  }
+  packages.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version) || (a.arch ?? '').localeCompare(b.arch ?? ''));
+  return { packages, os: osRelease === null ? null : parseOsRelease(osRelease), notices: unreadNotices(sources) };
+}
+
+const KIND_NAME: Record<PackageKind, string> = { deb: 'Debian', apk: 'Alpine', rpm: 'rpm', pypi: 'Python', npm: 'npm' };
+
+export function buildInventory(layers: readonly IndexResult[]): Inventory {
+  const { sources, firstLayer, osRelease } = replay(layers);
   const os = osRelease === null ? null : parseOsRelease(osRelease);
   const ecosystem = os ? osEcosystem(os) : null;
-  const skipped: string[] = [];
+  const skipped: string[] = unreadNotices(sources);
   const components = new Map<string, Component>();
   const seen = new Set<string>();
   let total = 0;
   const unchecked = new Set<PackageKind>();
 
-  for (const { packages } of sources.values()) {
+  for (const { packages } of sources) {
     for (const pkg of packages) {
-      const identity = `${pkg.kind}\0${pkg.name}\0${pkg.version}`;
+      const identity = identityOf(pkg);
       if (seen.has(identity)) continue;
       seen.add(identity);
       total++;
@@ -101,8 +149,7 @@ export function buildInventory(layers: readonly IndexResult[]): Inventory {
         unchecked.add(pkg.kind);
         continue;
       }
-      const name = pkg.source ?? pkg.name;
-      const version = pkg.sourceVersion ?? pkg.version;
+      const { name, version } = osvPackage(pkg, target);
       const key = `${target}\0${name}\0${version}`;
       const layer = firstLayer.get(identity) ?? 0;
       const known = components.get(key);
@@ -116,12 +163,11 @@ export function buildInventory(layers: readonly IndexResult[]): Inventory {
   }
 
   if (unchecked.size) {
-    const names = [...unchecked].map((k) => (k === 'deb' ? 'Debian' : 'Alpine')).join(' and ');
-    skipped.push(os?.name
-      ? `${names} packages of ${os.name} are not checked: OSV has no advisories for this release.`
+    const names = [...unchecked].map((k) => KIND_NAME[k]).join(' and ');
+    skipped.unshift(os?.name
+      ? `${names} packages of ${os.name} are not checked: OSV has no advisories cargopeek can match for this release.`
       : `${names} packages are not checked: the image does not say which release it is.`);
   }
-  if (rpm) skipped.push('This image has an rpm database. rpm packages are not supported yet.');
 
   return {
     components: [...components.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version)),
@@ -139,5 +185,25 @@ function ecosystemOf(pkg: Pkg, os: string | null): string | null {
   if (pkg.kind === 'npm') return 'npm';
   if (!os) return null;
   const family = os.split(':')[0];
-  return (pkg.kind === 'deb' ? family === 'Debian' || family === 'Ubuntu' : family === 'Alpine') ? os : null;
+  switch (pkg.kind) {
+    case 'deb':
+      return family === 'Debian' || family === 'Ubuntu' ? os : null;
+    case 'apk':
+      return family === 'Alpine' ? os : null;
+    case 'rpm':
+      return family === 'AlmaLinux' || family === 'Rocky Linux' || family === 'Azure Linux' ? os : null;
+  }
+}
+
+// The name and version an advisory of this ecosystem is written against. Debian and
+// Alpine name the source package. AlmaLinux and Rocky Linux name the rpm that is
+// installed, with its epoch. Azure Linux names the source package and writes the
+// version without epoch and without the release tag (`.azl3`, `.cm2`).
+function osvPackage(pkg: Pkg, ecosystem: string): { name: string; version: string } {
+  if (pkg.kind === 'rpm') {
+    if (!ecosystem.startsWith('Azure Linux')) return { name: pkg.name, version: pkg.version };
+    const version = (pkg.sourceVersion ?? pkg.version).replace(/^\d+:/, '').replace(/\.(?:azl|cm)\d+$/, '');
+    return { name: pkg.source ?? pkg.name, version };
+  }
+  return { name: pkg.source ?? pkg.name, version: pkg.sourceVersion ?? pkg.version };
 }
