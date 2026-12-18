@@ -4,7 +4,7 @@
 import { SearchIcon, TagIcon, XIcon } from '@primer/octicons-react';
 import { useMemo, useState } from 'react';
 import { useTagList } from '../hooks/useTagList';
-import { formatRef, parseRef } from '../lib/ref';
+import { formatRef, parseRef, shortRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import { classifyTag, filterTags, sortTags } from '../lib/tags';
 import { Modal } from './ui/Modal';
@@ -21,11 +21,17 @@ interface Props {
   onClose: () => void;
 }
 
-// What was typed as a reference: a name with `/`, `:` or `@` is a whole
-// reference, anything else is a tag of this repository.
+// What was typed as a reference: a digest alone (`sha256:...`, with or without the `@`) is
+// that build of this repository, a name with `/`, `:` or `@` is a whole reference, anything
+// else is a tag of this repository.
 export function typedRef(image: ImageRef, text: string): string | null {
   const value = text.trim();
   if (!value) return null;
+  // Nobody names an image `sha256`: a cut digest is a mistake, not a repository.
+  if (/^@?sha256:/i.test(value)) {
+    const digest = /^@?(sha256:[a-f0-9]{64})$/i.exec(value);
+    return digest ? formatRef({ ...image, digest: digest[1].toLowerCase() }) : null;
+  }
   if (/[/:@]/.test(value)) return parseRef(value) ? formatRef(parseRef(value)!) : null;
   return /^[\w][\w.-]{0,127}$/.test(value) ? formatRef({ ...image, tag: value, digest: null }) : null;
 }
@@ -55,13 +61,13 @@ export function TagPicker({ image, taken, title, onPick, onClose }: Props) {
           >
             <div className="input-wrap">
               <SearchIcon size={16} />
-              <input className="input" type="search" autoFocus placeholder="Filter tags, or type a tag or a reference" aria-label="Filter tags" value={text} onChange={(e) => setText(e.target.value)} />
+              <input className="input" type="search" autoFocus placeholder="Filter tags, or type a tag, a digest or a reference" aria-label="Filter tags" value={text} onChange={(e) => setText(e.target.value)} />
             </div>
           </form>
           <div className="dialog-body picker-body">
             {typed && !exact && (
               <button className="picker-row picker-typed" onClick={() => { onPick(typed); close(); }}>
-                <TagIcon size={16} /> Compare with <code>{typed}</code>
+                <TagIcon size={16} /> Compare with <code title={typed}>{shortRef(parseRef(typed)!)}</code>
               </button>
             )}
             <ul className="tag-list">

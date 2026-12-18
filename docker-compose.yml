@@ -1,4 +1,4 @@
-# Runs cargopeek on http://localhost:8080. See docs/self-hosting/docker.md.
+# Runs cargopeek on http://localhost:8080. See docs/self-hosting/docker-compose.md.
 services:
   cargopeek:
     image: ghcr.io/marcemv90/cargopeek:latest
@@ -12,6 +12,13 @@ services:
     security_opt: ["no-new-privileges:true"]
     environment:
       PORT: "8080"
+      # Keeps what it reads by digest (layers, configs and manifests) in the volume below, so an
+      # image opened once is not downloaded again. Remove these two lines and the volume to run
+      # without it: the container then writes nothing. See docs/self-hosting/cache.md.
+      CARGOPEEK_CACHE_DIR: /cache
+      # How much to keep, least recently used first out. The default is 10GB.
+      # CARGOPEEK_CACHE_MAX_SIZE: "20GB"
+      #
       # Private registries the gateway may reach, comma separated. Needed for
       # registries on an internal network. See docs/self-hosting/private-registries.md
       # CARGOPEEK_PRIVATE_HOSTS: "registry.corp.example"
@@ -29,5 +36,9 @@ services:
       #
       # A certificate authority of your own, mounted below.
       # NODE_EXTRA_CA_CERTS: /certs/ca.pem
-    # volumes:
-    #   - ./ca.pem:/certs/ca.pem:ro
+    volumes:
+      - cargopeek-cache:/cache
+      # - ./ca.pem:/certs/ca.pem:ro
+
+volumes:
+  cargopeek-cache:

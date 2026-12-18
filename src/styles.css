@@ -1007,6 +1007,8 @@ dialog.picker-dialog { width: min(520px, calc(100vw - 32px)); height: min(calc(1
 .picker-row svg { flex: none; color: var(--fgColor-muted); }
 .picker-row .label { margin-left: auto; }
 .picker-typed { border-bottom: 1px solid var(--borderColor-muted); }
+/* A reference with a registry and a digest is longer than a phone: it breaks instead of being cut. */
+.picker-typed code { min-width: 0; overflow-wrap: anywhere; }
 .picker-body .tag-row { padding: 0; }
 .picker-body .status, .picker-body .list-note, .picker-body .error-box, .picker-body .empty { margin: 12px 16px; }
 .picker-foot { margin: 0; padding: 8px 16px; border-top: 1px solid var(--borderColor-muted); }

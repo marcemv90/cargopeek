@@ -95,6 +95,17 @@ of the page only. What comes next:
   other cloud registries do something similar, so today the operator has to renew the
   setting. Fetching it from the cloud's own API would remove that step.
 
+## The image cache, further
+
+A self-hosted instance can [keep what it reads by digest](self-hosting/cache.md), in a
+folder it is given. What comes next:
+
+- **A list of what is kept,** so the old digest of a tag that was republished can be
+  picked from the page to compare it with the new one, instead of pasting it.
+- **Sharing one folder between replicas,** which needs the servers to know of each
+  other's files and of the total size.
+- **Checking a file when it is read,** for a disk that may corrupt what it holds.
+
 ## Local images
 
 Open a `docker save` tar file from disk, in the browser, with no gateway. Useful

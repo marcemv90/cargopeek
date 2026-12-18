@@ -99,6 +99,8 @@ nav:
   - Self-hosting:
       - Overview: self-hosting/index.md
       - Run with Docker: self-hosting/docker.md
+      - Docker Compose: self-hosting/docker-compose.md
+      - Image cache: self-hosting/cache.md
       - Configuration: self-hosting/configuration.md
       - Private registries: self-hosting/private-registries.md
       - Reverse proxy and TLS: self-hosting/reverse-proxy.md

@@ -104,6 +104,19 @@ storage of the browser, so a private window, a browser that blocks storage or
 **Clear** leaves it empty. An image opened while you were signed in to a registry
 is not listed on purpose, and neither is one that failed to load.
 
+**The image cache is on, but the same image downloads again.** Look at the end of
+the `api blobs` lines in the log: `cache hit` means it came from disk. A tag is
+always asked of the registry (one small request), and so is anything read with an
+account typed in the page, which is never kept. Without `cache hit` for the layers,
+check the startup line `image cache: ...` (it says `off` when
+`CARGOPEEK_CACHE_DIR` is not set) and that the folder is a volume that survives
+a restart. See [Image cache](self-hosting/cache.md).
+
+**The server stops at start with `Cannot write to CARGOPEEK_CACHE_DIR`.** The folder
+cannot be written by the user that runs the server: with `read_only: true` there is
+no volume at that path (`EROFS`), or a folder of the host belongs to another user
+(`EACCES`). See [a folder of the host](self-hosting/cache.md#a-folder-of-the-host).
+
 **Copy buttons do nothing.** The page is served over plain HTTP from a host
 other than `localhost`, and browsers hide the clipboard from such pages. Serve
 it over HTTPS.

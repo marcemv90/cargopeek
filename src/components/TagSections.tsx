@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import type { Segment } from '../lib/diff';
 import { formatSize, platformName } from '../lib/image';
 import type { LoadedImage } from '../lib/load';
-import { formatRef } from '../lib/ref';
+import { formatRef, shortRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import type { ConfigChange, EnvDiff, Hint } from '../lib/tagdiff';
 import { envRows } from '../lib/tagdiff';
@@ -72,7 +72,7 @@ export function Overview({ from, to, a, b, shared }: { from: ImageRef; to: Image
       <div className="scroll">
         <table>
           <thead>
-            <tr><th /><th className="mono">{formatRef(from)}</th><th className="mono">{formatRef(to)}</th></tr>
+            <tr><th /><th className="mono" title={formatRef(from)}>{shortRef(from)}</th><th className="mono" title={formatRef(to)}>{shortRef(to)}</th></tr>
           </thead>
           <tbody>
             {rows.map(([label, x, y]) => (

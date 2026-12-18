@@ -66,6 +66,19 @@ jobs:
           # The gateway answers, and refuses what it must.
           test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8080/api/registry?kind=manifests&registry=localhost:5000&repo=a/b&ref=latest')" = 400
           test "$(docker exec cargopeek id -u)" != 0
-      - name: Show the container log
+          docker logs cargopeek | grep -q 'image cache: off'
+      - name: Smoke test with the image cache
+        run: |
+          # The cache is optional and needs a volume: a new named volume takes the owner of /cache in the image.
+          docker run -d --name cargopeek-cache --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -e CARGOPEEK_CACHE_DIR=/cache -v cargopeek-cache:/cache -p 8081:8080 cargopeek:ci
+          for i in $(seq 1 20); do curl -fsS http://localhost:8081/healthz && break; sleep 1; done
+          curl -fsS http://localhost:8081/healthz
+          docker logs cargopeek-cache | grep -q 'image cache: /cache'
+          # With no volume the root file system is read-only and the server must say so and stop.
+          if docker run --rm --read-only -e CARGOPEEK_CACHE_DIR=/cache cargopeek:ci; then exit 1; fi
+      - name: Show the container logs
         if: always()
-        run: docker logs cargopeek
+        run: |
+          docker logs cargopeek
+          docker logs cargopeek-cache || true

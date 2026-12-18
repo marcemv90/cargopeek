@@ -9,17 +9,21 @@
 // instance can name private registries with CARGOPEEK_PRIVATE_HOSTS (see
 // docs/self-hosting/private-registries.md). Without anything set, a registry is
 // read anonymously unless the person signs in from the page.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import dns from 'node:dns';
 import net from 'node:net';
 import type { IncomingMessage } from 'node:http';
-import { Readable } from 'node:stream';
+import { pipeline, Readable } from 'node:stream';
+import type { Transform } from 'node:stream';
 
 const REPO = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*$/;
 const TAG = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
+// The most a manifest may weigh when it is kept: the limit the OCI specification gives registries.
+const MAX_MANIFEST = 4 * 1024 * 1024;
 const HOST = /^(?=.{1,253}(?::|$))(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*(?::\d{1,5})?$/i;
 
 const ACCEPT = [
@@ -39,6 +43,21 @@ export interface TrustedHost {
   wildcard: boolean;
   port: number;
   http: boolean;
+}
+
+// Somewhere to keep what was read by digest, so it is not downloaded again. Optional:
+// the Vercel deployment has none, and a self-hosted server has one only when the
+// operator sets CARGOPEEK_CACHE_DIR (server/cache.ts holds the implementation, so this
+// file stays free of the file system). A digest names its content, so what is stored
+// under one never goes stale.
+export interface BlobCache {
+  // What is stored for `digest` in `space`, or null.
+  open(space: string, digest: string): Promise<{ stream: Readable; size: number } | null>;
+  // Keeps what passes through while it is sent on. The stream to read the upstream body
+  // through, or null when there is nothing to do (already kept, being kept, too big).
+  // `size` is the Content-Length when the registry gave one. Only what hashes to `digest`
+  // is kept.
+  store(space: string, digest: string, size: number | null): Transform | null;
 }
 
 export interface Policy {
@@ -61,6 +80,9 @@ export interface Policy {
   // Names the page may be served under (the Host header). Empty: any. Set it where
   // the gateway holds credentials, so a page on another name cannot use it.
   hosts: string[];
+  // Keeps manifests and blobs read by digest. Never set from the environment here: the
+  // self-hosted server adds it (CARGOPEEK_CACHE_DIR), so nothing is written anywhere else.
+  cache?: BlobCache;
 }
 
 // What the gateway signs in with at one registry. It is only ever sent to that
@@ -526,6 +548,38 @@ async function hasBlob(url: string, headers: Record<string, string>, scope: Scop
   throw new HttpError(502, `Registry answered ${code}`);
 }
 
+// Which part of the cache a request may use, or null for none. What the page read with an
+// account of its own is one person's: it never goes in, and never comes out. What the
+// gateway read for a private host, or signed in with the operator's account, is kept apart
+// per registry, so it is only ever handed back for that registry. Everything else is public
+// content, read anonymously, and shared.
+export function cacheSpace(scope: Scope, origin: string): string | null {
+  if (scope.credential?.fromRequest) return null;
+  if (scope.credential || scope.internal) return `registry-${createHash('sha256').update(origin).digest('hex').slice(0, 16)}`;
+  return 'public';
+}
+
+// The headers of an answer that has a body. `extra` brings what came with it. `cached` says it
+// came from the cache.
+function answerHeaders(kind: string | null, scope: Scope, immutable: boolean, extra: Record<string, string>, cached = false): Record<string, string> {
+  // Served from the cache the registry was not asked just now, so an account that was set for
+  // it counts as signed in: that is what the entry was read with.
+  const signedIn = scope.credentialed || (cached && scope.credential !== undefined);
+  const out: Record<string, string> = {
+    // Never trust the upstream content type: registry content is untrusted.
+    'content-type': kind === 'blobs' ? 'application/octet-stream' : 'application/json',
+    'content-disposition': 'attachment',
+    // Signed in, nothing goes to a shared cache: it would serve a private image to anyone.
+    'cache-control': signedIn ? signedInCache(scope, immutable ? 86400 : 60) : immutable ? 'public, max-age=86400, s-maxage=31536000' : 'public, s-maxage=60',
+    ...extra,
+  };
+  // The registry is one of the private hosts, or the gateway signed in to read it.
+  // The page uses it to leave things that send something about the image to a third
+  // party for the user to ask for.
+  if (scope.internal || signedIn) out['x-cargopeek-private'] = '1';
+  return out;
+}
+
 export async function handleRequest(request: Request, policy: Policy): Promise<Response> {
   try {
     // Discourages other websites from using this deployment as their proxy.
@@ -555,7 +609,20 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
     const scope: Scope = { policy, internal, credential };
     const headers = { 'user-agent': 'cargopeek', accept: kind === 'manifests' ? ACCEPT : '*/*' };
     if (kind === 'has') return await hasBlob(url, headers, scope);
-    const direct = kind === 'blobs' && params.get('direct') === '1';
+
+    // Something named by its digest never changes, so it may be kept on this server's disk
+    // (when the operator turned that on) and served without asking the registry again. A
+    // tag is never answered from the cache: it may point at something else tomorrow.
+    const ref = params.get('ref') || '';
+    const immutable = (kind === 'blobs' || kind === 'manifests') && DIGEST.test(ref);
+    const space = (immutable || kind === 'manifests') && policy.cache && origin ? cacheSpace(scope, origin) : null;
+    if (space && immutable) {
+      const hit = await policy.cache!.open(space, ref).catch(() => null);
+      if (hit) return new Response(Readable.toWeb(hit.stream) as unknown as ReadableStream, { status: 200, headers: answerHeaders(kind, scope, immutable, { 'content-length': String(hit.size), 'docker-content-digest': ref, 'x-cargopeek-cache': 'hit' }, true) });
+    }
+    // Handing the browser the address of the storage would leave nothing to keep: the
+    // gateway reads the blob itself when it has a place to put it.
+    const direct = kind === 'blobs' && params.get('direct') === '1' && !(space && immutable);
     const res = await registryGet(url, headers, scope, { stopAtRedirect: direct });
     if ('location' in res) return json(200, { location: res.location }, { 'cache-control': 'no-store' });
 
@@ -571,23 +638,29 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
       throw new HttpError(messages[code] ? code : 502, messages[code] || `Registry answered ${code}`, scope.credentialed && scope.credential?.fromRequest && (code === 401 || code === 403) ? 'login' : undefined);
     }
 
-    const immutable = kind === 'blobs' || (params.get('ref') || '').startsWith('sha256:');
-    const out: Record<string, string> = {
-      // Never trust the upstream content type: registry content is untrusted.
-      'content-type': kind === 'blobs' ? 'application/octet-stream' : 'application/json',
-      'content-disposition': 'attachment',
-      // Signed in, nothing goes to a shared cache: it would serve a private image to anyone.
-      'cache-control': scope.credentialed ? signedInCache(scope, immutable ? 86400 : 60) : immutable ? 'public, max-age=86400, s-maxage=31536000' : 'public, s-maxage=60',
-    };
+    const extra: Record<string, string> = {};
     for (const name of ['content-length', 'docker-content-digest', 'link']) {
       const value = res.headers[name];
-      if (value) out[name] = String(value);
+      if (value) extra[name] = String(value);
     }
-    // The registry is one of the private hosts, or the gateway signed in to read it.
-    // The page uses it to leave things that send something about the image to a third
-    // party for the user to ask for.
-    if (internal || scope.credentialed) out['x-cargopeek-private'] = '1';
-    return new Response(Readable.toWeb(res) as unknown as ReadableStream, { status: 200, headers: out });
+    let body: Readable = res;
+    // What is kept, and under which digest. A digest asked for is the name. A manifest read
+    // by tag is kept too, under the digest the registry says it has (checked against the
+    // bytes like any other), so that build can still be opened by digest after the tag moves
+    // on. The tag itself is never answered from the cache.
+    const said = String(res.headers['docker-content-digest'] ?? '');
+    const keepAs = !space ? null : immutable ? ref : DIGEST.test(said) ? said : null;
+    const length = res.headers['content-length'] ? Number(res.headers['content-length']) : null;
+    // A manifest is small. One with no length, or too long, is not worth the risk of filling the disk.
+    const sized = length !== null && Number.isSafeInteger(length) && length >= 0 ? length : null;
+    if (space && immutable) extra['x-cargopeek-cache'] = 'miss';
+    if (keepAs && (kind !== 'manifests' || (sized !== null && sized <= MAX_MANIFEST))) {
+      const keep = policy.cache!.store(space!, keepAs, sized);
+      // The copy on disk is made while the bytes go to the page. If the page goes away, the
+      // upstream download stops and the partial copy is dropped.
+      if (keep) { pipeline(res, keep, () => {}); body = keep; }
+    }
+    return new Response(Readable.toWeb(body) as unknown as ReadableStream, { status: 200, headers: answerHeaders(kind, scope, immutable, extra) });
   } catch (err) {
     const { status, message } = err as Partial<HttpError>;
     if (!status) console.error('gateway:', err);

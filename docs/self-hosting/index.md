@@ -1,8 +1,9 @@
 # Self-hosting
 
 cargopeek ships as one container image. It contains the web application and the
-gateway in a single Node.js process with no runtime dependencies, no database
-and no state on disk.
+gateway in a single Node.js process with no runtime dependencies and no database.
+It keeps nothing on disk unless you turn on the optional
+[image cache](cache.md).
 
 Self-hosting is the right choice when:
 
@@ -49,7 +50,17 @@ docker run --rm -p 8080:8080 \
 
 - **[Run with Docker](docker.md)**
 
-    Image tags, Compose, health checks, logs, upgrades, building from source.
+    Image tags, health checks, logs, upgrades, building from source.
+
+- **[Docker Compose](docker-compose.md)**
+
+    A file to start from, with a volume, secrets, a private certificate
+    authority, a reverse proxy with TLS, limits and upgrades.
+
+- **[Image cache](cache.md)**
+
+    Keep what was read by digest in a volume, so an image opened once is not
+    downloaded again. Optional.
 
 - **[Configuration](configuration.md)**
 
