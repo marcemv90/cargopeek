@@ -13,7 +13,7 @@ const component = (over: Partial<Component> = {}): Component =>
 const record = (over: Partial<VulnRecord> = {}): VulnRecord => ({
   id: 'DEBIAN-CVE-2023-5678', modified: '2024-01-01T00:00:00Z', aliases: ['CVE-2023-5678'], summary: '', details: '', references: [],
   affected: [{ ecosystem: 'Debian:12', name: 'openssl', ranges: [{ type: 'ECOSYSTEM', events: [{ introduced: '0' }, { fixed: '3.0.11-1~deb12u2' }] }] }],
-  withdrawn: false, ...over,
+  withdrawn: false, rating: null, ...over,
 });
 
 test('copies only the fields it knows from an OSV record', () => {
@@ -28,6 +28,8 @@ test('copies only the fields it knows from an OSV record', () => {
     references: [{ type: 'FIX', url: 'https://example.com/fix' }],
     affected: [{ ecosystem: 'npm', name: 'x', ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '1.2.3' }] }] }],
     withdrawn: true,
+    // A vector that is not one is no rating.
+    rating: null,
   });
   expect(parseVuln(null)).toBeNull();
   expect(parseVuln({ summary: 'no id' })).toBeNull();

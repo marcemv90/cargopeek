@@ -19,6 +19,8 @@ application is a static build and the gateway is one serverless function
 - The gateway at `/api/registry`, with the strict, public-only rules. A Vercel
   deployment has no private-network access, so `CARGOPEEK_PRIVATE_HOSTS` has no
   use there; for a private registry, [self-host](self-hosting/index.md).
+  Do not set `CARGOPEEK_REGISTRY_AUTH` on a project that anyone can open:
+  everybody would then read what that account can read.
 - `CARGOPEEK_DISABLE_SEARCH`, `CARGOPEEK_DISABLE_BASES` and
   `CARGOPEEK_DISABLE_VULNS` also work as environment variables of the project,
   if you want to turn the Docker Hub suggestions, the base image lookup or the

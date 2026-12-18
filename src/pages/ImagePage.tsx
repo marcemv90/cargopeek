@@ -1,4 +1,4 @@
-import { ArrowSwitchIcon, CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, LinkIcon, ListUnorderedIcon, LockIcon, PackageIcon, PinIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
+import { ArrowSwitchIcon, CalendarIcon, DiffIcon, EyeIcon, FileDirectoryIcon, GearIcon, HistoryIcon, LinkIcon, ListUnorderedIcon, LockIcon, PackageIcon, PinIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -13,6 +13,7 @@ import type { HistoryView } from '../components/HistoryTab';
 import { LayersTab } from '../components/LayersTab';
 import { LoadError } from '../components/LoadError';
 import { LoadProgress } from '../components/LoadProgress';
+import { Overview } from '../components/Overview';
 import { PackagesTab } from '../components/PackagesTab';
 import { SearchForm } from '../components/SearchForm';
 import { SecretsTab } from '../components/SecretsTab';
@@ -46,6 +47,7 @@ import { Home } from './Home';
 import { plural } from '../lib/plural';
 
 const TAB_INFO: Record<Tab, { label: string; icon: ReactNode }> = {
+  overview: { label: 'Overview', icon: <EyeIcon /> },
   layers: { label: 'Layers', icon: <StackIcon /> },
   files: { label: 'Files', icon: <FileDirectoryIcon /> },
   compare: { label: 'Layer diff', icon: <DiffIcon /> },
@@ -123,9 +125,9 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
   const [params] = useSearchParams();
   const owners = useMemo(() => steps.filter((s): s is OwnerStep => s.layer !== null), [steps]);
   // The view starts from the address, so a link opens what it was copied from.
-  // Without one it starts on the last layer against the one before it.
+  // Without one it starts on the overview, and the layer diff on the last layer against the one before it.
   const defaults = useMemo<ViewState>(() => ({
-    tab: 'layers',
+    tab: 'overview',
     files: { layer: null, path: '', file: null },
     compare: { from: Math.max(0, owners.length - 2), to: Math.max(0, owners.length - 1), open: null },
     history: { path: null },
@@ -167,10 +169,13 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
   const { store, states } = useLayerStore(image, owners);
   // What the config alone shows. The files add theirs once every layer is read.
   const baseSecrets = useMemo(() => [...scanEnv(envVars), ...scanHistory(config.history ?? [], steps)], [envVars, config, steps]);
-  const fileSecrets = useMemo(() => {
+  const fileSecretList = useMemo(() => {
     const ready = states.filter((s) => s.status === 'ready');
-    return states.length > 0 && ready.length === states.length ? fileFindings(ready).length : null;
+    return states.length > 0 && ready.length === states.length ? fileFindings(ready) : null;
   }, [states]);
+  const fileSecrets = fileSecretList?.length ?? null;
+  // What the Overview says about secrets: everything so far, which is all of it once the files are read.
+  const allSecrets = useMemo(() => [...baseSecrets, ...(fileSecretList ?? [])], [baseSecrets, fileSecretList]);
   // What is installed, once every layer is read (the Packages tab asks for them).
   const packages = useMemo(() => {
     const ready = states.filter((s) => s.status === 'ready');
@@ -275,6 +280,24 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
       </div>
       <TabBar tabs={tabItems} value={tab} onChange={(id) => setTab(id as Tab)} ariaLabel="Sections of the image" />
       {reading && <div className="load-global"><LoadProgress owners={owners} states={states} /></div>}
+      <section role="tabpanel" id="panel-overview" aria-label="Overview" hidden={tab !== 'overview'}>
+        <Overview
+          image={image}
+          config={config}
+          steps={steps}
+          owners={owners}
+          store={store}
+          states={states}
+          active={tab === 'overview'}
+          created={created}
+          secrets={allSecrets}
+          filesRead={fileSecretList !== null || owners.length === 0}
+          packages={packages}
+          scan={scan}
+          info={TAB_INFO}
+          onOpen={setTab}
+        />
+      </section>
       <section role="tabpanel" id="panel-layers" aria-label="Layers" hidden={tab !== 'layers'}>
         <LayersTab steps={steps} store={store} states={states} bases={bases} image={image} onOpenLayer={openLayer} />
       </section>

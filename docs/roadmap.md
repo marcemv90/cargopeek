@@ -14,9 +14,10 @@ applications, with the version that fixes each one. What comes next:
   database is not read yet), the group of Java libraries that only a file name
   identifies (Gradle and Ant builds) when it is not a well-known one, Rust
   binaries.
-- **Severity.** Each OSV record can carry a CVSS vector, and GitHub advisories a
-  plain level. Showing it, sorting by it and filtering by it is the most asked-for
-  missing piece of the tab (the filter by package type is done).
+- **Severity, further.** The tab shows, sorts and filters by the [severity](usage/vulnerabilities.md#severity)
+  the advisories give (CVSS 2.0, 3.0 and 3.1 vectors and plain words). Not done: CVSS 4.0
+  vectors, and signals that say how likely an attack is (CISA's list of vulnerabilities
+  known to be exploited, EPSS), which would need a second third party.
 - **Resolved vulnerabilities.** The tab already shows the layer that introduces
   each vulnerability. Marking one as resolved when a later layer upgrades or
   removes the package is still to do.
@@ -46,14 +47,14 @@ and the text files of every layer. What comes next:
 - **Wasted space:** files that a later layer rewrites or deletes but that still
   weigh in the image.
 
-## An overview of the image
+## The overview, further
 
-The image page opens on the Layers tab. The [tag comparison](usage/compare-tags.md)
-opens on an overview instead: what to check, and a card per tab. An image deserves
-the same: how big it is, how many packages and how many of them are vulnerable
-(by severity once that exists), the secrets found, and the things that are worth a
-look in the config (it runs as root, it has no healthcheck, the tag is `latest`,
-a package cache was left in a layer), each card opening its tab.
+The image page opens on an [Overview](usage/overview.md): its size, how it starts, a card
+per tab and a list of things worth a look. What comes next is more observations, as
+long as each one can be read from what the tabs already have: a base image that is
+not the latest of its tag, a file that is world-writable, a `setuid` binary, a large
+file that a later layer deleted, a package manager that was left in a distroless
+image.
 
 ## More ways to take the result away
 
@@ -73,12 +74,20 @@ what people look for when they choose a tag.
 
 ## Private registries
 
-cargopeek reads what a registry serves to anyone. A company that runs it on its own
-network usually has a registry that asks for a login. An operator could give the
-gateway credentials for the registries it trusts (in its environment, never in the
-page), so that the people of that company open images that are private to them
-without a login of their own. It changes the trust model of the gateway, so it
-needs its own design and tests before it is built.
+A self-hosted instance can hold [credentials](self-hosting/private-registries.md#credentials)
+for the registries it trusts (Basic, token, refresh token and static bearer, in its
+environment and never in the page), so the people of a company open its private images
+without a login of their own. What comes next:
+
+- **A sign-in for the instance itself.** The credentials are only as private as the
+  page that uses them, so today the operator puts the page behind their own proxy or
+  single sign-on. A login built into the server would remove that step, and it needs its
+  own design.
+- **Credentials per user,** for a registry whose access depends on who asks, instead of
+  one account for the whole instance.
+- **Short-lived credentials.** AWS ECR hands out a password that lasts twelve hours, and
+  other cloud registries do something similar, so today the operator has to renew the
+  setting. Fetching it from the cloud's own API would remove that step.
 
 ## Local images
 

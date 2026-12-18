@@ -65,7 +65,7 @@ describe('layers of two tags', () => {
 });
 
 const component = (name: string, version = '1.0', ecosystem = 'Maven') => ({ ecosystem, kind: 'maven' as const, name, version, packages: [], layer: 0 });
-const vuln = (id: string, name: string, version = '1.0'): Vuln => ({ id, cve: id, ids: [id], title: id, component: component(name, version), fixedIn: null, advisory: null, fix: null });
+const vuln = (id: string, name: string, version = '1.0'): Vuln => ({ id, cve: id, ids: [id], title: id, component: component(name, version), fixedIn: null, rating: null, advisory: null, fix: null });
 
 describe('vulnerabilities of two tags', () => {
   it('splits what is new, fixed and unchanged, in that order', () => {

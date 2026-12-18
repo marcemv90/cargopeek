@@ -185,8 +185,8 @@ export function EnvSection({ env, same }: { env: EnvDiff; same: number }) {
   );
 }
 
-export interface SummaryItem {
-  tab: CompareTab;
+export interface SummaryItem<T extends string = CompareTab> {
+  tab: T;
   label: string;
   icon: ReactNode;
   // The headline of the section: how much differs, or what it is waiting for.
@@ -196,10 +196,11 @@ export interface SummaryItem {
   pending?: boolean;
 }
 
-// One card for each tab, with how much of it differs. A card opens its tab.
-export function Summary({ items, onOpen }: { items: readonly SummaryItem[]; onOpen: (tab: CompareTab) => void }) {
+// One card for each tab, with how much of it differs (or, on the page of one image, what it
+// holds). A card opens its tab.
+export function Summary<T extends string = CompareTab>({ items, onOpen, label = 'Differences by section' }: { items: readonly SummaryItem<T>[]; onOpen: (tab: T) => void; label?: string }) {
   return (
-    <section aria-label="Differences by section">
+    <section aria-label={label}>
       <ul className="summary-list">
         {items.map((item) => (
           <li key={item.label}>

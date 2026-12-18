@@ -185,8 +185,9 @@ it leaves it **unchanged**, with both versions shown.
 | **Unchanged** | Both have it. |
 
 The first chip, **Differences**, shows what is new and what is fixed. Each row
-keeps the links, and the fix, of the single image tab. The second tag is looked up
-after the first, so most of its records come from the cache.
+keeps the links, the fix and the [severity](vulnerabilities.md#severity) of the single
+image tab, and the Overview card names the worst vulnerability that is new. The
+second tag is looked up after the first, so most of its records come from the cache.
 
 ## Secrets
 

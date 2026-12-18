@@ -13,7 +13,10 @@ Everything below is about keeping that choice safe.
 | --- | --- |
 | A user aims the gateway at an internal service (SSRF). | By default only public HTTPS hosts are allowed. The address that a name resolves to is checked when the connection is made, which also covers DNS rebinding. Loopback, private, link-local, carrier-grade NAT, multicast and other special ranges are refused, as is every IPv6 address that is not global unicast. |
 | A registry sends the gateway to another host (token realm, redirect). | Every token realm and every redirect target goes through the same checks. Redirects are followed up to five times. |
-| A token leaks to another host. | Tokens are anonymous, stay inside the gateway, and are never forwarded to a different host. |
+| A token leaks to another host. | Tokens stay inside the gateway and are never forwarded to a different host. |
+| The credentials of a registry leak. | They are set by the operator and exist only on the server. They are sent to the registry they are for, and to a token service only when it is on that registry's host or listed for it (`realms`): a registry cannot send them elsewhere by naming another host. A redirect is followed without them. They are never sent to the browser, never logged and never in a message. |
+| A private image is kept by a shared cache. | An answer read with credentials says `Cache-Control: private`, so no CDN or reverse proxy cache keeps it. |
+| A web page rebinds its name to your instance. | Where the gateway holds credentials, `CARGOPEEK_ALLOWED_HOSTS` lists the names the page may be served under, and any other `Host` is refused. |
 | A crafted reference smuggles a path, user or port. | Registry, repository, tag and digest are checked against strict patterns before a URL is built. A host may only contain host characters; userinfo in a URL is refused. |
 | Another website uses your instance as its proxy. | The gateway refuses browser requests whose `Sec-Fetch-Site` header says they come from another site, and accepts `GET` only. This stops web pages, not command-line clients, which is why authentication belongs in front of an exposed instance. |
 | A malicious image attacks the viewer. | Registry content is untrusted. It is rendered only as React text, never as HTML. No `href` or `src` is built from registry data except through one function that encodes it as a query value. Responses carry a fixed content type, `nosniff` and `Content-Disposition: attachment`. File previews are plain text. |
@@ -52,9 +55,10 @@ do not apply to it.
 For an instance in front of private registries this decides what leaves your
 network: the package list of an internal image. Two things protect it:
 
-- An image from one of the hosts of `CARGOPEEK_PRIVATE_HOSTS` is marked by the
-  gateway (an `x-cargopeek-private` response header), and the scan of such an
-  image waits for a person to press the button.
+- An image from one of the hosts of `CARGOPEEK_PRIVATE_HOSTS`, or one the
+  gateway had to sign in to read, is marked by the gateway (an
+  `x-cargopeek-private` response header), and the scan of such an image waits
+  for a person to press the button.
 - [`CARGOPEEK_DISABLE_VULNS=true`](configuration.md#cargopeek_disable_vulns)
   turns the check off for every image: the page asks the gateway
   (`kind=config`), shows that the check is off and sends nothing.
@@ -65,19 +69,23 @@ setting yet to use another OSV server.
 
 ## Authentication
 
-cargopeek does not authenticate its users and does not authenticate to
-registries.
+cargopeek does not authenticate its users. It authenticates to registries only
+when you tell it to.
 
-- **Registries.** Only anonymous access exists. Anything an anonymous user could
-  pull from the registry, cargopeek can show to **everybody who can reach it**.
-  If an internal project is public inside the company, it will be visible
-  through cargopeek to everyone who can open it.
+- **Registries.** Without `CARGOPEEK_REGISTRY_AUTH` only anonymous access exists:
+  anything an anonymous user could pull from the registry, cargopeek can show to
+  **everybody who can reach it**. With it, the gateway signs in with the account
+  you gave it, and then everybody who can reach the instance can read **whatever
+  that account can read**, because the gateway has no users to tell apart. Use a
+  read-only account limited to what you want to show, and see
+  [Credentials](private-registries.md#credentials).
 - **Users.** Anyone who can reach the port can use the instance. To restrict it,
   put the instance on a network only your staff can reach, or require
   authentication in a [reverse proxy](reverse-proxy.md).
 
-Do not expose an instance with `CARGOPEEK_PRIVATE_HOSTS` set to the open
-internet without authentication in front of it.
+Do not expose an instance with `CARGOPEEK_PRIVATE_HOSTS` or
+`CARGOPEEK_REGISTRY_AUTH` set to the open internet without authentication in
+front of it. The public deployment never has credentials.
 
 ## Rate limiting
 

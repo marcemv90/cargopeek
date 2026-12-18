@@ -37,8 +37,16 @@ export async function cache<T>(store: StoreName, mode: IDBTransactionMode, run: 
   });
 }
 
-// Vulnerability records by id.
+// Vulnerability records by id. A record is kept in the shape `parseVuln` gave it, so one
+// stored by an older shape (one with no `rating`) is read again from OSV: bump
+// RECORD_SCHEMA whenever the record gains or changes a field.
+export const RECORD_SCHEMA = 2;
 export const vulnCache: VulnCache = {
-  get: (id) => cache<VulnRecord>('vulns', 'readonly', (store) => store.get(id)),
-  put: async (record) => { await cache('vulns', 'readwrite', (store) => store.put(record, record.id)); },
+  get: async (id) => {
+    const stored = await cache<VulnRecord & { schema?: number }>('vulns', 'readonly', (store) => store.get(id));
+    if (!stored || stored.schema !== RECORD_SCHEMA) return undefined;
+    const { schema: _schema, ...record } = stored;
+    return record;
+  },
+  put: async (record) => { await cache('vulns', 'readwrite', (store) => store.put({ ...record, schema: RECORD_SCHEMA }, record.id)); },
 };

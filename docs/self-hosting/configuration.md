@@ -11,6 +11,9 @@ names the setting, so a typo is never silently ignored.
 | `PORT` | `8080` | TCP port to listen on. |
 | `HOST` | `0.0.0.0` | Address to listen on. Use `127.0.0.1` when a reverse proxy runs on the same machine. |
 | `CARGOPEEK_PRIVATE_HOSTS` | empty | Registries on a private network that the gateway may reach. See [below](#cargopeek_private_hosts) and [Private registries](private-registries.md). |
+| `CARGOPEEK_REGISTRY_AUTH` | empty | Accounts the gateway signs in with, as JSON like the `auths` of a Docker `config.json`. See [below](#cargopeek_registry_auth) and [Credentials](private-registries.md#credentials). |
+| `CARGOPEEK_REGISTRY_AUTH_FILE` | empty | The same, read from a file (a Docker or Kubernetes secret). Not together with `CARGOPEEK_REGISTRY_AUTH`. |
+| `CARGOPEEK_ALLOWED_HOSTS` | empty (any) | Names the page may be served under. See [below](#cargopeek_allowed_hosts). |
 | `CARGOPEEK_DISABLE_SEARCH` | `false` | `true` turns off the Docker Hub suggestions. See [below](#cargopeek_disable_search). |
 | `CARGOPEEK_DISABLE_BASES` | `false` | `true` turns off the lookup of base images. See [below](#cargopeek_disable_bases). |
 | `CARGOPEEK_DISABLE_VULNS` | `false` | `true` turns off the vulnerability check. See [below](#cargopeek_disable_vulns). |
@@ -55,6 +58,44 @@ cargopeek: A wildcard needs a domain name in CARGOPEEK_PRIVATE_HOSTS: "*.com"
 !!! note "A wildcard needs at least two labels"
     `*.corp.example` is accepted. `*.com` and `*.local` are not: the part after
     `*.` must contain a dot, and it cannot be an IP address.
+
+### `CARGOPEEK_REGISTRY_AUTH`
+
+JSON with an `auths` object, keyed by registry:
+
+```json
+{ "auths": { "registry.corp.example": { "username": "reader", "password": "..." } } }
+```
+
+Each entry has `username` and `password`, or `auth` (base64 of `user:password`),
+or `identitytoken` (a refresh token), or `registrytoken`; and optionally `realms`,
+the hosts of token services that may receive the credentials besides the
+registry. The credentials go only to the registry they are for. Everything,
+with the rules and the examples, is in [Credentials](private-registries.md#credentials).
+
+The server checks the value at start and stops with a message that names the
+registry and the field, never a value:
+
+```text
+$ docker run --rm -e CARGOPEEK_REGISTRY_AUTH='{"auths":{"ghcr.io":{}}}' ghcr.io/marcemv90/cargopeek
+cargopeek: The entry for "ghcr.io" in CARGOPEEK_REGISTRY_AUTH has no credentials: give "auth", "username" and "password", "identitytoken" or "registrytoken"
+```
+
+`CARGOPEEK_REGISTRY_AUTH_FILE` takes the path of a file with the same JSON. If
+the file cannot be read the server stops with `Cannot read
+CARGOPEEK_REGISTRY_AUTH_FILE` and the error code.
+
+### `CARGOPEEK_ALLOWED_HOSTS`
+
+A list of names, separated by commas or spaces, that the page may be served
+under: the `Host` header of the request. Empty means any. An entry with no port
+matches any port (`cargopeek.corp.example`), one with a port only that port
+(`localhost:8080`). A request under another name gets `403 Host not allowed`.
+
+Set it whenever the gateway holds credentials. A web page on another site can
+make a browser inside your network reach the instance under the page's own name
+(DNS rebinding); the browser then treats the instance as the same origin, and the
+usual cross-site check does not apply. Checking the name closes that.
 
 ### `CARGOPEEK_DISABLE_SEARCH`
 

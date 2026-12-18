@@ -40,9 +40,12 @@ No emojis.
 
 ## Layout
 - `api/registry.ts`: stateless gateway (token flow, redirects, SSRF checks,
-  trusted-host policy, `kind=has` blob existence by HEAD, `kind=config` the
-  features of this server: `{ vulnerabilities }`, and the `x-cargopeek-private: 1`
-  header on an answer from a trusted private host). Exports a web-standard `GET(request)` for Vercel (the
+  trusted-host policy, the operator's registry credentials (`parseAuth`, `Credential`,
+  `authorize`: Basic, a token service with a password or a refresh token, a static
+  bearer), the `CARGOPEEK_ALLOWED_HOSTS` check of the `Host` header, `kind=has` blob
+  existence by HEAD, `kind=config` the features of this server: `{ vulnerabilities }`,
+  and the `x-cargopeek-private: 1` header on an answer from a trusted private host or
+  one read with credentials). Exports a web-standard `GET(request)` for Vercel (the
   policy comes from the environment) and `handleRequest(request, policy)` for
   the self-hosted server. Vercel compiles it with the project `tsconfig.json`;
   it references `@types/node` from the file itself so that works from Vercel's
@@ -83,7 +86,8 @@ No emojis.
   creates the layer store shared by the tabs, lists the packages once every
   layer is read, and draws the `LoadProgress` card above the tabs while any
   layer is queued or loading, and runs the automatic vulnerability scan through
-  `useVulnScan`), `ComparePage` (two tags: loads both images, one store for both,
+  `useVulnScan`; it opens on the Overview, which is the default tab and not
+  written in the address), `ComparePage` (two tags: loads both images, one store for both,
   computes every comparison once, and shows them in eight tabs: Overview, Layers,
   Files, Environment, Packages, Vulnerabilities, Secrets, Config; the tab and the
   open file are in the address, and so are the Markdown and link buttons).
@@ -120,11 +124,21 @@ No emojis.
   tab in full and one compact, are measured with a `ResizeObserver` and it picks
   `full`, `compact` (the active tab keeps its name, the others show an icon and a
   counter) or `menu` (a `SelectMenu`); `tabMode` is the pure rule; panels name
-  themselves with `aria-label`), `SelectMenu` (accessible
+  themselves with `aria-label`), `SeverityLabel` (the
+  Critical, High, Medium, Low or Unrated label of a finding, its tooltip says the
+  score and where it comes from), `SelectMenu` (accessible
   dropdown, replaces native selects), `Modal` (the `<dialog>` of the file viewer and
   of the Compare diff: focus trap, Escape, click outside to close), `ProgressBar`, `CopyButton` (an optional icon: the link buttons), `CopyTextButton`
   (copies a text built when pressed, or saves it as a file where there is no
   clipboard), `saveFile` (a blob and an anchor: SBOM and Markdown), `ThemeMenu`.
+- `src/components/Overview.tsx`: the first tab of the image page: a `Summary` of eight
+  cards (it is the generic one of `TagSections`, with its own label), the "Worth a look"
+  list from `lib/overview` (each note has an "Open <Tab>" button) and an "At a glance"
+  table. It reads nothing of its own: the config, the steps, the merged filesystem
+  (`mergeLayers` inside a `LayersGate`, so it asks the layers like every other tab), the
+  package list, the scan and the Secrets findings are handed in by `ImagePage`. An image
+  with no layers renders it without the gate. Not to be confused with the `Overview` of
+  `TagSections`, which is the tag comparison's.
 - `src/hooks/`: `useLayerStore` (one `LayerStore` per image, via
   `useSyncExternalStore`; `useUnitStore` is the same for a list of
   `{ image, layer }`, which is what the tag comparison feeds it), `useTagList`
@@ -200,7 +214,12 @@ No emojis.
   parsing, record loader), `findings` (records to findings, fixed version, CVE
   merge), `scan` (inventory to findings), `groups` (findings by component or by
   layer, the upgrade that settles a component), `cache` (IndexedDB: `layers` and
-  `vulns` stores). Secrets: `secrets` (content rules, path rules, scanners for
+  `vulns` stores), `severity` (the rating of an OSV record: CVSS 2.0, 3.0 and 3.1
+  scores computed from the vector, the words of GitHub, Ubuntu and Debian, the worst
+  of several; levels, labels, counts). Overview of one image: `overview` (the facts and
+  the observations of "Worth a look": `observe`, `runsAsRoot`, `isMovingTag`,
+  `ageInDays`, `pipedDownloads`, `packageCaches`, `buildTools`; pure functions over
+  what the tabs already read). Secrets: `secrets` (content rules, path rules, scanners for
   text, files, environment and history, findings, presence; the indexer calls
   `scanFile`).
 - Loading animation (the card shown while layers are read): `CargoScene` is an
@@ -256,6 +275,36 @@ No emojis.
   a server that could not say what is allowed, and `CARGOPEEK_DISABLE_VULNS`
   (`Policy.vulns`, answered by `kind=config`) turns it off: the page then shows
   that and sends nothing. Do not make it start by itself in any other case.
+- Severity (`lib/severity.ts`) reads the same untrusted record, so it returns a level from
+  a fixed set, a finite number and a source name that is one of ours, never a string from
+  the record. A vector is parsed by a strict pattern and a score is only kept when it is
+  within 0 to 10. A word nobody knows is no rating. Nothing is made up: a record with no
+  rating is `null`, shown as Unrated, and never counted as low. The rating is stored in the
+  cached `VulnRecord`, hence `RECORD_SCHEMA` in `cache.ts` (see Gotchas).
+- Credentials for registries (`CARGOPEEK_REGISTRY_AUTH` or `_FILE`, the format of the
+  `auths` of a Docker `config.json`; Vercel reads the same variables) are the operator's
+  and live only in the gateway's memory: the browser sends none and never receives one,
+  the startup log lists the registries and the kind of entry, never a value, and a bad
+  entry stops the server at start with a message that names the key and the field and
+  quotes no value (`parseAuth`). Rules that must hold: (1) a credential goes only to the
+  exact registry origin it was written for, so a key with a path is refused (a path would
+  quietly widen to the whole registry); (2) it is sent only after the registry answers
+  401 (the challenge decides: Basic, Bearer, or a token service), so a registry that does
+  not ask gets none; (3) a token service that is not on the registry's own origin gets
+  the credential only when it is listed in that entry's `realms` (the built-in ones are
+  `auth.docker.io` and `gitlab.com`), otherwise the request stops with a 403 that says
+  so and the other server hears nothing; (4) a redirect (a blob in object storage) is
+  followed without the credential, and, when a credential was used, streamed by the
+  gateway and never handed to the browser; (5) an `http://` registry only with an
+  `http://` entry in `CARGOPEEK_PRIVATE_HOSTS`; (6) every answer read with a credential
+  is `Cache-Control: private` and carries `x-cargopeek-private: 1`, so no shared cache
+  keeps what only the account could read and the scan waits for the button; (7) the
+  messages never include the username or the password. `CARGOPEEK_ALLOWED_HOSTS` checks
+  the `Host` header (a name rebinding to the instance from another site would otherwise
+  borrow the credentials; it also covers `kind=config`); without it the server logs a
+  warning, because anyone who can open the page can read what the account can read. The
+  server has no login of its own: the operator puts it behind theirs. Do not widen any
+  of this without tests in `test/auth.test.ts`.
 - Every upstream URL (registry, token realm, redirect) goes through `checkUrl`
   and the public-address lookup. Never forward tokens across hosts.
 - Private networks are opt-in, for self-hosting only: `CARGOPEEK_PRIVATE_HOSTS`
@@ -372,6 +421,20 @@ No emojis.
   the findings of a file are kept in the index, so a fixed false positive stays
   on every image already opened until the version moves); older records are
   then read again.
+- The OSV record cache (`vulns` store) keeps `{ ...record, schema }`, and `vulnCache.get`
+  returns nothing for a record whose `schema` is not `RECORD_SCHEMA` (2, when `rating` was
+  added), so the record is fetched again. Bump it whenever `VulnRecord` or what `parseVuln`
+  fills in changes. A stored record is not trusted either: it goes through the same shape.
+- The Overview is the default tab and `viewurl` does not write `tab=overview` (`readView`
+  falls back to it, `writeView` leaves it out), while `tab=layers` is now written like any
+  other tab. Opening an image therefore asks for every layer at once through the Overview's
+  `LayersGate` (as the automatic scan already did, so the transfer is the same for a public
+  image), and an image over `LARGE_IMAGE` shows the size warning inside the Overview with
+  the cards that need no layer still filled in. The tests of `viewurl` and the scripts that
+  assumed the Layers tab as the first one had to change.
+- The gateway holds no state, so a credentialed request that needs a token asks the token
+  service again each time (an image of five layers made 7 token requests for its manifest,
+  its config and its layers in the end to end check). A registry that rate limits its token endpoint is the case to watch.
 - The IndexedDB database is at version 2 (`src/lib/cache.ts`, stores `layers` and
   `vulns`); an old tab holding version 1 blocks the upgrade, which then runs
   without cache instead of hanging. The layer cache is at `CACHE_VERSION` 8 (the
@@ -1303,6 +1366,56 @@ Usability and small features (v0.2, seventeenth slice):
 - Not done: see the roadmap (severity, an overview of the image, a report of one image,
   search in the contents, dates of the tags, private registries).
 
+Registry credentials, severity and the image Overview (v0.2, eighteenth slice):
+- What it does: (1) The operator of an instance gives the gateway accounts for the
+  registries it trusts (`CARGOPEEK_REGISTRY_AUTH` or `_FILE`, the `auths` of a Docker
+  `config.json`: `auth`, `username` and `password`, `identitytoken` (refresh token) or
+  `registrytoken` (static bearer), with optional `realms` for a token service on another
+  host), so people open private images with no login of their own. Answers read that way
+  are private to the cache and make the scan wait for its button. `CARGOPEEK_ALLOWED_HOSTS`
+  checks the `Host` header. The sentence on the home page no longer says "public", nor do
+  the README and the docs. (2) Each vulnerability has a severity (Critical to Low, or
+  Unrated) from the CVSS vector or the word the advisories give, the worst of the merged
+  records; the list is ordered by it, a row has a label, there are filter chips with counts,
+  the component view puts the worst component first and the tag comparison names the worst
+  new vulnerability. (3) The image page opens on an Overview: eight cards, "Worth a look"
+  (secrets, vulnerabilities by severity, port 22, age, root, a downloaded script piped into a
+  shell, caches left in the image, build tools, no healthcheck, `latest`) and an "At a glance"
+  table; every card and note opens its tab. Docs: `docs/usage/overview.md`, the Severity section
+  of `docs/usage/vulnerabilities.md`, the Credentials section of
+  `docs/self-hosting/private-registries.md`.
+- Verified in the sandbox: typecheck, 567 tests (`test/auth.test.ts`: the parser's shapes and
+  its error messages, which never carry a value, and the flows against a fake registry:
+  Basic, a token with a password, a refresh token, a static bearer, no credential sent to a
+  registry that does not ask, a token service that is not named gets nothing and the other
+  server hears nothing, a redirect streamed with no credential, private cache headers,
+  another registry gets nothing, the host check; `test/severity.test.ts`: published CVSS
+  scores, bands, words, hostile records, merge and order; `test/overview.test.ts`: each
+  observation, the piped-download rule, the markup with hostile config values; the new
+  address defaults), `npm run build`, `mkdocs build --strict`, and in Chromium on the
+  production build with the CSP (no console output): the Overview on the demo image in
+  light, dark and 390 px, a card and a note opening their tabs, Back, a link with
+  `tab=layers`, a reload, the titles, the earlier navigation scripts; the severity chips,
+  order, filter, component view and Overview on the real `gcr.io/distroless/base-debian12`
+  with the `api.osv.dev` answers faked in the browser (one advisory of each rating), light,
+  dark and 390 px; the credentials end to end through the real page: the built self-hosted
+  server with `CARGOPEEK_REGISTRY_AUTH` in front of a fake registry that asks for a bearer
+  token from a token endpoint that wants Basic (the registry saw `none`, then `Basic` at
+  the token endpoint, then `Bearer`; the browser sent no `Authorization` header and no
+  answer held the password; the answer was `private, max-age=60` with
+  `x-cargopeek-private: 1`; the scan waited for its button; a wrong `Host` got 403).
+- Not verified: a real registry that asks for a login (Docker Hub private repositories,
+  GHCR, ECR, ACR, Harbor, Nexus, Artifactory, GitLab): only fakes, so check the token
+  service of each against `realms`, and the refresh token flow against a real server; the
+  real `api.osv.dev` (the shapes of Debian `urgency` and Ubuntu priority are from the OSV
+  schema, not seen in real records: a real scan may show more Unrated than expected);
+  Firefox and Safari; a screen reader on the severity labels and the Overview; the docs
+  screenshots (they show no Overview and the old tab order).
+- Not done: CVSS 4.0 vectors, CISA's known-exploited list and EPSS, a sign-in for the
+  instance itself, credentials per user, short-lived credentials fetched from a cloud API,
+  more observations (setuid files, a world-writable path, a large file a later layer
+  deleted), a report of one image.
+
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
   sandbox proxy only passes HTTPS on port 443 (connection reset on 4567).
@@ -1328,9 +1441,9 @@ Findings from the real-registry runs:
 
 ## Roadmap
 1. v0.2: vulnerabilities (priority for Marcelo). Done: first slice, rpm of Alma,
-   Rocky and Azure Linux. Next: verify against the real OSV API (see Status);
-   severity (CVSS or `database_specific`) and a filter by severity (the filter by
-   package kind is done); rpm of Red Hat, Fedora, Amazon and SUSE (NDB); the group
+   Rocky and Azure Linux, severity and the filter by it. Next: verify against the real
+   OSV API (see Status); CVSS 4.0 and the signals of exploitation (CISA KEV, EPSS: a
+   second third party); rpm of Red Hat, Fedora, Amazon and SUSE (NDB); the group
    of Java libraries the file name identifies and the table does not know (by hash:
    needs a third party) and Rust; "introduced by layer N" is done
    (`Component.layer`, views by layer and component), "resolved by a later layer"
@@ -1342,12 +1455,12 @@ Findings from the real-registry runs:
    the comparison: the variables of every changed script in one place, and the
    build steps, vulnerabilities and secrets in the Markdown.
 3. Local `docker save` tar upload (no gateway needed).
-   Also proposed (see `docs/roadmap.md`): an Overview tab for the image (the tag
-   comparison's idea: a card per tab and things worth a look, such as root, no healthcheck,
-   `latest`), a report of one image (Markdown and JSON), search in the contents of the
-   files, dates and sizes of tags from the Docker Hub API (Docker Hub only), and the
-   gateway holding credentials for trusted private registries (changes the trust
-   model: design and tests first).
+   Also proposed (see `docs/roadmap.md`): more observations for the Overview, a
+   report of one image (Markdown and JSON), search in the contents of the
+   files, dates and sizes of tags from the Docker Hub API (Docker Hub only), and,
+   for private registries (the credentials are done), a sign-in for the instance, credentials
+   per user and short-lived credentials from a cloud API (each changes the trust model:
+   design and tests first).
 4. Later: base images by tag (the layers cannot tell `python:3.11` from
    `python:3.12`; the manifest list of each candidate tag could), more
    candidate repositories, a cache in IndexedDB.

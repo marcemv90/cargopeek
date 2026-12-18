@@ -1,17 +1,19 @@
 # Private registries
 
 The public deployment of cargopeek refuses to talk to anything that is not a
-public HTTPS host, so nobody can use it to reach into a network. A self-hosted
-instance can be told which internal hosts are safe to reach. This page explains
-how.
+public HTTPS host, and signs in to nothing, so nobody can use it to reach into a
+network or to read private images. A self-hosted instance can be told which
+internal hosts are safe to reach, and can be given an account for each registry
+that asks for a login. This page explains both.
 
-!!! info "Anonymous access only"
-    cargopeek never sends credentials. A registry on your network must allow
-    **anonymous pulls** for the repositories you want to explore. Most
-    registries can do that per project or per repository (a "public" project in
-    Harbor or GitLab, an anonymous access setting in Nexus or Artifactory). Check
-    the documentation of yours. See [Security](security.md) for what this means for
-    who can see what.
+!!! info "Two separate things"
+    **Reaching** a registry is [`CARGOPEEK_PRIVATE_HOSTS`](#which-hosts-to-list):
+    which hosts on your network the gateway may talk to.
+    **Signing in** is [`CARGOPEEK_REGISTRY_AUTH`](#credentials): which account it
+    uses there. A registry that allows anonymous pulls for the repositories you
+    want needs only the first. A registry that asks for a login needs both
+    (unless it is public on the Internet, where only the second applies, for
+    example `ghcr.io` with a token).
 
 !!! warning "The vulnerability scan talks to the Internet"
     Reading an image from a private registry stays inside your network. The
@@ -58,6 +60,162 @@ Those commands work when the registry answers without credentials; otherwise
 ask whoever runs the registry. If a host is missing, the gateway refuses it, and the log line for the failing
 request names the reason. When storage lives under many names, use a wildcard:
 `*.s3.corp.example`.
+
+## Credentials
+
+Give the gateway an account for each registry that asks for a login, in the
+same format as the `auths` of a Docker `config.json`, which is what `docker
+login` writes and what a Kubernetes `dockerconfigjson` secret holds:
+
+```json
+{
+  "auths": {
+    "registry.corp.example": { "username": "cargopeek-reader", "password": "..." },
+    "ghcr.io": { "auth": "Y2FyZ29wZWVrOmdocF8uLi4=" },
+    "https://index.docker.io/v1/": { "username": "someone", "password": "..." },
+    "myregistry.azurecr.io": { "identitytoken": "..." },
+    "registry.example.com": { "registrytoken": "..." }
+  }
+}
+```
+
+Put the JSON in `CARGOPEEK_REGISTRY_AUTH`, or in a file whose path is in
+`CARGOPEEK_REGISTRY_AUTH_FILE` (a Docker or Kubernetes secret mounted as a file
+keeps it out of `docker inspect` and the process environment). Set one of them,
+not both. A wrong value stops the server at start, and the message names the
+registry and the field, never a value.
+
+### What each entry may hold
+
+| Entry | Use it for | What the gateway does |
+| --- | --- | --- |
+| `username` and `password`, or `auth` (the base64 of `user:password`) | Harbor, Nexus, Artifactory, GitLab, Quay, GHCR (a personal access token as the password), Docker Hub, Google Artifact Registry (`oauth2accesstoken` and an access token, or `_json_key` and the JSON key), AWS ECR (`AWS` and the output of `aws ecr get-login-password`, which lasts twelve hours), Azure Container Registry (a service principal or a repository token) | If the registry asks for **Basic**, sends it. If it asks for a **Bearer** token, asks the token service for one with the user and password and sends the token to the registry. |
+| `identitytoken` | A registry that gives out OAuth2 refresh tokens, such as Azure Container Registry (`az acr login --expose-token`) | Exchanges the refresh token for an access token at the token service. |
+| `registrytoken` | A token you already have | Sends it to the registry as a Bearer token, as it is. |
+
+The key is the registry as people type it in an image reference: `registry.corp.example`,
+`registry.corp.example:5000`, or `http://10.0.0.5:5000` for a registry without
+TLS (the same registry must be in [`CARGOPEEK_PRIVATE_HOSTS`](#which-hosts-to-list)
+written with `http://`). A key without a scheme is HTTPS. Docker Hub can be
+written `docker.io`, `index.docker.io`, `registry-1.docker.io` or the
+`https://index.docker.io/v1/` that `docker login` writes. A key cannot have a
+path: an account is for a whole registry, and the gateway cannot narrow it to
+one repository. Use an account that can read only what you want to show.
+
+Not supported: Docker credential helpers (`credsStore`, `credHelpers`, which run
+programs), cloud identities that need an SDK (use the token commands above), and
+client certificates.
+
+### Where the credentials go
+
+The rules are narrow on purpose:
+
+- Credentials are **sent only to the registry they are for**, and to the token
+  service of that registry when it is the same host. They are never sent to the
+  browser, never logged, and never part of an error message.
+- A redirect to another host (a layer in object storage, for example) is
+  followed **without** them, and the gateway reads it itself: the signed address
+  of your storage is not handed to the browser when the request was signed in.
+- A registry cannot send them elsewhere by naming another host as its token
+  service: see [token services](#token-services-on-another-host).
+- A registry with no entry is read anonymously, as before. An entry is used
+  only after the registry answers `401`, so a registry that needs nothing never
+  sees the account.
+- What was read signed in is marked private: the gateway answers with
+  `Cache-Control: private` (no shared cache or CDN keeps it), and the page treats
+  the image like one from a private host, so the
+  [vulnerability scan](../usage/vulnerabilities.md) waits for a person to press
+  the button.
+
+### Token services on another host
+
+Some registries send the client to a different host for the token: Docker Hub
+(`registry-1.docker.io` sends to `auth.docker.io`) and GitLab (`registry.gitlab.com`
+sends to `gitlab.com`) do, and the gateway knows those two. For any other
+registry whose token service is on another host, list that host in `realms`:
+
+```json
+{ "auths": { "registry.corp.example": { "username": "...", "password": "...", "realms": ["sso.corp.example"] } } }
+```
+
+Without it the gateway refuses (`The registry uses a token service that this
+server is not set up to send credentials to`) and the log names the host to add.
+The host must also be allowed by the usual rules: public, or in
+`CARGOPEEK_PRIVATE_HOSTS`. The realm is read from the `WWW-Authenticate` header of
+the registry: `curl -sI https://registry.corp.example/v2/ | grep -i www-authenticate`.
+
+### Protect the instance
+
+An instance with credentials lets **everyone who can open it** read what those
+accounts can read. The gateway has no users of its own.
+
+1. Use an account that can read only what you want to show: a read-only
+   robot account of a project, not a person's login.
+2. Put the instance behind your own sign-in: a [reverse proxy](reverse-proxy.md)
+   with your single sign-on, or a network only your staff can reach.
+3. Set `CARGOPEEK_ALLOWED_HOSTS` to the names the page is served under
+   (`cargopeek.corp.example`, no scheme). A request that arrives under another
+   name gets `403 Host not allowed`. This stops DNS rebinding, where a web page
+   from another site makes a browser on your network talk to the instance as if
+   it were its own origin. The server warns at start when credentials are set
+   and this is not.
+4. Never put credentials in a public deployment, a Vercel project that anyone
+   can open included: everybody would read your private images.
+
+### Examples
+
+=== "Docker"
+
+    ```bash
+    docker run -d --name cargopeek -p 8080:8080 \
+      -e CARGOPEEK_PRIVATE_HOSTS=registry.corp.example \
+      -e CARGOPEEK_ALLOWED_HOSTS=cargopeek.corp.example \
+      -e CARGOPEEK_REGISTRY_AUTH_FILE=/run/secrets/registry-auth \
+      -v ./registry-auth.json:/run/secrets/registry-auth:ro \
+      ghcr.io/marcemv90/cargopeek:latest
+    ```
+
+=== "Docker Compose"
+
+    ```yaml
+    services:
+      cargopeek:
+        image: ghcr.io/marcemv90/cargopeek:latest
+        ports: ["8080:8080"]
+        environment:
+          CARGOPEEK_PRIVATE_HOSTS: registry.corp.example
+          CARGOPEEK_ALLOWED_HOSTS: cargopeek.corp.example
+          CARGOPEEK_REGISTRY_AUTH_FILE: /run/secrets/registry-auth
+        secrets: [registry-auth]
+    secrets:
+      registry-auth:
+        file: ./registry-auth.json
+    ```
+
+=== "Kubernetes"
+
+    ```yaml
+    # kubectl create secret generic cargopeek-registry-auth --from-file=config.json=./registry-auth.json
+    containers:
+      - name: cargopeek
+        image: ghcr.io/marcemv90/cargopeek:latest
+        env:
+          - { name: CARGOPEEK_PRIVATE_HOSTS, value: registry.corp.example }
+          - { name: CARGOPEEK_ALLOWED_HOSTS, value: cargopeek.corp.example }
+          - { name: CARGOPEEK_REGISTRY_AUTH_FILE, value: /etc/cargopeek/config.json }
+        volumeMounts:
+          - { name: registry-auth, mountPath: /etc/cargopeek, readOnly: true }
+    volumes:
+      - name: registry-auth
+        secret: { secretName: cargopeek-registry-auth }
+    ```
+
+The start-up log lists the registries that have credentials and what kind (never
+the values):
+
+```text
+registry credentials: registry.corp.example (user and password), ghcr.io (token)
+```
 
 ## Entry syntax
 
@@ -166,14 +324,20 @@ files.
 | `Host not allowed` | A public-style name ending in `.local`, `.internal` or `.localhost`, which are never public. Add it to the list. |
 | `Port not allowed` | A public registry on a port below 1024 other than 443. Public registries must use 443 or a port from 1024 up. |
 | `Could not reach the registry` | Connection refused, DNS failure or a TLS error. Check the container's log for the cause, then `NODE_EXTRA_CA_CERTS` and the network path. |
-| `This image does not allow anonymous access` | The registry answered `401` even to an anonymous token request. Make the project or repository public. |
+| `This image does not allow anonymous access` | The registry answered `401` and the gateway has no account for it. Add one to [`CARGOPEEK_REGISTRY_AUTH`](#credentials), or make the project public. |
+| `The registry rejected the credentials configured on this server` | The token service refused the user and password, or the refresh token. Check them, and that they have not expired. |
+| `The credentials configured on this server do not give access to this image` | The account signed in and the registry still said no: it may not read that repository. |
+| `The registry uses a token service that this server is not set up to send credentials to` | Add the host the log names to `realms`, see [token services](#token-services-on-another-host). |
 | `Registry timed out` | No answer within 20 seconds. |
 | Works for the manifest, fails on layers | The storage host that the layer redirect points to is not in the list. |
 
 !!! note "What has been verified"
-    The trusted-host behaviour is covered by automated tests that run the
-    gateway against a fake registry on the loopback interface: the token flow,
-    a redirect to a second server, plain HTTP, wildcards, and the refusal of a
-    redirect to an untrusted host. It has not been run against a real Harbor,
-    Nexus, Artifactory or GitLab registry yet. If you try it, please report the
-    result.
+    The trusted-host behaviour and the credentials are covered by automated tests
+    that run the gateway against fake registries on the loopback interface: the
+    token flow, a redirect to a second server, plain HTTP, wildcards, the refusal
+    of a redirect to an untrusted host, Basic, a token fetched with a password, a
+    refresh token, a registry token, a token service on another host (refused
+    unless listed), no credentials across a redirect, private cache headers and
+    the host names the page may use. They have not been run against a real Harbor,
+    Nexus, Artifactory, GitLab, Docker Hub, GHCR, ECR, Artifact Registry or Azure
+    registry yet. If you try it, please report the result.

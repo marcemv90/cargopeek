@@ -4,13 +4,16 @@
 
 cargopeek talks to any registry that implements the
 [OCI Distribution](https://github.com/opencontainers/distribution-spec) or the
-Docker Registry HTTP API v2 and serves the image **without credentials**.
+Docker Registry HTTP API v2. By default it reads what the registry serves
+**without credentials**; a self-hosted instance can also sign in, with an account
+the operator sets per registry (see
+[Private registries](../self-hosting/private-registries.md#credentials)).
 
 | Area | Supported |
 | --- | --- |
 | Manifests | OCI image manifests and indexes, Docker v2 manifests and manifest lists. |
 | Layer formats | tar, tar+gzip and tar+zstd. |
-| Authentication | Anonymous only. A bearer token is requested from the registry's own token service when the registry asks for one. |
+| Authentication | Anonymous by default: a bearer token is requested from the registry's own token service when the registry asks for one. With an account set on the server: user and password (Basic, or a token fetched with them), a refresh token, or a token used as it is. |
 | Addresses | A host name, with an optional port. Plain names such as `nginx` mean Docker Hub. |
 
 Entries of an image index whose platform is `unknown/unknown` are build
@@ -74,7 +77,10 @@ tens of thousands of tags.
 
 - **"This image does not allow anonymous access".** The registry answered `401`
   even after asking for an anonymous token. The image is private, or the
-  registry does not allow anonymous pulls. cargopeek never logs in.
+  registry does not allow anonymous pulls, and this server has no account for
+  that registry. The person who runs a self-hosted instance can add one
+  ([Private registries](../self-hosting/private-registries.md#credentials)); a
+  public instance never has one.
 - **Sizes differ from `docker images`.** cargopeek shows the **compressed**
   size, which is what the registry stores and what a pull downloads. Docker
   shows the uncompressed size on disk.

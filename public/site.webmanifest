@@ -1,7 +1,7 @@
 {
   "name": "cargopeek",
   "short_name": "cargopeek",
-  "description": "Explore the layers, files and configuration of public container images.",
+  "description": "Explore the layers, files and configuration of container images.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#1f2328",

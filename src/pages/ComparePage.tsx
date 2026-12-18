@@ -49,7 +49,8 @@ import { buildHints, diffConfig, diffEnv, envRows } from '../lib/tagdiff';
 import type { Hint } from '../lib/tagdiff';
 import { COMPARE_TAB_IDS, readCompareView, writeCompareView } from '../lib/viewurl';
 import type { CompareTab, CompareView } from '../lib/viewurl';
-import { countChanges, diffFindings } from '../lib/vulndiff';
+import { countChanges, diffFindings, worstNew } from '../lib/vulndiff';
+import { SEVERITY_LABEL } from '../lib/severity';
 import { compareLink, compareQuery, imageLink } from '../links';
 import { Home } from './Home';
 import { plural } from '../lib/plural';
@@ -269,6 +270,7 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
   const { scan, start: startScan } = usePairScan(store, states, pair.of, sizes, a.private || b.private);
   const vulns = useMemo(() => (scan.status === 'done' ? diffFindings(scan.results[0].findings, scan.results[1].findings) : null), [scan]);
   const vulnCounts = useMemo(() => (vulns ? countChanges(vulns) : null), [vulns]);
+  const worstNewLevel = useMemo(() => (vulns ? worstNew(vulns) : null), [vulns]);
 
   // Secrets: the environment and the build history need no layer; the files do.
   const baseSecrets = useMemo(() => {
@@ -354,7 +356,8 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
     vulnCounts
       ? {
         tab: 'vulnerabilities', label: 'Vulnerabilities', icon: TAB_INFO.vulnerabilities.icon, tone: vulnCounts.new ? 'danger' : vulnCounts.fixed ? 'success' : 'neutral',
-        text: `${vulnCounts.new.toLocaleString()} new, ${vulnCounts.fixed.toLocaleString()} fixed`, detail: `${plural(vulnCounts.unchanged, 'vulnerability stays', 'vulnerabilities stay')}`,
+        text: `${vulnCounts.new.toLocaleString()} new, ${vulnCounts.fixed.toLocaleString()} fixed`,
+        detail: `${worstNewLevel ? `The worst new one is ${SEVERITY_LABEL[worstNewLevel].toLowerCase()}. ` : ''}${plural(vulnCounts.unchanged, 'vulnerability stays', 'vulnerabilities stay')}`,
       }
       : {
         tab: 'vulnerabilities', label: 'Vulnerabilities', icon: TAB_INFO.vulnerabilities.icon, tone: 'neutral', pending: scan.status === 'checking' || scan.status === 'reading',

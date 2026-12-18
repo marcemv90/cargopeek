@@ -6,7 +6,7 @@ import type { ViewState } from '../src/lib/viewurl';
 // Build steps 1 and 2 have no layer: the layers are made by steps 3, 4, 6 and 7.
 const steps = [{ number: 3 }, { number: 4 }, { number: 6 }, { number: 7 }];
 const defaults: ViewState = {
-  tab: 'layers',
+  tab: 'overview',
   files: { layer: null, path: '', file: null },
   compare: { from: 2, to: 3, open: null },
   history: { path: null },
@@ -15,7 +15,7 @@ const defaults: ViewState = {
 const view = (patch: Partial<ViewState>): ViewState => ({ ...defaults, ...patch });
 const params = (query: string) => new URLSearchParams(query);
 
-test('leaves the address as it is on the first tab', () => {
+test('leaves the address as it is on the overview, the tab it opens on', () => {
   expect(writeView(params('ref=nginx:1.25&platform=linux/arm64'), defaults, steps).toString()).toBe(params('ref=nginx:1.25&platform=linux/arm64').toString());
 });
 
@@ -27,6 +27,9 @@ test('writes the tab, and the state of that tab alone', () => {
   expect(writeView(params('ref=nginx'), view({ tab: 'compare', compare: { from: 0, to: 3, open: 'etc/passwd' } }), steps).toString()).toBe('ref=nginx&tab=compare&from=3&to=7&diff=etc%2Fpasswd');
   expect(writeView(params('ref=nginx'), view({ tab: 'history', history: { path: 'usr/bin/env' } }), steps).toString()).toBe('ref=nginx&tab=history&path=usr%2Fbin%2Fenv');
   expect(writeView(params('ref=nginx'), view({ tab: 'packages' }), steps).toString()).toBe('ref=nginx&tab=packages');
+  // The layers are a tab like the others now: a link to them says so, and a link with no tab opens the overview.
+  expect(writeView(params('ref=nginx'), view({ tab: 'layers' }), steps).toString()).toBe('ref=nginx&tab=layers');
+  expect(readView(params('ref=nginx'), steps, defaults).tab).toBe('overview');
 });
 
 test('replaces what an earlier view wrote and keeps the other parameters', () => {
@@ -117,7 +120,8 @@ test('reads the tab of the tag comparison, and a file that names no tab opens Fi
   expect(readCompareView(params('tab=nope'))).toEqual({ tab: 'overview', file: null });
   expect(readCompareView(params('tab=secrets&file=etc/x'))).toEqual({ tab: 'secrets', file: null });
   // The tabs of the image page are not tabs of the comparison.
-  expect(COMPARE_TAB_IDS.filter((id) => !(TAB_IDS as readonly string[]).includes(id))).toEqual(['overview']);
+  expect(COMPARE_TAB_IDS.filter((id) => !(TAB_IDS as readonly string[]).includes(id))).toEqual([]);
+  expect(TAB_IDS.filter((id) => !(COMPARE_TAB_IDS as readonly string[]).includes(id))).toEqual(['compare', 'history', 'tags']);
 });
 
 test('writes the tab of the tag comparison and leaves the rest of the address alone', () => {
@@ -154,7 +158,7 @@ test('an address that only spells the view differently is tidied in place', () =
   // A layer the image does not have, or a step with no layer, is the merged filesystem.
   expect(move('ref=a&tab=files&layer=99', 'ref=a&tab=files')).toBe('replace');
   expect(move('tab=files&ref=a', 'ref=a&tab=files')).toBe('replace');
-  expect(move('ref=a&tab=layers&dir=etc', 'ref=a')).toBe('replace');
+  expect(move('ref=a&tab=overview&dir=etc', 'ref=a')).toBe('replace');
   expect(move('ref=a', 'ref=a')).toBe('stay');
 });
 

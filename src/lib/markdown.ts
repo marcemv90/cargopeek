@@ -244,7 +244,7 @@ export function comparisonMarkdown(input: MarkdownInput): string {
     ...section('Packages', packages(input.packages)),
     ...section('Scripts and configuration', files(input.files)),
     '',
-    '_Made with cargopeek, in the browser, from the public registry._',
+    '_Made with cargopeek, in the browser, from the registry._',
   ];
   return `${lines.join('\n')}\n`;
 }

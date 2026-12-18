@@ -18,6 +18,9 @@ import { ScanStatus } from './ScanStatus';
 import { SelectMenu } from './ui/SelectMenu';
 import type { MenuOption } from './ui/SelectMenu';
 import { plural } from '../lib/plural';
+import { countSeverities, describeRating, SEVERITIES, SEVERITY_LABEL } from '../lib/severity';
+import type { Severity } from '../lib/severity';
+import { SeverityLabel } from './ui/SeverityLabel';
 
 // Findings shown at first, and added by each "Show more".
 const PAGE = 100;
@@ -51,6 +54,8 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
   const [showClean, setShowClean] = useState(false);
   // Which kinds of package to show: none chosen is all.
   const [kinds, setKinds] = useState<ReadonlySet<PackageKind>>(new Set());
+  // Which severities to show, `null` being the findings no advisory rates: none chosen is all.
+  const [levels, setLevels] = useState<ReadonlySet<Severity | 'unrated'>>(new Set());
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
 
   const fixable = useMemo(() => result.findings.filter((f) => f.fixedIn !== null).length, [result.findings]);
@@ -61,9 +66,13 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
     for (const f of result.findings) out.set(f.component.kind, (out.get(f.component.kind) ?? 0) + 1);
     return out;
   }, [result.findings]);
+  const severityCounts = useMemo(() => countSeverities(result.findings.map((f) => f.rating)), [result.findings]);
+  // Without a single rating the severity filter and the labels would only say "unrated".
+  const rated = severityCounts.unrated < result.findings.length;
   const shown = useMemo(
-    () => result.findings.filter((f) => (!kinds.size || kinds.has(f.component.kind)) && (!onlyFixable || f.fixedIn !== null) && (!needle || searchable(f).includes(needle))),
-    [result.findings, kinds, onlyFixable, needle],
+    () => result.findings.filter((f) => (!kinds.size || kinds.has(f.component.kind)) && (!levels.size || levels.has(f.rating?.level ?? 'unrated'))
+      && (!onlyFixable || f.fixedIn !== null) && (!needle || searchable(f).includes(needle))),
+    [result.findings, kinds, levels, onlyFixable, needle],
   );
   // Components with no finding at all, for the component view. A component
   // whose findings the filters hide is not clean, so they come from the whole scan.
@@ -71,12 +80,12 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
   const groups = useMemo<FindingGroup[]>(() => {
     if (by === 'component') {
       const visibleClean = showClean && !onlyFixable
-        ? clean.filter((c) => (!kinds.size || kinds.has(c.kind)) && (!needle || [c.name, ...c.packages].join(' ').toLowerCase().includes(needle)))
+        ? clean.filter((c) => (!kinds.size || kinds.has(c.kind)) && !levels.size && (!needle || [c.name, ...c.packages].join(' ').toLowerCase().includes(needle)))
         : [];
       return groupByComponent(shown, visibleClean);
     }
     return by === 'layer' ? groupByLayer(shown) : [];
-  }, [by, shown, clean, showClean, onlyFixable, needle, kinds]);
+  }, [by, shown, clean, showClean, onlyFixable, needle, kinds, levels]);
 
   const toggle = (key: string) => setOpen((keys) => {
     const next = new Set(keys);
@@ -97,6 +106,9 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
               {' '}({plural(inventory.total, 'package', 'packages')}, system and application libraries) against OSV.dev{inventory.ecosystem ? `, system packages as ${inventory.ecosystem}` : ''}.
             </>}
         </p>
+        {result.findings.length > 0 && !rated && (
+          <p className="muted">None of the advisories for these packages carries a severity rating, so the list is not ranked.</p>
+        )}
         {inventory.skipped.map((note) => <p key={note} className="note"><AlertIcon size={16} /> {note}</p>)}
         {result.unreadable > 0 && (
           <p className="note"><AlertIcon size={16} /> {plural(result.unreadable, 'record', 'records')} could not be read, so some vulnerabilities may be missing.</p>
@@ -119,6 +131,22 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
               Components without vulnerabilities ({clean.length.toLocaleString()})
             </label>
           )}
+        </div>
+      )}
+      {rated && (
+        <div className="chips" role="group" aria-label="Severity">
+          <button className="chip" aria-pressed={levels.size === 0} onClick={() => setLevels(new Set())}>All severities <span className="count">{found.toLocaleString()}</span></button>
+          {([...SEVERITIES, 'unrated'] as const).filter((level) => severityCounts[level] > 0).map((level) => (
+            <button
+              key={level}
+              className="chip"
+              aria-pressed={levels.has(level)}
+              title={level === 'unrated' ? describeRating(null) : undefined}
+              onClick={() => setLevels((current) => { const next = new Set(current); if (!next.delete(level)) next.add(level); return next; })}
+            >
+              {level === 'unrated' ? 'Unrated' : SEVERITY_LABEL[level]} <span className="count">{severityCounts[level].toLocaleString()}</span>
+            </button>
+          ))}
         </div>
       )}
       {kindCounts.size > 1 && (
@@ -156,7 +184,7 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
         {found === 0 && result.checked === 0 && <p className="empty">This says nothing about the image: no package database it supports was found.</p>}
         {found > 0 && shown.length === 0 && <p className="empty">No vulnerabilities match.</p>}
         {by === 'vulnerability' && shown.length > 0 && (
-          <FindingList key={`${needle}|${onlyFixable}`} findings={shown} owners={owners} onOpenLayer={onOpenLayer} show={{ component: true, layer: true }} page={PAGE} />
+          <FindingList key={`${needle}|${onlyFixable}`} findings={shown} owners={owners} onOpenLayer={onOpenLayer} show={{ component: true, layer: true }} page={PAGE} rated={rated} />
         )}
         {by !== 'vulnerability' && groups.length > 0 && (
           <ul className="vuln-groups">
@@ -165,6 +193,7 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
                 <GroupHead
                   group={group}
                   by={by}
+                  rated={rated}
                   step={step(group.layer)}
                   // Searching opens everything, so a match is never hidden in a closed group.
                   open={(needle !== '' || open.has(group.key)) && group.findings.length > 0}
@@ -172,7 +201,7 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
                   onOpenLayer={onOpenLayer}
                 />
                 {(needle !== '' || open.has(group.key)) && group.findings.length > 0 && (
-                  <FindingList findings={group.findings} owners={owners} onOpenLayer={onOpenLayer} show={{ component: by === 'layer', layer: false }} page={GROUP_PAGE} />
+                  <FindingList findings={group.findings} owners={owners} onOpenLayer={onOpenLayer} show={{ component: by === 'layer', layer: false }} page={GROUP_PAGE} rated={rated} />
                 )}
               </li>
             ))}
@@ -191,9 +220,11 @@ export function External({ href, children }: { href: string; children: ReactNode
   return <a href={href} target="_blank" rel="noopener noreferrer">{children}<LinkExternalIcon size={12} /></a>;
 }
 
-function GroupHead({ group, by, step, open, onToggle, onOpenLayer }: {
+function GroupHead({ group, by, rated, step, open, onToggle, onOpenLayer }: {
   group: FindingGroup;
   by: GroupBy;
+  // Whether any finding of the scan is rated: if none is, there is no severity column.
+  rated: boolean;
   step: OwnerStep | undefined;
   open: boolean;
   onToggle: () => void;
@@ -227,6 +258,11 @@ function GroupHead({ group, by, step, open, onToggle, onOpenLayer }: {
         )
         : <div className="group-toggle is-static">{inner}</div>}
       <div className={`group-side by-${by}`}>
+        {rated && (
+          <span className="side-sev">
+            {findings.length > 0 && <SeverityLabel level={group.worst} title={group.worst ? `The worst of them is ${SEVERITY_LABEL[group.worst].toLowerCase()}` : 'None of them is rated'} />}
+          </span>
+        )}
         {by === 'component' && step && <span className="side-layer">introduced in <LayerLink step={step} onOpen={() => onOpenLayer(group.layer)} /></span>}
         <span className="side-count">
           {findings.length > 0
@@ -250,9 +286,10 @@ function GroupHead({ group, by, step, open, onToggle, onOpenLayer }: {
 
 const packageList = (packages: string[]): string => `(${packages.slice(0, 2).join(', ')}${packages.length > 2 ? `, +${packages.length - 2}` : ''})`;
 
-function FindingList({ findings, owners, show, page, onOpenLayer }: {
+function FindingList({ findings, owners, show, page, rated, onOpenLayer }: {
   findings: Finding[];
   owners: OwnerStep[];
+  rated: boolean;
   // What a row leaves out because the page already says it.
   show: { component: boolean; layer: boolean };
   page: number;
@@ -265,7 +302,7 @@ function FindingList({ findings, owners, show, page, onOpenLayer }: {
       <ul className="vuln-list">
         {rows.map((finding) => (
           <li key={`${finding.component.ecosystem}|${finding.component.name}|${finding.component.version}|${finding.id}`}>
-            <Row finding={finding} step={owners[finding.component.layer]} show={show} onOpenLayer={onOpenLayer} />
+            <Row finding={finding} step={owners[finding.component.layer]} show={show} rated={rated} onOpenLayer={onOpenLayer} />
           </li>
         ))}
       </ul>
@@ -279,12 +316,13 @@ function FindingList({ findings, owners, show, page, onOpenLayer }: {
   );
 }
 
-function Row({ finding, step, show, onOpenLayer }: { finding: Finding; step: OwnerStep | undefined; show: { component: boolean; layer: boolean }; onOpenLayer: (index: number) => void }) {
+function Row({ finding, step, show, rated, onOpenLayer }: { finding: Finding; step: OwnerStep | undefined; show: { component: boolean; layer: boolean }; rated: boolean; onOpenLayer: (index: number) => void }) {
   const { component, fixedIn } = finding;
   return (
     <div className="vuln-row">
       <div className="vuln-main">
         <div className="vuln-head">
+          {rated && <SeverityLabel level={finding.rating?.level ?? null} title={describeRating(finding.rating)} />}
           <span className="vuln-id">{finding.id}</span>
           {finding.title && <span className="vuln-title">{finding.title}</span>}
         </div>

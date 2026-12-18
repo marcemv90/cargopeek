@@ -29,7 +29,7 @@ describe('private host settings', () => {
   });
 
   test('reads the environment', () => {
-    expect(policyFromEnv({})).toEqual({ trusted: [], search: true, bases: true, vulns: true });
+    expect(policyFromEnv({})).toEqual({ trusted: [], search: true, bases: true, vulns: true, auth: [], hosts: [] });
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: 'true', CARGOPEEK_PRIVATE_HOSTS: 'a.example' })).toMatchObject({ search: false, trusted: [{ host: 'a.example' }] });
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: '' }).search).toBe(true);
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: 'no' }).search).toBe(true);
@@ -39,7 +39,7 @@ describe('private host settings', () => {
     expect(policyFromEnv({ CARGOPEEK_DISABLE_VULNS: 'off' }).vulns).toBe(true);
   });
 
-  const policy: Policy = { trusted: parseTrusted('registry.corp.example, http://10.0.0.5:5000, *.storage.corp.example'), search: false, bases: true, vulns: true };
+  const policy: Policy = { ...STRICT, trusted: parseTrusted('registry.corp.example, http://10.0.0.5:5000, *.storage.corp.example'), search: false, bases: true, vulns: true };
   const params = (registry: string, kind = 'tags') => new URLSearchParams({ kind, registry, repo: 'team/app', ref: 'latest' });
 
   test('builds targets for trusted hosts, with their scheme', () => {
@@ -141,7 +141,7 @@ describe('self-hosted server', () => {
     storagePort = await listen(storage);
     registry = createServer(fakeRegistry(() => storagePort));
     registryPort = await listen(registry);
-    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}, http://127.0.0.1:${storagePort}`), search: true, bases: true, vulns: true };
+    const policy: Policy = { ...STRICT, trusted: parseTrusted(`http://127.0.0.1:${registryPort}, http://127.0.0.1:${storagePort}`), search: true, bases: true, vulns: true };
     appServer = createApp({ dist, headers, policy, log: (line) => lines.push(line) });
     strictServer = createApp({ dist, headers, policy: STRICT });
     app = `http://127.0.0.1:${await listen(appServer)}`;
@@ -224,7 +224,7 @@ describe('self-hosted server', () => {
   });
 
   test('checking a blob works even when the redirect target is not trusted', async () => {
-    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: true, vulns: true };
+    const policy: Policy = { ...STRICT, trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: true, vulns: true };
     const narrow = createApp({ dist, headers, policy });
     const base = `http://127.0.0.1:${await listen(narrow)}`;
     const res = await api(base, 'has', { ref: DIGEST });
@@ -233,7 +233,7 @@ describe('self-hosted server', () => {
   });
 
   test('the blob check can be turned off', async () => {
-    const off = createApp({ dist, headers, policy: { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: false, vulns: true } });
+    const off = createApp({ dist, headers, policy: { ...STRICT, trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: false, vulns: true } });
     const base = `http://127.0.0.1:${await listen(off)}`;
     const res = await api(base, 'has', { ref: DIGEST });
     const other = await api(base, 'manifests', { ref: '1.0' });
@@ -249,7 +249,7 @@ describe('self-hosted server', () => {
     expect(config.status).toBe(200);
     expect(await config.json()).toEqual({ vulnerabilities: true });
     expect(config.headers.get('x-cargopeek-private')).toBeNull();
-    const off = createApp({ dist, headers, policy: { trusted: [], search: true, bases: true, vulns: false } });
+    const off = createApp({ dist, headers, policy: { ...STRICT, trusted: [], search: true, bases: true, vulns: false } });
     const base = `http://127.0.0.1:${await listen(off)}`;
     const answer = await (await fetch(`${base}/api/registry?kind=config`)).json();
     await close(off);
@@ -278,7 +278,7 @@ describe('self-hosted server', () => {
   });
 
   test('refuses a redirect to a host that is not trusted', async () => {
-    const policy: Policy = { trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: true, vulns: true };
+    const policy: Policy = { ...STRICT, trusted: parseTrusted(`http://127.0.0.1:${registryPort}`), search: true, bases: true, vulns: true };
     const narrow = createApp({ dist, headers, policy });
     const base = `http://127.0.0.1:${await listen(narrow)}`;
     const res = await api(base, 'blobs', { ref: DIGEST });

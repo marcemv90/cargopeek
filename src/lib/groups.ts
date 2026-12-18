@@ -2,6 +2,8 @@
 // the tests share it.
 import type { Finding } from './findings';
 import type { Component } from './inventory';
+import { countSeverities, rank, SEVERITIES } from './severity';
+import type { Severity, SeverityCounts } from './severity';
 import { compareVersions } from './versions';
 
 export type GroupBy = 'vulnerability' | 'component' | 'layer';
@@ -20,6 +22,9 @@ export interface FindingGroup {
   // group that settles all of those at once (the highest of their fixes).
   fixable: number;
   upgradeTo: string | null;
+  // The worst severity among the findings (null when none is rated) and how many there are of each.
+  worst: Severity | null;
+  counts: SeverityCounts;
 }
 
 export const componentKey = (c: Pick<Component, 'ecosystem' | 'name' | 'version'>): string => `${c.ecosystem}\0${c.name}\0${c.version}`;
@@ -30,10 +35,15 @@ function describe(key: string, component: Component | null, layer: number, findi
   const upgradeTo = component && fixes.length
     ? fixes.reduce((best, fix) => (compareVersions(component.ecosystem, fix, best) > 0 ? fix : best))
     : null;
-  return { key, component, layer, findings, components: new Set(findings.map((f) => componentKey(f.component))).size, fixable: fixes.length, upgradeTo };
+  const counts = countSeverities(findings.map((f) => f.rating));
+  return {
+    key, component, layer, findings, components: new Set(findings.map((f) => componentKey(f.component))).size, fixable: fixes.length, upgradeTo,
+    worst: SEVERITIES.find((level) => counts[level] > 0) ?? null, counts,
+  };
 }
 
-// One group per component with findings, the most affected first. `clean` are
+// One group per component with findings, the most serious first (the worst severity,
+// then the most findings). `clean` are
 // components that have no finding at all (see componentsWithoutFindings); they
 // go at the end.
 export function groupByComponent(findings: Finding[], clean: Component[] = []): FindingGroup[] {
@@ -44,7 +54,7 @@ export function groupByComponent(findings: Finding[], clean: Component[] = []): 
   }
   const affected = [...groups.values()]
     .map((list) => describe(componentKey(list[0].component), list[0].component, list[0].component.layer, list))
-    .sort((a, b) => b.findings.length - a.findings.length || a.component!.name.localeCompare(b.component!.name));
+    .sort((a, b) => rank(b.worst) - rank(a.worst) || b.findings.length - a.findings.length || a.component!.name.localeCompare(b.component!.name));
   const none = [...clean]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((c) => describe(componentKey(c), c, c.layer, []));
