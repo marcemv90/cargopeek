@@ -1,6 +1,6 @@
 # cargopeek
 
-cargopeek is a web explorer for public container images. Type an image name
+cargopeek is a web explorer for container images. Type an image name
 and see what is inside it: every build step and what each layer adds, the final
 filesystem with file owners and permissions, the image configuration and the
 tags of the repository. Nothing to install, no account, no Docker daemon.
@@ -98,13 +98,17 @@ requests. Nothing is stored on the server. See [Architecture](concepts/architect
 
 ## Two ways to use it
 
-- **Hosted by someone else.** Open the address of a running instance. Works for
-  any registry that serves images anonymously, such as Docker Hub, GHCR or
-  Google Container Registry.
+- **Hosted by someone else.** Open the address of a running instance. A public
+  instance opens any registry that serves images to anyone, such as Docker Hub,
+  GHCR or Google Container Registry, and private images once you
+  [sign in](usage/private-images.md).
 - **Self-hosted.** One container, no database, no runtime dependencies. This is
   the way to explore images in a registry on a private network, because the
-  gateway then runs inside that network. Start with the
-  [self-hosting overview](self-hosting/index.md).
+  gateway then runs inside that network, and to open private images, because you
+  can give the gateway an account for each registry (or let people sign in from
+  the page). Start with the
+  [self-hosting overview](self-hosting/index.md) and
+  [Private registries](self-hosting/private-registries.md).
 
 ```bash
 docker run --rm -p 8080:8080 ghcr.io/marcemv90/cargopeek:latest
@@ -114,9 +118,12 @@ Then open `http://localhost:8080`.
 
 ## What it does not do
 
-- It does not log in. Only images that a registry serves anonymously can be
-  opened. See [Security](self-hosting/security.md) for what that means for a
-  company registry.
+- It does not keep a password. A private image asks you to
+  [sign in](usage/private-images.md): the account lives in the memory of the page
+  for the time needed to read the image and is forgotten after that, and nothing is
+  saved in the browser. A self-hosted instance can also have an account of its own
+  for a registry; see [Private registries](self-hosting/private-registries.md) and
+  [Security](self-hosting/security.md) for what that means for who can see what.
 - It does not run the image. The [vulnerability list](usage/vulnerabilities.md)
   is built from the packages installed in the layers, so it only covers what
   can be read there.

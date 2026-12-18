@@ -3,6 +3,9 @@
 // Everything the API says is untrusted, so records are copied into our own
 // shape, field by field, and anything unexpected is dropped.
 
+import { ratingOf } from './severity';
+import type { Rating } from './severity';
+
 export const OSV_API = 'https://api.osv.dev';
 
 export interface OsvQuery {
@@ -39,6 +42,8 @@ export interface VulnRecord {
   references: { type: string; url: string }[];
   affected: AffectedPackage[];
   withdrawn: boolean;
+  // How serious the record says it is, when it says.
+  rating: Rating | null;
 }
 
 const BATCH = 500;
@@ -76,6 +81,7 @@ export function parseVuln(raw: unknown): VulnRecord | null {
     references: list(raw.references).flatMap((ref) => (isObject(ref) && str(ref.url) ? [{ type: str(ref.type), url: str(ref.url) }] : [])),
     affected,
     withdrawn: Boolean(str(raw.withdrawn)),
+    rating: ratingOf(raw),
   };
 }
 

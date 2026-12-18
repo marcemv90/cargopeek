@@ -92,10 +92,18 @@ For each request the gateway:
 
 1. Validates the registry host, repository name, tag and digest against strict
    patterns, and refuses anything that could point somewhere unintended.
-2. Calls the registry. On `401` it reads the `WWW-Authenticate` challenge and
-   asks the token service for an **anonymous** token, then retries. If the
-   registry wants credentials the answer is "This image does not allow
-   anonymous access".
+2. Calls the registry. On `401` it reads the `WWW-Authenticate` challenge. If
+   the operator gave the gateway an account for that registry
+   ([credentials](../self-hosting/private-registries.md#credentials)) it answers
+   the challenge with it (Basic, or a token from the token service), but only
+   to the registry itself and to token services listed for it; otherwise it
+   asks the token service for an **anonymous** token. An account typed in the
+   page (the `X-Registry-Authorization` header of that request) takes the place of
+   the operator's and follows the same rules; the gateway keeps nothing of it.
+   Then it retries. If
+   neither works the answer is "This image does not allow anonymous access".
+   What was read with an account is marked private and never cached by a
+   shared cache (`no-store` for an account typed in the page).
 3. Follows redirects up to five hops, applying the same checks to each target.
    Registries usually redirect layer downloads to object storage.
 4. Streams the response back with a fixed content type and

@@ -6,7 +6,7 @@ import type { Component } from '../src/lib/inventory';
 const component = (name: string, version: string, layer: number, ecosystem = 'Debian:12'): Component =>
   ({ ecosystem, kind: 'deb', name, version, packages: [], layer });
 const finding = (id: string, c: Component, fixedIn: string | null = null): Finding =>
-  ({ id, cve: id, ids: [id], title: id, component: c, fixedIn, advisory: null, fix: null });
+  ({ id, cve: id, ids: [id], title: id, component: c, fixedIn, rating: null, advisory: null, fix: null });
 
 const ssl = component('openssl', '3.0.11-1~deb12u1', 2);
 const curl = component('curl', '7.88.1-10', 1);

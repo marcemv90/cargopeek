@@ -2,7 +2,7 @@
 
 # cargopeek
 
-Explore public container images from any OCI registry in the browser: the layers
+Explore container images from any OCI registry in the browser: the layers
 grouped by the base image each comes from, the instructions, the merged
 filesystem, a diff between any two layers, the history of a single file across
 layers, how the environment variables change along the build, file owners, the
@@ -14,6 +14,10 @@ compared for what breaks a deployment, with the same sections as an image
 (layers, files, environment, packages, vulnerabilities, secrets, config) and an
 overview of what to check. The comparison can be copied as Markdown for a pull
 request.
+
+A private image asks you to sign in (a username and password, or a token). The
+account is kept in the memory of the page for the time needed to read the image,
+and is never saved in the browser.
 
 Vite, React and TypeScript single-page app, plus one stateless function
 (`api/registry.ts`) that proxies registry requests. It runs on Vercel, or as a
@@ -50,14 +54,20 @@ docker run --rm -p 8080:8080 \
 | --- | --- |
 | `PORT`, `HOST` | Where to listen. Default `8080` on `0.0.0.0`. |
 | `CARGOPEEK_PRIVATE_HOSTS` | Private registries the gateway may reach, e.g. `registry.corp.example, http://10.0.0.5:5000, *.s3.corp.example`. |
+| `CARGOPEEK_REGISTRY_AUTH`, `CARGOPEEK_REGISTRY_AUTH_FILE` | Accounts the gateway signs in with to read private images, in the format of the `auths` of a Docker `config.json`. One of the two, not both. |
+| `CARGOPEEK_ALLOWED_HOSTS` | Names the page may be served under. Set it where the gateway holds credentials. |
+| `CARGOPEEK_DISABLE_LOGIN` | `true` turns off signing in from the page (a username and password or a token typed for a private image, kept in the memory of the page and never stored). |
 | `CARGOPEEK_DISABLE_SEARCH` | `true` turns off the Docker Hub suggestions (no internet). |
 | `CARGOPEEK_DISABLE_BASES` | `true` turns off the lookup of base images (no internet). |
 | `CARGOPEEK_DISABLE_VULNS` | `true` turns off the vulnerability check, which asks `api.osv.dev` from the browser (no internet, or private images). |
 | `NODE_EXTRA_CA_CERTS` | A PEM file with your own certificate authority. |
 | `NODE_USE_ENV_PROXY` | `1` to use `HTTPS_PROXY` and `NO_PROXY` for outgoing requests. |
 
-cargopeek only works with images that a registry serves anonymously, and has no
-login of its own. Read the
+Out of the box cargopeek opens what a registry serves to anyone. To read private
+images, give the server an account for each registry (user and password, a token
+or a refresh token): it signs in on the server, never in the browser, and the
+password never reaches the page. Anyone who can open the instance can then read
+what those accounts can read, so read the
 [self-hosting guide](https://marcemv90.github.io/cargopeek/self-hosting/) and
 its security page before exposing an instance beyond your own network.
 

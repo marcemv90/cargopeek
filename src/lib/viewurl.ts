@@ -9,7 +9,7 @@
 // image has, and a path is only ever looked up in the filesystem of the image.
 
 export const TAB_IDS = [
-  'layers', 'files', 'compare', 'history', 'environment', 'packages', 'vulnerabilities', 'secrets', 'config', 'tags',
+  'overview', 'layers', 'files', 'compare', 'history', 'environment', 'packages', 'vulnerabilities', 'secrets', 'config', 'tags',
 ] as const;
 export type Tab = (typeof TAB_IDS)[number];
 
@@ -52,7 +52,7 @@ const lineOf = (value: string | null): number => (value !== null && /^\d{1,7}$/.
 // wrongly. Each tab reads its own parameters only: a `layer` that opens a file in the
 // Secrets tab is not the layer the Files tab lists.
 export function readView(params: URLSearchParams, steps: readonly Numbered[], defaults: ViewState): ViewState {
-  const tab = TAB_IDS.find((id) => id === params.get('tab')) ?? 'layers';
+  const tab = TAB_IDS.find((id) => id === params.get('tab')) ?? 'overview';
   const secretLayer = tab === 'secrets' ? layerOf(params.get('layer'), steps) : null;
   const secretPath = tab === 'secrets' ? pathParam(params.get('file')) : null;
   return {
@@ -78,7 +78,7 @@ export function writeView(params: URLSearchParams, view: ViewState, steps: reado
   const number = (index: number): string | null => (steps[index] ? String(steps[index].number) : null);
   const set = (key: string, value: string | null) => { if (value) out.set(key, value); };
 
-  if (view.tab !== 'layers') out.set('tab', view.tab);
+  if (view.tab !== 'overview') out.set('tab', view.tab);
   if (view.tab === 'files') {
     const { layer, path, file } = view.files;
     if (layer !== null) set('layer', number(layer));

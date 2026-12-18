@@ -1,12 +1,15 @@
 /// <reference types="node" />
-// Stateless gateway to public OCI registries. Needed because most registries
-// do not send CORS headers. Anonymous access only: no credentials are ever
-// accepted from the client.
+// Stateless gateway to OCI registries. Needed because most registries do not
+// send CORS headers. It signs in to a registry with one of two accounts, and only
+// ever sends it to the registry it is for: the operator's, set in the environment
+// (CARGOPEEK_REGISTRY_AUTH), or the one a person typed in the page, which arrives in
+// a header of each request, is used for that request and is never stored or logged.
 //
-// By default only public HTTPS hosts are reachable. The operator of a
-// self-hosted instance can name private registries with CARGOPEEK_PRIVATE_HOSTS
-// (see docs/self-hosting/private-registries.md). Without it the behavior is
-// the same as on the public deployment.
+// By default only public HTTPS hosts are reachable. The operator of a self-hosted
+// instance can name private registries with CARGOPEEK_PRIVATE_HOSTS (see
+// docs/self-hosting/private-registries.md). Without anything set, a registry is
+// read anonymously unless the person signs in from the page.
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import dns from 'node:dns';
@@ -49,10 +52,37 @@ export interface Policy {
   // page calls OSV straight from the browser, so this only tells it whether it may:
   // it sends the names and versions of the packages it found.
   vulns: boolean;
+  // The accounts the gateway signs in with, one per registry.
+  auth: Credential[];
+  // Lets a person sign in to a registry from the page. The username and password
+  // (or token) then pass through this server, in a header of each request, so an
+  // operator who does not want that turns it off.
+  login: boolean;
+  // Names the page may be served under (the Host header). Empty: any. Set it where
+  // the gateway holds credentials, so a page on another name cannot use it.
+  hosts: string[];
 }
 
-// What the public deployment uses: nothing is trusted.
-export const STRICT: Policy = { trusted: [], search: true, bases: true, vulns: true };
+// What the gateway signs in with at one registry. It is only ever sent to that
+// registry (and to its token service, see `realms`), never to the browser and never
+// to a host a redirect points at.
+export interface Credential {
+  // "https://registry.corp.example", "http://10.0.0.5:5000": the scheme, host and port of the registry.
+  origin: string;
+  username?: string;
+  password?: string;
+  // An OAuth2 refresh token, exchanged at the token service (Azure Container Registry).
+  identityToken?: string;
+  // A token the registry takes as it is.
+  registryToken?: string;
+  // Hosts of token services, besides the registry itself, that may receive these credentials.
+  realms: string[];
+  // Typed in the page and sent with the request, not set by the operator. Never kept.
+  fromRequest?: boolean;
+}
+
+// What the public deployment uses: nothing is trusted and nothing is signed in.
+export const STRICT: Policy = { trusted: [], search: true, bases: true, vulns: true, auth: [], login: true, hosts: [] };
 
 const ENTRY = /^(?:(https?):\/\/)?(\*\.)?(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::(\d{1,5}))?$/i;
 
@@ -73,12 +103,145 @@ export function parseTrusted(value: string | undefined): TrustedHost[] {
   });
 }
 
+// Docker Hub is known by several names, and its token service is another host.
+const HUB_NAMES = new Set(['docker.io', 'index.docker.io', 'registry-1.docker.io', 'registry.hub.docker.com']);
+const KNOWN_REALMS: Record<string, string[]> = {
+  'https://registry-1.docker.io': ['auth.docker.io'],
+  'https://registry.gitlab.com': ['gitlab.com'],
+};
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+// "registry.corp.example", "http://10.0.0.5:5000", or the key `docker login` writes for
+// Docker Hub ("https://index.docker.io/v1/"): the origin the entry is for.
+function originOfKey(key: string): string | null {
+  // A path would narrow the account to part of a registry, which it cannot be: only the
+  // "/v1/" of the key `docker login` writes for Docker Hub is accepted.
+  const match = /^(?:(https?):\/\/)?([^/\s]+)(?:\/(?:v[12]\/)?)?$/i.exec(key.trim());
+  if (!match || !/^[a-z0-9.:[\]-]{1,260}$/i.test(match[2])) return null;
+  const scheme = (match[1] ?? 'https').toLowerCase();
+  const host = HUB_NAMES.has(match[2].toLowerCase()) && scheme === 'https' ? 'registry-1.docker.io' : match[2];
+  try { return new URL(`${scheme}://${host}`).origin; } catch { return null; }
+}
+
+// The header the page sends the account it signed in with, for the registry of that
+// request alone: `Basic <base64 of user:password>` or `Bearer <token>`. It is not
+// `Authorization`, which a proxy in front of the page may use for its own sign-in.
+export const LOGIN_HEADER = 'x-registry-authorization';
+
+// Reads it into the account of one registry. Strict, and the message never carries the
+// value: what is wrong with it is said by the shape, not by quoting it.
+export function parseLogin(value: string, origin: string): Credential {
+  const bad = () => new HttpError(400, 'The sign-in sent with the request is not valid');
+  if (value.length > 4200) throw bad();
+  const match = /^(Basic|Bearer) (\S+)$/i.exec(value.trim());
+  if (!match) throw bad();
+  const credential: Credential = { origin, realms: [...(KNOWN_REALMS[origin] ?? [])], fromRequest: true };
+  if (match[1].toLowerCase() === 'bearer') {
+    if (!/^[A-Za-z0-9\-._~+/]+=*$/.test(match[2])) throw bad();
+    credential.registryToken = match[2];
+    return credential;
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(match[2])) throw bad();
+  const decoded = Buffer.from(match[2], 'base64').toString('utf8');
+  const colon = decoded.indexOf(':');
+  const username = decoded.slice(0, colon);
+  const password = decoded.slice(colon + 1);
+  if (colon < 1 || !password || username.length > 256 || password.length > 2048 || CONTROL.test(username) || CONTROL.test(password)) throw bad();
+  credential.username = username;
+  credential.password = password;
+  return credential;
+}
+
+// The accounts of the gateway, written like the `auths` of a Docker config.json (what
+// `docker login` saves, or a Kubernetes dockerconfigjson secret):
+//   { "auths": { "registry.corp.example": { "username": "ci", "password": "..." } } }
+// An entry has `auth` (base64 of user:password), or `username` and `password`, or
+// `identitytoken`, or `registrytoken`. Throws on anything wrong, and never puts a value
+// in the message: the text of a JSON error would carry a piece of the secret.
+export function parseAuth(source: string | undefined, trusted: TrustedHost[], name = 'CARGOPEEK_REGISTRY_AUTH'): Credential[] {
+  if (!source?.trim()) return [];
+  let doc: unknown;
+  try { doc = JSON.parse(source); } catch { throw new Error(`${name} is not valid JSON`); }
+  const auths = (doc as { auths?: unknown } | null)?.auths;
+  if (!auths || typeof auths !== 'object' || Array.isArray(auths)) throw new Error(`${name} must be an object with an "auths" object, like the config.json of Docker`);
+  const found = new Map<string, Credential>();
+  for (const [key, raw] of Object.entries(auths)) {
+    const origin = originOfKey(key);
+    if (!origin) throw new Error(`Invalid registry in ${name}: "${key}"`);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(`The entry for "${key}" in ${name} must be an object`);
+    const entry = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k.toLowerCase(), v])) as Record<string, unknown>;
+    const text = (field: string): string | undefined => {
+      const value = entry[field];
+      if (value === undefined || value === null || value === '') return undefined;
+      if (typeof value !== 'string' || CONTROL.test(value)) throw new Error(`"${field}" of "${key}" in ${name} must be a plain string`);
+      return value;
+    };
+    const credential: Credential = { origin, realms: [] };
+    const auth = text('auth');
+    if (auth) {
+      const decoded = Buffer.from(auth, 'base64').toString('utf8');
+      const colon = decoded.indexOf(':');
+      if (colon < 1) throw new Error(`"auth" of "${key}" in ${name} must be the base64 of user:password`);
+      credential.username = decoded.slice(0, colon);
+      credential.password = decoded.slice(colon + 1);
+    }
+    const username = text('username');
+    const password = text('password');
+    if (username !== undefined || password !== undefined) {
+      if (!username || password === undefined) throw new Error(`"${key}" in ${name} needs both "username" and "password"`);
+      credential.username = username;
+      credential.password = password;
+    }
+    if (credential.username !== undefined && (credential.username.includes(':') || CONTROL.test(credential.username))) throw new Error(`The username of "${key}" in ${name} cannot contain a colon or a control character`);
+    credential.identityToken = text('identitytoken');
+    credential.registryToken = text('registrytoken');
+    if (credential.username === undefined && !credential.identityToken && !credential.registryToken) {
+      throw new Error(`The entry for "${key}" in ${name} has no credentials: give "auth", "username" and "password", "identitytoken" or "registrytoken"`);
+    }
+    const realms = entry.realms === undefined ? [] : Array.isArray(entry.realms) ? entry.realms : [entry.realms];
+    credential.realms = [...(KNOWN_REALMS[origin] ?? [])];
+    for (const realm of realms) {
+      if (typeof realm !== 'string' || !/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(realm) || !realm.includes('.')) throw new Error(`"realms" of "${key}" in ${name} must be host names such as "auth.corp.example"`);
+      credential.realms.push(realm.toLowerCase());
+    }
+    // Credentials are not kept for a place the gateway would refuse to talk to.
+    const url = new URL(origin);
+    const port = Number(url.port || 443);
+    const publicName = url.protocol === 'https:' && HOST.test(url.host) && !/\.(local|internal|localhost)(:|$)/i.test(url.host) && (port === 443 || port >= 1024);
+    if (!publicName && !trustedFor(url, { ...STRICT, trusted })) {
+      throw new Error(`"${key}" in ${name} is not a registry this server may reach: list it in CARGOPEEK_PRIVATE_HOSTS${url.protocol === 'http:' ? ' with http://' : ''}`);
+    }
+    if (found.has(origin)) throw new Error(`"${key}" appears twice in ${name}`);
+    found.set(origin, credential);
+  }
+  return [...found.values()];
+}
+
+// "cargopeek.corp.example, localhost:8080": the Host header of the page. No port: any port.
+export function parseHosts(value: string | undefined): string[] {
+  return (value ?? '').split(/[\s,]+/).filter(Boolean).map((entry) => {
+    if (!/^(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i.test(entry)) throw new Error(`Invalid host in CARGOPEEK_ALLOWED_HOSTS: "${entry}"`);
+    return entry.toLowerCase();
+  });
+}
+
 export function policyFromEnv(env: Record<string, string | undefined> = process.env): Policy {
+  const trusted = parseTrusted(env.CARGOPEEK_PRIVATE_HOSTS);
+  const inline = env.CARGOPEEK_REGISTRY_AUTH?.trim();
+  const file = env.CARGOPEEK_REGISTRY_AUTH_FILE?.trim();
+  if (inline && file) throw new Error('Set only one of CARGOPEEK_REGISTRY_AUTH and CARGOPEEK_REGISTRY_AUTH_FILE');
+  let source = inline;
+  if (file) {
+    try { source = readFileSync(file, 'utf8'); } catch (err) { throw new Error(`Cannot read CARGOPEEK_REGISTRY_AUTH_FILE (${(err as NodeJS.ErrnoException).code ?? 'error'})`); }
+  }
   return {
-    trusted: parseTrusted(env.CARGOPEEK_PRIVATE_HOSTS),
+    trusted,
     search: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_SEARCH ?? '').trim()),
     bases: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_BASES ?? '').trim()),
     vulns: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_VULNS ?? '').trim()),
+    auth: parseAuth(source, trusted, file ? 'CARGOPEEK_REGISTRY_AUTH_FILE' : 'CARGOPEEK_REGISTRY_AUTH'),
+    login: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_LOGIN ?? '').trim()),
+    hosts: parseHosts(env.CARGOPEEK_ALLOWED_HOSTS),
   };
 }
 
@@ -101,6 +264,10 @@ function trustedFor(url: URL, policy: Policy): TrustedHost | undefined {
 interface Scope {
   policy: Policy;
   internal: boolean;
+  // The account of the registry the user asked for, when the operator gave one.
+  credential?: Credential;
+  // Set once a request carried it: what came back is private, and is treated so.
+  credentialed?: boolean;
 }
 
 // Whether the private-network rules apply to this URL: it must be a trusted
@@ -134,7 +301,10 @@ const safeLookup: net.LookupFunction = (hostname, options, callback) => {
 
 class HttpError extends Error {
   status: number;
-  constructor(status: number, message: string) { super(message); this.status = status; }
+  // For the page to act on without reading the words: "login" is a sign-in the registry
+  // did not accept (the page forgets it and asks again).
+  code?: string;
+  constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; }
 }
 
 export function checkUrl(value: string, scope: Scope = { policy: STRICT, internal: false }): URL {
@@ -148,15 +318,16 @@ export function checkUrl(value: string, scope: Scope = { policy: STRICT, interna
   return url;
 }
 
-function send(url: string, headers: Record<string, string>, scope: Scope, method: 'GET' | 'HEAD' = 'GET'): Promise<IncomingMessage> {
+function send(url: string, headers: Record<string, string>, scope: Scope, method: 'GET' | 'HEAD' | 'POST' = 'GET', body?: string): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     const target = checkUrl(url, scope);
     // Trusted hosts may be private, so their addresses are not checked.
     const lookup = isTrustedTarget(target, scope) ? undefined : safeLookup;
-    const req = (target.protocol === 'http:' ? http : https).request(target, { method, headers, lookup, timeout: 20000 }, resolve);
+    const sent = body === undefined ? headers : { ...headers, 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(Buffer.byteLength(body)) };
+    const req = (target.protocol === 'http:' ? http : https).request(target, { method, headers: sent, lookup, timeout: 20000 }, resolve);
     req.on('timeout', () => req.destroy(new HttpError(504, 'Registry timed out')));
     req.on('error', reject);
-    req.end();
+    req.end(body);
   });
 }
 
@@ -185,16 +356,76 @@ async function anonymousToken(challenge: string | undefined, scope: Scope): Prom
   return body.token || body.access_token || null;
 }
 
+const basic = (credential: Credential): string => `Basic ${Buffer.from(`${credential.username}:${credential.password}`).toString('base64')}`;
+
+// Answers the challenge of a registry with the account the operator gave for it.
+// Returns the Authorization header, or null when the account has nothing for that
+// kind of challenge. The account only goes to the registry and to token services the
+// operator named (`realms`, over HTTPS unless the registry itself is plain HTTP): a
+// registry, or something between us and it, cannot send the password anywhere else by
+// naming another realm.
+async function authorize(challenge: string | undefined, credential: Credential, scope: Scope): Promise<string | null> {
+  const kind = /^(\w+)/.exec(challenge?.trim() ?? '')?.[1].toLowerCase();
+  if (kind === 'basic') return credential.username === undefined ? null : basic(credential);
+  if (kind !== 'bearer') return null;
+  if (credential.registryToken) return `Bearer ${credential.registryToken}`;
+  const params: Record<string, string> = Object.fromEntries([...challenge!.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  if (!params.realm) return null;
+  const realm = checkUrl(params.realm, scope);
+  const registry = new URL(credential.origin);
+  if (realm.origin !== registry.origin && !((realm.protocol === 'https:' || registry.protocol === 'http:') && credential.realms.includes(realm.host.toLowerCase()))) {
+    console.error(`gateway: the token service ${realm.host} of ${registry.host} is not in "realms" of its credentials, so none were sent`);
+    throw new HttpError(403, credential.fromRequest
+      ? 'The registry signs in at a service on another host, and this server does not send a password there'
+      : 'The registry uses a token service that this server is not set up to send credentials to');
+  }
+  const headers: Record<string, string> = { 'user-agent': 'cargopeek' };
+  let res: IncomingMessage;
+  if (credential.identityToken) {
+    const form = new URLSearchParams({ grant_type: 'refresh_token', client_id: 'cargopeek', refresh_token: credential.identityToken });
+    if (params.service) form.set('service', params.service);
+    if (params.scope) form.set('scope', params.scope);
+    res = await send(realm.href, headers, scope, 'POST', form.toString());
+  } else if (credential.username !== undefined) {
+    if (params.service) realm.searchParams.set('service', params.service);
+    if (params.scope) realm.searchParams.set('scope', params.scope);
+    realm.searchParams.set('account', credential.username);
+    res = await send(realm.href, { ...headers, authorization: basic(credential) }, scope);
+  } else return null;
+  const text = await readText(res);
+  if (res.statusCode === 401 || res.statusCode === 403) {
+    throw credential.fromRequest
+      ? new HttpError(403, 'The registry did not accept that username and password', 'login')
+      : new HttpError(403, 'The registry rejected the credentials configured on this server');
+  }
+  if (res.statusCode !== 200) throw new HttpError(502, `The token service answered ${res.statusCode}`);
+  let body: { token?: string; access_token?: string };
+  try { body = JSON.parse(text); } catch { throw new HttpError(502, 'The token service sent something that is not JSON'); }
+  const token = body.token || body.access_token;
+  if (!token || CONTROL.test(token)) throw new HttpError(502, 'The token service sent no token');
+  return `Bearer ${token}`;
+}
+
 // Returns the first non-redirect response. With stopAtRedirect, returns
-// { location } instead of following it, unless the target is a trusted host:
-// the browser could not reach it, and it should not see its address.
+// { location } instead of following it, unless the target is a trusted host or
+// the request is signed in: the browser could not reach the first, and should not
+// see the address (or the signature) of the second.
 async function registryGet(url: string, headers: Record<string, string>, scope: Scope, { stopAtRedirect = false, method = 'GET' as 'GET' | 'HEAD', follow = true } = {}): Promise<IncomingMessage | { location: string }> {
   let res = await send(url, headers, scope, method);
   if (res.statusCode === 401) {
-    const token = await anonymousToken(res.headers['www-authenticate'], scope);
+    const challenge = res.headers['www-authenticate'];
     res.resume();
-    if (!token) throw new HttpError(403, 'This image does not allow anonymous access');
-    headers = { ...headers, authorization: `Bearer ${token}` };
+    let authorization = scope.credential ? await authorize(challenge, scope.credential, scope) : null;
+    if (authorization) scope.credentialed = true;
+    else {
+      const token = await anonymousToken(challenge, scope);
+      if (!token) {
+        if (scope.credential?.fromRequest) throw new HttpError(403, 'The registry asks for a kind of sign-in that these credentials do not fit', 'login');
+        throw new HttpError(403, scope.credential ? 'The credentials configured on this server do not fit what the registry asks for' : 'This image does not allow anonymous access');
+      }
+      authorization = `Bearer ${token}`;
+    }
+    headers = { ...headers, authorization };
     res = await send(url, headers, scope, method);
   }
   // The caller only wants the status of the first answer, redirect included.
@@ -203,14 +434,18 @@ async function registryGet(url: string, headers: Record<string, string>, scope: 
     res.resume();
     if (hops >= 5) throw new HttpError(502, 'Too many redirects');
     const next = checkUrl(new URL(res.headers.location!, url).href, scope);
-    if (stopAtRedirect && !isTrustedTarget(next, scope)) return { location: next.href };
-    // Never forward the token to a different host.
-    if (next.host !== new URL(url).host) headers = { 'user-agent': 'cargopeek' };
+    if (stopAtRedirect && !scope.credentialed && !isTrustedTarget(next, scope)) return { location: next.href };
+    // Never forward the token to a different origin.
+    if (next.origin !== new URL(url).origin) headers = { 'user-agent': 'cargopeek' };
     url = next.href;
     res = await send(url, headers, scope, method);
   }
   return res;
 }
+
+const noAccess = (scope: Scope): string => (scope.credential?.fromRequest
+  ? 'The registry did not give that account access to this image'
+  : 'The credentials configured on this server do not give access to this image');
 
 const json = (status: number, body: unknown, extra: Record<string, string> = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', ...extra },
@@ -227,10 +462,11 @@ function registryOrigin(host: string, policy: Policy): { origin: string; interna
       if (trustedFor(url, policy)) return { origin: url.origin, internal: true };
     }
   }
-  return HOST.test(host) ? { origin: `https://${host}`, internal: false } : null;
+  if (!HOST.test(host)) return null;
+  try { return { origin: new URL(`https://${host}`).origin, internal: false }; } catch { return null; }
 }
 
-export function buildTarget(params: URLSearchParams, policy: Policy = STRICT): { kind: string | null; url: string; internal: boolean } {
+export function buildTarget(params: URLSearchParams, policy: Policy = STRICT): { kind: string | null; url: string; internal: boolean; origin?: string } {
   const kind = params.get('kind');
   if (kind === 'search') {
     if (!policy.search) throw new HttpError(404, 'Search is turned off on this server');
@@ -242,13 +478,13 @@ export function buildTarget(params: URLSearchParams, policy: Policy = STRICT): {
   const ref = params.get('ref') || '';
   const registry = registryOrigin(params.get('registry') || '', policy);
   if (!registry || !REPO.test(repo) || repo.length > 255) throw new HttpError(400, 'Invalid image reference');
-  const { internal } = registry;
-  const base = `${registry.origin}/v2/${repo}`;
-  if (kind === 'manifests' && (TAG.test(ref) || DIGEST.test(ref))) return { kind, url: `${base}/manifests/${ref}`, internal };
-  if ((kind === 'blobs' || kind === 'has') && DIGEST.test(ref)) return { kind, url: `${base}/blobs/${ref}`, internal };
+  const { internal, origin } = registry;
+  const base = `${origin}/v2/${repo}`;
+  if (kind === 'manifests' && (TAG.test(ref) || DIGEST.test(ref))) return { kind, url: `${base}/manifests/${ref}`, internal, origin };
+  if ((kind === 'blobs' || kind === 'has') && DIGEST.test(ref)) return { kind, url: `${base}/blobs/${ref}`, internal, origin };
   if (kind === 'tags') {
     const last = params.get('last');
-    return { kind, url: `${base}/tags/list?n=200${last && TAG.test(last) ? `&last=${last}` : ''}`, internal };
+    return { kind, url: `${base}/tags/list?n=200${last && TAG.test(last) ? `&last=${last}` : ''}`, internal, origin };
   }
   throw new HttpError(400, 'Invalid request');
 }
@@ -263,9 +499,16 @@ export function GET(request: Request): Promise<Response> {
 // followed) for a blob it has under that repository, and 404 for one it does not.
 // Used to tell which public repositories a layer already lives in, which is how
 // the layers of an image are attributed to its base images.
+// What an answer read with an account may be cached as. The operator's account gives
+// answers that are the same for everyone who opens this page, so the browser may keep
+// them for a while. A password typed in the page is one person's: nothing is kept, not
+// even by the browser, so the layers of a private image do not stay on its disk.
+const signedInCache = (scope: Scope, seconds: number): string => (scope.credential?.fromRequest ? 'private, no-store' : `private, max-age=${seconds}`);
+
 async function hasBlob(url: string, headers: Record<string, string>, scope: Scope): Promise<Response> {
   // The browser keeps the answer too, so reloading an image asks nothing again.
-  const cache = (seconds: number) => ({ 'cache-control': `public, max-age=${seconds}, s-maxage=${seconds}` });
+  // Signed in, the answer is for this browser only: no shared cache may keep it.
+  const cache = (seconds: number) => ({ 'cache-control': scope.credentialed ? signedInCache(scope, seconds) : `public, max-age=${seconds}, s-maxage=${seconds}` });
   let res: IncomingMessage;
   try {
     res = await registryGet(url, headers, scope, { method: 'HEAD', follow: false }) as IncomingMessage;
@@ -289,11 +532,27 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
     const site = request.headers.get('sec-fetch-site');
     if (site && site !== 'same-origin') throw new HttpError(403, 'Cross-site requests are not allowed');
 
+    // A page served under another name (a DNS rebinding attack on an internal address)
+    // would look like the same origin to the browser. Where credentials are held, the
+    // operator lists the names the page is served under.
+    if (policy.hosts.length) {
+      const host = (request.headers.get('host') ?? '').toLowerCase();
+      if (!policy.hosts.some((h) => h === host || (!/:\d+$/.test(h) && h === host.replace(/:\d+$/, '')))) throw new HttpError(403, 'Host not allowed');
+    }
+
     const params = new URL(request.url, 'http://localhost').searchParams;
     // What the page may do on this server. Nothing is fetched.
-    if (params.get('kind') === 'config') return json(200, { vulnerabilities: policy.vulns }, { 'cache-control': 'public, max-age=300' });
-    const { kind, url, internal } = buildTarget(params, policy);
-    const scope: Scope = { policy, internal };
+    if (params.get('kind') === 'config') return json(200, { vulnerabilities: policy.vulns, login: policy.login }, { 'cache-control': 'public, max-age=300' });
+    const { kind, url, internal, origin } = buildTarget(params, policy);
+    // The account is the one typed in the page when the request carries one, else the
+    // operator's. It is read here for this request and goes nowhere else.
+    let credential = origin ? policy.auth.find((c) => c.origin === origin) : undefined;
+    const typed = request.headers.get(LOGIN_HEADER);
+    if (typed && origin) {
+      if (!policy.login) throw new HttpError(403, 'Signing in from the page is turned off on this server');
+      credential = parseLogin(typed, origin);
+    }
+    const scope: Scope = { policy, internal, credential };
     const headers = { 'user-agent': 'cargopeek', accept: kind === 'manifests' ? ACCEPT : '*/*' };
     if (kind === 'has') return await hasBlob(url, headers, scope);
     const direct = kind === 'blobs' && params.get('direct') === '1';
@@ -302,9 +561,14 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
 
     if (res.statusCode !== 200) {
       res.resume();
-      const messages: Record<number, string> = { 401: 'This image does not allow anonymous access', 403: 'Access denied by the registry', 404: 'Image, tag or blob not found', 429: 'The registry rate limit was reached, try again later' };
+      const messages: Record<number, string> = {
+        401: scope.credentialed ? noAccess(scope) : 'This image does not allow anonymous access',
+        403: scope.credentialed ? noAccess(scope) : 'Access denied by the registry',
+        404: 'Image, tag or blob not found',
+        429: 'The registry rate limit was reached, try again later',
+      };
       const code = res.statusCode ?? 0;
-      throw new HttpError(messages[code] ? code : 502, messages[code] || `Registry answered ${code}`);
+      throw new HttpError(messages[code] ? code : 502, messages[code] || `Registry answered ${code}`, scope.credentialed && scope.credential?.fromRequest && (code === 401 || code === 403) ? 'login' : undefined);
     }
 
     const immutable = kind === 'blobs' || (params.get('ref') || '').startsWith('sha256:');
@@ -312,19 +576,22 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
       // Never trust the upstream content type: registry content is untrusted.
       'content-type': kind === 'blobs' ? 'application/octet-stream' : 'application/json',
       'content-disposition': 'attachment',
-      'cache-control': immutable ? 'public, max-age=86400, s-maxage=31536000' : 'public, s-maxage=60',
+      // Signed in, nothing goes to a shared cache: it would serve a private image to anyone.
+      'cache-control': scope.credentialed ? signedInCache(scope, immutable ? 86400 : 60) : immutable ? 'public, max-age=86400, s-maxage=31536000' : 'public, s-maxage=60',
     };
     for (const name of ['content-length', 'docker-content-digest', 'link']) {
       const value = res.headers[name];
       if (value) out[name] = String(value);
     }
-    // The registry is one of the private hosts. The page uses it to leave things that
-    // send something about the image to a third party for the user to ask for.
-    if (internal) out['x-cargopeek-private'] = '1';
+    // The registry is one of the private hosts, or the gateway signed in to read it.
+    // The page uses it to leave things that send something about the image to a third
+    // party for the user to ask for.
+    if (internal || scope.credentialed) out['x-cargopeek-private'] = '1';
     return new Response(Readable.toWeb(res) as unknown as ReadableStream, { status: 200, headers: out });
   } catch (err) {
     const { status, message } = err as Partial<HttpError>;
     if (!status) console.error('gateway:', err);
-    return json(status || 502, { error: status ? message : 'Could not reach the registry' });
+    const { code } = err as Partial<HttpError>;
+    return json(status || 502, { error: status ? message : 'Could not reach the registry', ...(status && code ? { code } : {}) });
   }
 }

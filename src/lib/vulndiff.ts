@@ -4,6 +4,8 @@
 // package, whatever version of it: a package that was upgraded and is still affected
 // is a finding that stays.
 import type { Finding } from './findings';
+import { rank } from './severity';
+import type { Severity } from './severity';
 
 export type VulnStatus = 'new' | 'fixed' | 'unchanged';
 
@@ -35,6 +37,17 @@ export function diffFindings(before: readonly Finding[], after: readonly Finding
   }
   for (const [key, finding] of left) if (!seen.has(key)) out.push({ key, status: 'fixed', before: finding, after: null });
   return out.map((change, i) => ({ change, i })).sort((a, b) => ORDER[a.change.status] - ORDER[b.change.status] || a.i - b.i).map(({ change }) => change);
+}
+
+// The worst severity among the vulnerabilities the new image brings, or null when it brings
+// none or none is rated.
+export function worstNew(changes: readonly VulnChange[]): Severity | null {
+  let worst: Severity | null = null;
+  for (const change of changes) {
+    const level = change.status === 'new' ? change.after?.rating?.level ?? null : null;
+    if (level && rank(level) > rank(worst)) worst = level;
+  }
+  return worst;
 }
 
 export function countChanges(changes: readonly VulnChange[]): Record<VulnStatus, number> {

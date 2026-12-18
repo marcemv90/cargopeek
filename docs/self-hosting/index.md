@@ -33,7 +33,9 @@ docker run --rm -p 8080:8080 ghcr.io/marcemv90/cargopeek:latest
 ```
 
 Open `http://localhost:8080`. Public registries work straight away. To reach a
-registry on your network, tell the gateway that it is trusted:
+registry on your network, tell the gateway that it is trusted (and, if it asks
+for a login, [give it an account](private-registries.md#credentials), or let people
+[sign in from the page](private-registries.md#signing-in-from-the-page)):
 
 ```bash
 docker run --rm -p 8080:8080 \

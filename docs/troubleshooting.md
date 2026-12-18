@@ -9,13 +9,23 @@ quickest place to look. See [Logs](self-hosting/docker.md#logs).
 | Message | Meaning and what to do |
 | --- | --- |
 | **Invalid image reference** | The name could not be understood or is not allowed. Check the spelling. Registry names must be dotted host names; for a single-word or IP registry on a private network, see [Private registries](self-hosting/private-registries.md). |
-| **This image does not allow anonymous access** | The registry asked for credentials. cargopeek only works with images that anyone can pull. |
-| **Access denied by the registry** | The registry answered `403` to an anonymous request. |
+| **This image does not allow anonymous access** | The registry asked for credentials and this server has none for it. [Sign in](usage/private-images.md) in the form under the message, make the repository public, or, on a self-hosted instance, give the gateway an account: [Credentials](self-hosting/private-registries.md#credentials). |
+| **The registry did not accept that username and password** | The account you typed in the form was refused. Check them, and use an access token in place of the password where the registry has them (Docker Hub, GHCR, GitLab). You are signed out, so type it again. |
+| **The registry did not give that account access to this image** | The account is valid and cannot read this repository. Check the name and the permissions of the account. |
+| **The registry asks for a kind of sign-in that these credentials do not fit** | Try a token if you typed a username and password, or the other way round. |
+| **The registry signs in at a service on another host, and this server does not send a password there** | A typed password goes only to the registry itself and to the token services of Docker Hub and GitLab. Type a token instead, or ask whoever runs the instance to give the server an account with that host in `realms`. |
+| **Signing in from the page is turned off on this server** | `CARGOPEEK_DISABLE_LOGIN` is set on this instance. |
+| **The sign-in sent with the request is not valid** | The username, password or token has a line break, a colon in the username or a character a token does not have, or is too long. |
+| **The credentials configured on this server do not give access to this image** | The gateway signed in, and the registry still refused: the account cannot read that repository (or it does not exist for that account). Check the permissions of the account. |
+| **The registry rejected the credentials configured on this server** | The token service answered `401` or `403` to the account. The password or token is wrong or expired (a token from `aws ecr get-login-password` lasts twelve hours). The log of the server says which registry. |
+| **The registry uses a token service that this server is not set up to send credentials to** | The registry sent the gateway to another host to get a token, and that host is not in `realms` for the account. The log names the host. See [Token services](self-hosting/private-registries.md#token-services-on-another-host). |
+| **The credentials configured on this server do not fit what the registry asks for** | The registry asked for a kind of login that the account cannot answer, for example Basic with only a refresh token configured. |
+| **Access denied by the registry** | The registry answered `403`. |
 | **Image, tag or blob not found** | The registry has no such repository or tag. Check the tag with the Tags tab of a similar image, and the case: repository names are lower case. |
 | **The registry rate limit was reached, try again later** | The registry answered `429`. Docker Hub limits anonymous pulls per address, and the address is the gateway's. Wait, or self-host to have your own. See [Registries and limits](concepts/registries.md#rate-limits). |
 | **Registry answered NNN** | Any other status from the registry, shown as is. |
 | **Registry resolves to a non-public address** | The registry name points at a private address. On a self-hosted instance, add it to `CARGOPEEK_PRIVATE_HOSTS`. The public deployment never allows this. |
-| **Host not allowed** | The host name looks private (`.local`, `.internal`, `.localhost`) or is malformed. |
+| **Host not allowed** | Either the registry's host name looks private (`.local`, `.internal`, `.localhost`) or is malformed, or the instance has `CARGOPEEK_ALLOWED_HOSTS` and the page was opened under a name that is not in that list: open it by one of the listed names. |
 | **Port not allowed** | A public registry on a port below 1024 other than 443. |
 | **Only plain HTTPS URLs are allowed** | A registry, token service or redirect used `http://` or embedded credentials in the URL. For an internal registry without TLS, list it as `http://host:port`. |
 | **Too many redirects** | The registry sent the gateway around in circles, or more than five hops. |

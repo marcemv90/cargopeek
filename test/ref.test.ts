@@ -63,7 +63,7 @@ test('explains what a load error may mean', async () => {
   const hub = 'registry-1.docker.io';
   expect(explainLoadError('Image, tag or blob not found', hub)).toMatch(/Check the name and the tag/);
   expect(explainLoadError('x/y:1: Image, tag or blob not found', 'ghcr.io')).toMatch(/Check the name and the tag/);
-  expect(explainLoadError('This image does not allow anonymous access', hub)).toMatch(/private repository/);
+  expect(explainLoadError('This image does not allow anonymous access', hub)).toMatch(/CARGOPEEK_REGISTRY_AUTH/);
   expect(explainLoadError('The registry rate limit was reached, try again later', hub)).toMatch(/Docker Hub/);
   expect(explainLoadError('The registry rate limit was reached, try again later', 'quay.io')).not.toMatch(/Docker Hub/);
   expect(explainLoadError('Host not allowed', 'registry.corp')).toMatch(/CARGOPEEK_PRIVATE_HOSTS/);

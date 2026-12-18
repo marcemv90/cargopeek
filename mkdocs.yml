@@ -1,5 +1,5 @@
 site_name: cargopeek
-site_description: Explore the layers, files and configuration of public container images, in the browser or on your own network.
+site_description: Explore the layers, files and configuration of container images, in the browser or on your own network.
 site_url: https://marcemv90.github.io/cargopeek/
 repo_url: https://github.com/marcemv90/cargopeek
 repo_name: marcemv90/cargopeek
@@ -77,6 +77,8 @@ nav:
   - Home: index.md
   - Using cargopeek:
       - Getting started: usage/getting-started.md
+      - Private images: usage/private-images.md
+      - Overview: usage/overview.md
       - Layers: usage/layers.md
       - Files: usage/files.md
       - Layer diff: usage/compare.md

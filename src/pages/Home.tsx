@@ -1,4 +1,4 @@
-import { ArrowSwitchIcon, FileDirectoryIcon, GearIcon, ListUnorderedIcon, LockIcon, ShieldIcon, StackIcon, TagIcon } from '@primer/octicons-react';
+import { ArrowSwitchIcon, EyeIcon, FileDirectoryIcon, GearIcon, ListUnorderedIcon, LockIcon, ShieldIcon, StackIcon, TagIcon } from '@primer/octicons-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { SearchForm } from '../components/SearchForm';
@@ -7,6 +7,7 @@ import { forgetRecent, readRecent } from '../lib/recent';
 import { imageLink } from '../links';
 
 const FEATURES = [
+  { icon: <EyeIcon size={24} />, title: 'Overview', text: 'How big the image is, how it starts and what is worth a look: running as root, no healthcheck, an old build, secrets, serious vulnerabilities.' },
   { icon: <StackIcon size={24} />, title: 'Layers', text: 'Every build step with its size, the base images it comes from and what each layer writes.' },
   { icon: <FileDirectoryIcon size={24} />, title: 'Files', text: 'Browse the final filesystem, see which step owns each file, preview text files and follow one path through the layers.' },
   { icon: <ListUnorderedIcon size={24} />, title: 'Packages', text: 'Every installed package and library with its version and license, and an SBOM you can download.' },
@@ -39,7 +40,7 @@ export function Home() {
   return (
     <>
       <section className="hero">
-        <h1>Look inside any public image</h1>
+        <h1>Look inside any container image</h1>
         <p className="muted">Layers, files, packages, vulnerabilities and secrets, straight from the registry. Nothing to install.</p>
         <SearchForm />
         <Recent />

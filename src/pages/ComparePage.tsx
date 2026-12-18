@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { LayersGate } from '../components/LayersGate';
+import { AccountChip } from '../components/AccountChip';
 import { LoadError } from '../components/LoadError';
 import { LoadProgress } from '../components/LoadProgress';
 import { TagFiles, Waiting } from '../components/TagFiles';
@@ -35,6 +36,7 @@ import { compareImages, fileHints } from '../lib/imagediff';
 import { listPackages } from '../lib/inventory';
 import { diffLayers, changedSteps } from '../lib/layerdiff';
 import type { LayerState } from '../lib/layer-store';
+import { ApiError } from '../lib/api';
 import { loadImage } from '../lib/load';
 import type { LoadedImage } from '../lib/load';
 import { comparisonMarkdown } from '../lib/markdown';
@@ -49,7 +51,8 @@ import { buildHints, diffConfig, diffEnv, envRows } from '../lib/tagdiff';
 import type { Hint } from '../lib/tagdiff';
 import { COMPARE_TAB_IDS, readCompareView, writeCompareView } from '../lib/viewurl';
 import type { CompareTab, CompareView } from '../lib/viewurl';
-import { countChanges, diffFindings } from '../lib/vulndiff';
+import { countChanges, diffFindings, worstNew } from '../lib/vulndiff';
+import { SEVERITY_LABEL } from '../lib/severity';
 import { compareLink, compareQuery, imageLink } from '../links';
 import { Home } from './Home';
 import { plural } from '../lib/plural';
@@ -78,6 +81,7 @@ function Title({ from }: { from: ImageRef }) {
     <div className="image-title">
       <DiffIcon size={24} className="muted" />
       <h1>Compare tags of <strong>{from.repo}</strong></h1>
+      <AccountChip registry={from.registry} />
     </div>
   );
 }
@@ -115,7 +119,7 @@ function ChooseTag({ from, platform }: { from: ImageRef; platform: string | null
 
 type State =
   | { status: 'loading' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; code?: string }
   | { status: 'ready'; a: LoadedImage; b: LoadedImage };
 
 function PairView({ from, to, platform }: { from: ImageRef; to: ImageRef; platform: string | null }) {
@@ -128,7 +132,8 @@ function PairView({ from, to, platform }: { from: ImageRef; to: ImageRef; platfo
       try {
         return await loadImage(image, wanted);
       } catch (err) {
-        throw new Error(`${formatRef(image)}: ${err instanceof Error ? err.message : String(err)}`);
+        const message = `${formatRef(image)}: ${err instanceof Error ? err.message : String(err)}`;
+        throw err instanceof ApiError ? new ApiError(message, err.status, err.code) : new Error(message);
       }
     };
     (async () => {
@@ -136,7 +141,7 @@ function PairView({ from, to, platform }: { from: ImageRef; to: ImageRef; platfo
       // The same platform on both sides, or the files would differ for no reason.
       const b = await load(to, a.platform ? platformName(a.platform.platform) : platform);
       if (!stale) setState({ status: 'ready', a, b });
-    })().catch((err: Error) => { if (!stale) setState({ status: 'error', message: err.message }); });
+    })().catch((err: Error) => { if (!stale) setState({ status: 'error', message: err.message, code: err instanceof ApiError ? err.code : undefined }); });
     return () => { stale = true; };
   }, [from, to, platform, attempt]);
 
@@ -146,7 +151,7 @@ function PairView({ from, to, platform }: { from: ImageRef; to: ImageRef; platfo
       <Sides from={from} to={to} platform={platform} />
       {state.status !== 'ready' && <PageTitle text={`Compare ${formatRef(from)} with ${formatRef(to)}`} />}
       {state.status === 'loading' && <p className="status"><span className="spinner" /> Loading {formatRef(from)} and {formatRef(to)}...</p>}
-      {state.status === 'error' && <LoadError message={state.message} registry={from.registry} onRetry={() => { setState({ status: 'loading' }); setAttempt((n) => n + 1); }} />}
+      {state.status === 'error' && <LoadError message={state.message} code={state.code} registry={from.registry} onRetry={() => { setState({ status: 'loading' }); setAttempt((n) => n + 1); }} />}
       {state.status === 'ready' && <Compared from={from} to={to} a={state.a} b={state.b} />}
     </>
   );
@@ -269,6 +274,7 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
   const { scan, start: startScan } = usePairScan(store, states, pair.of, sizes, a.private || b.private);
   const vulns = useMemo(() => (scan.status === 'done' ? diffFindings(scan.results[0].findings, scan.results[1].findings) : null), [scan]);
   const vulnCounts = useMemo(() => (vulns ? countChanges(vulns) : null), [vulns]);
+  const worstNewLevel = useMemo(() => (vulns ? worstNew(vulns) : null), [vulns]);
 
   // Secrets: the environment and the build history need no layer; the files do.
   const baseSecrets = useMemo(() => {
@@ -354,7 +360,8 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
     vulnCounts
       ? {
         tab: 'vulnerabilities', label: 'Vulnerabilities', icon: TAB_INFO.vulnerabilities.icon, tone: vulnCounts.new ? 'danger' : vulnCounts.fixed ? 'success' : 'neutral',
-        text: `${vulnCounts.new.toLocaleString()} new, ${vulnCounts.fixed.toLocaleString()} fixed`, detail: `${plural(vulnCounts.unchanged, 'vulnerability stays', 'vulnerabilities stay')}`,
+        text: `${vulnCounts.new.toLocaleString()} new, ${vulnCounts.fixed.toLocaleString()} fixed`,
+        detail: `${worstNewLevel ? `The worst new one is ${SEVERITY_LABEL[worstNewLevel].toLowerCase()}. ` : ''}${plural(vulnCounts.unchanged, 'vulnerability stays', 'vulnerabilities stay')}`,
       }
       : {
         tab: 'vulnerabilities', label: 'Vulnerabilities', icon: TAB_INFO.vulnerabilities.icon, tone: 'neutral', pending: scan.status === 'checking' || scan.status === 'reading',

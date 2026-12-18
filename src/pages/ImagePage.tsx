@@ -1,4 +1,4 @@
-import { ArrowSwitchIcon, CalendarIcon, DiffIcon, FileDirectoryIcon, GearIcon, HistoryIcon, LinkIcon, ListUnorderedIcon, LockIcon, PackageIcon, PinIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
+import { ArrowSwitchIcon, CalendarIcon, DiffIcon, EyeIcon, FileDirectoryIcon, GearIcon, HistoryIcon, LinkIcon, ListUnorderedIcon, LockIcon, PackageIcon, PinIcon, ShieldIcon, StackIcon, TagIcon, TerminalIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -11,8 +11,10 @@ import type { FilesView } from '../components/FilesTab';
 import { HistoryTab } from '../components/HistoryTab';
 import type { HistoryView } from '../components/HistoryTab';
 import { LayersTab } from '../components/LayersTab';
+import { AccountChip } from '../components/AccountChip';
 import { LoadError } from '../components/LoadError';
 import { LoadProgress } from '../components/LoadProgress';
+import { Overview } from '../components/Overview';
 import { PackagesTab } from '../components/PackagesTab';
 import { SearchForm } from '../components/SearchForm';
 import { SecretsTab } from '../components/SecretsTab';
@@ -30,11 +32,13 @@ import { useLayerStore } from '../hooks/useLayerStore';
 import { useViewAddress } from '../hooks/useViewAddress';
 import { useVulnScan } from '../hooks/useVulnScan';
 import type { OwnerStep } from '../hooks/useLayerStore';
+import { ApiError } from '../lib/api';
 import { buildEnvHistory } from '../lib/env';
 import { formatSize, platformName } from '../lib/image';
 import { listPackages } from '../lib/inventory';
 import { loadImage } from '../lib/load';
 import type { LoadedImage } from '../lib/load';
+import { signedInAs } from '../lib/login';
 import { addRecent } from '../lib/recent';
 import { DOCKER_HUB, formatRef, parseRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
@@ -46,6 +50,7 @@ import { Home } from './Home';
 import { plural } from '../lib/plural';
 
 const TAB_INFO: Record<Tab, { label: string; icon: ReactNode }> = {
+  overview: { label: 'Overview', icon: <EyeIcon /> },
   layers: { label: 'Layers', icon: <StackIcon /> },
   files: { label: 'Files', icon: <FileDirectoryIcon /> },
   compare: { label: 'Layer diff', icon: <DiffIcon /> },
@@ -64,7 +69,7 @@ const READING_DELAY = 300;
 
 type State =
   | { status: 'loading' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; code?: string }
   | { status: 'ready'; loaded: LoadedImage };
 
 export function ImagePage() {
@@ -88,9 +93,10 @@ function ImageView({ image, wantedPlatform }: { image: ImageRef; wantedPlatform:
       (loaded) => {
         if (stale) return;
         setState({ status: 'ready', loaded });
-        addRecent(formatRef(image));
+        // An image opened with an account typed in the page is not written down anywhere.
+        if (signedInAs(image.registry) === undefined) addRecent(formatRef(image));
       },
-      (err: Error) => { if (!stale) setState({ status: 'error', message: err.message }); },
+      (err: Error) => { if (!stale) setState({ status: 'error', message: err.message, code: err instanceof ApiError ? err.code : undefined }); },
     );
     return () => { stale = true; };
   }, [image, wantedPlatform, attempt]);
@@ -102,7 +108,7 @@ function ImageView({ image, wantedPlatform }: { image: ImageRef; wantedPlatform:
     body = (
       <>
         <PageTitle text={formatRef(image)} />
-        <LoadError message={state.message} registry={image.registry} onRetry={() => { setState({ status: 'loading' }); setAttempt((n) => n + 1); }} />
+        <LoadError message={state.message} code={state.code} registry={image.registry} onRetry={() => { setState({ status: 'loading' }); setAttempt((n) => n + 1); }} />
       </>
     );
   } else {
@@ -123,9 +129,9 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
   const [params] = useSearchParams();
   const owners = useMemo(() => steps.filter((s): s is OwnerStep => s.layer !== null), [steps]);
   // The view starts from the address, so a link opens what it was copied from.
-  // Without one it starts on the last layer against the one before it.
+  // Without one it starts on the overview, and the layer diff on the last layer against the one before it.
   const defaults = useMemo<ViewState>(() => ({
-    tab: 'layers',
+    tab: 'overview',
     files: { layer: null, path: '', file: null },
     compare: { from: Math.max(0, owners.length - 2), to: Math.max(0, owners.length - 1), open: null },
     history: { path: null },
@@ -167,10 +173,13 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
   const { store, states } = useLayerStore(image, owners);
   // What the config alone shows. The files add theirs once every layer is read.
   const baseSecrets = useMemo(() => [...scanEnv(envVars), ...scanHistory(config.history ?? [], steps)], [envVars, config, steps]);
-  const fileSecrets = useMemo(() => {
+  const fileSecretList = useMemo(() => {
     const ready = states.filter((s) => s.status === 'ready');
-    return states.length > 0 && ready.length === states.length ? fileFindings(ready).length : null;
+    return states.length > 0 && ready.length === states.length ? fileFindings(ready) : null;
   }, [states]);
+  const fileSecrets = fileSecretList?.length ?? null;
+  // What the Overview says about secrets: everything so far, which is all of it once the files are read.
+  const allSecrets = useMemo(() => [...baseSecrets, ...(fileSecretList ?? [])], [baseSecrets, fileSecretList]);
   // What is installed, once every layer is read (the Packages tab asks for them).
   const packages = useMemo(() => {
     const ready = states.filter((s) => s.status === 'ready');
@@ -236,6 +245,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
           <strong>{image.repo}</strong>
         </h1>
         {image.tag && <span className="label">{image.tag}</span>}
+        <AccountChip registry={image.registry} />
         <Link className="btn btn-sm title-action" to={compareLink(ref, null, platform && platforms.length > 1 ? { platform: platformName(platform.platform) } : {})}>
           <ArrowSwitchIcon size={16} /> Compare with another tag
         </Link>
@@ -275,6 +285,24 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
       </div>
       <TabBar tabs={tabItems} value={tab} onChange={(id) => setTab(id as Tab)} ariaLabel="Sections of the image" />
       {reading && <div className="load-global"><LoadProgress owners={owners} states={states} /></div>}
+      <section role="tabpanel" id="panel-overview" aria-label="Overview" hidden={tab !== 'overview'}>
+        <Overview
+          image={image}
+          config={config}
+          steps={steps}
+          owners={owners}
+          store={store}
+          states={states}
+          active={tab === 'overview'}
+          created={created}
+          secrets={allSecrets}
+          filesRead={fileSecretList !== null || owners.length === 0}
+          packages={packages}
+          scan={scan}
+          info={TAB_INFO}
+          onOpen={setTab}
+        />
+      </section>
       <section role="tabpanel" id="panel-layers" aria-label="Layers" hidden={tab !== 'layers'}>
         <LayersTab steps={steps} store={store} states={states} bases={bases} image={image} onOpenLayer={openLayer} />
       </section>

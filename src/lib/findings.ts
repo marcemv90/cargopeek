@@ -2,6 +2,8 @@
 // component, with the version that fixes it.
 import type { Component } from './inventory';
 import type { VulnRecord } from './osv';
+import { rank, worst } from './severity';
+import type { Rating } from './severity';
 import { compareVersions } from './versions';
 
 export interface Finding {
@@ -14,6 +16,9 @@ export interface Finding {
   component: Component;
   // The lowest version above the installed one that fixes it, or null when no fix is known.
   fixedIn: string | null;
+  // How serious the advisories say it is: the worst of the records merged into this finding,
+  // or null when none of them rates it.
+  rating: Rating | null;
   // Pages the records point to, as OSV wrote them. Untrusted: see links.ts.
   advisory: string | null;
   fix: string | null;
@@ -109,6 +114,7 @@ export function buildFindings(component: Component, records: VulnRecord[]): Find
       title: ordered.map(titleOf).find(Boolean) ?? '',
       component,
       fixedIn,
+      rating: worst(group.map((r) => r.rating)),
       advisory: firstReference(ordered, 'ADVISORY'),
       fix: firstReference(ordered, 'FIX'),
     });
@@ -116,8 +122,11 @@ export function buildFindings(component: Component, records: VulnRecord[]): Find
   return findings;
 }
 
-// Newest CVE first, then by component. Ids that are not CVEs go last.
+// Most serious first (those with a higher score first among equals, unrated last), then
+// newest CVE first, then by component. Ids that are not CVEs go last.
 export function sortFindings(findings: Finding[]): Finding[] {
-  const rank = (f: Finding) => (f.cve ? Number(f.cve.slice(4, 8)) * 1e8 + Number(f.cve.slice(9)) : -1);
-  return [...findings].sort((a, b) => rank(b) - rank(a) || a.id.localeCompare(b.id) || a.component.name.localeCompare(b.component.name));
+  const age = (f: Finding) => (f.cve ? Number(f.cve.slice(4, 8)) * 1e8 + Number(f.cve.slice(9)) : -1);
+  return [...findings].sort((a, b) => rank(b.rating?.level ?? null) - rank(a.rating?.level ?? null)
+    || (b.rating?.score ?? -1) - (a.rating?.score ?? -1)
+    || age(b) - age(a) || a.id.localeCompare(b.id) || a.component.name.localeCompare(b.component.name));
 }

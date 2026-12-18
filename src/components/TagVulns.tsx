@@ -12,6 +12,8 @@ import { recordLink, remediationLink } from '../links';
 import { ScanStatus } from './ScanStatus';
 import { External } from './VulnerabilitiesTab';
 import { plural } from '../lib/plural';
+import { describeRating } from '../lib/severity';
+import { SeverityLabel } from './ui/SeverityLabel';
 
 const PAGE = 100;
 const STATUSES: VulnStatus[] = ['new', 'fixed', 'unchanged'];
@@ -70,6 +72,8 @@ function Changes({ changes, checked, notes, unreadable, from, to }: {
   }, [changes, status, text]);
   const page = rows.slice(0, visible);
   const differ = counts.new + counts.fixed;
+  // Without a single rating there is no column of "unrated".
+  const rated = useMemo(() => changes.some((c) => (c.after ?? c.before)?.rating), [changes]);
 
   return (
     <section aria-label="Vulnerabilities">
@@ -120,7 +124,7 @@ function Changes({ changes, checked, notes, unreadable, from, to }: {
         )}
         {rows.length > 0 && (
           <ul className="vuln-list">
-            {page.map((change) => <li key={change.key}><Row change={change} /></li>)}
+            {page.map((change) => <li key={change.key}><Row change={change} rated={rated} /></li>)}
           </ul>
         )}
         {rows.length > page.length && (
@@ -139,7 +143,7 @@ const searchable = (c: VulnChange): string => {
   return [...f.ids, f.title, f.component.name, ...f.component.packages].join(' ').toLowerCase();
 };
 
-function Row({ change }: { change: VulnChange }) {
+function Row({ change, rated }: { change: VulnChange; rated: boolean }) {
   const finding = (change.after ?? change.before)!;
   const { component, fixedIn } = finding;
   const [x, y] = [change.before?.component.version, change.after?.component.version];
@@ -148,6 +152,7 @@ function Row({ change }: { change: VulnChange }) {
       <div className="vuln-main">
         <div className="vuln-head">
           <span className={`change ${change.status}`} title={MEANING[change.status]}>{LABEL[change.status].toLowerCase()}</span>
+          {rated && <SeverityLabel level={finding.rating?.level ?? null} title={describeRating(finding.rating)} />}
           <span className="vuln-id">{finding.id}</span>
           {finding.title && <span className="vuln-title">{finding.title}</span>}
         </div>

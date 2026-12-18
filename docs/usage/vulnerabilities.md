@@ -24,8 +24,9 @@ In three cases it waits for you, and the tab shows a **Scan for vulnerabilities*
 button with the reason:
 
 - **The image comes from a private host** of a self-hosted instance (see
-  [Private registries](../self-hosting/private-registries.md)). Nothing about an
-  internal image is sent to a third party unless you ask.
+  [Private registries](../self-hosting/private-registries.md)), or it was read with
+  an account, typed in the page or set on the server ([Private images](private-images.md)).
+  Nothing about a private image is sent to a third party unless you ask.
 - **The layers are a long download**: more than 500 MB are still to read. The
   button says how much.
 - **The server could not say whether the check is allowed**, for example because
@@ -100,8 +101,9 @@ how many components were checked.
 
 ## The list
 
-Newest CVE first. Each row has:
+Most severe first, then the newest CVE. Each row has:
 
+- **The severity**, when an advisory gives one (see [Severity](#severity)).
 - **The id and title.** The CVE when the advisory has one, otherwise the id of
   the advisory (for example a GitHub advisory `GHSA-...`). Distribution and
   project advisories for the same CVE are merged into one row, and an advisory
@@ -127,9 +129,42 @@ Newest CVE first. Each row has:
   Python and npm. When an advisory has no CVE, *Advisory* opens its page.
 
 Use the filter to search by CVE, package or title, **Only with a fix** to hide
-what cannot be fixed by upgrading, and the chips (**Debian**, **Java**, **npm**
-and so on, shown when the image has more than one kind) to narrow the list to
-one kind of package.
+what cannot be fixed by upgrading, the severity chips (see below) and the chips
+(**Debian**, **Java**, **npm** and so on, shown when the image has more than one
+kind) to narrow the list to one kind of package.
+
+### Severity
+
+Each vulnerability is **Critical**, **High**, **Medium**, **Low** or **Unrated**.
+cargopeek does not rate anything itself: it reads what the advisories say.
+
+- A **CVSS vector** (`CVSS:3.1/AV:N/...`, the form GitHub and Ubuntu advisories use)
+  is turned into its base score by the formulas the standard publishes (CVSS 3.0,
+  3.1 and 2.0), and the score into a level: 9.0 and above is critical, 7.0 high,
+  4.0 medium, and anything above zero is low. CVSS 2.0 has no critical band. Rest
+  the pointer on the label to see the score and where it comes from.
+- A **plain word** in the record, such as GitHub's `MODERATE`, Ubuntu's priority or
+  Debian's urgency, sets the level directly (`important` counts as high,
+  `moderate` as medium, `negligible` and `unimportant` as low).
+- A record can say it in more than one way, and several records can describe the
+  same CVE (a distribution advisory and a GitHub one). The **worst** of them counts:
+  a vulnerability that one source rates critical is shown as critical.
+- CVSS 4.0 vectors are not computed. A record that has only a 4.0 vector is rated
+  through its other fields, or left **Unrated**.
+
+Many records, above all those of the Debian and Alpine security trackers, carry no
+rating. They are shown as **Unrated** and never given a level: *unrated* means the
+advisories do not say, not that it is harmless. When no vulnerability of the image
+is rated, the severity chips are not shown and a line says why.
+
+The chips filter by level, with a count on each, and combine with the other
+filters. The Component view puts the component with the worst vulnerability first,
+and the [Overview](overview.md) and the
+[comparison of two tags](compare-tags.md#vulnerabilities) use the same levels (the
+comparison names the worst new vulnerability).
+
+A severity is the one of the advisory in general, not an assessment of your image:
+whether it can be reached depends on how the software is used.
 
 ### Three views
 
@@ -176,8 +211,9 @@ or removed is not listed.
 - The scan needs the browser to reach `api.osv.dev`. On a closed network it
   fails with a clear message and the other tabs keep working. An instance on a
   closed network can turn it off with `CARGOPEEK_DISABLE_VULNS`.
-- For an image from a private host of a self-hosted instance the scan only starts
-  when you press the button, so an internal package list never leaves unasked.
+- For an image from a private host of a self-hosted instance, or one read with an
+  account, the scan only starts when you press the button, so a private package list
+  never leaves unasked.
 
 On the tag comparison page, the same scan runs on both tags and the
 [Vulnerabilities tab of the comparison](compare-tags.md#vulnerabilities) shows

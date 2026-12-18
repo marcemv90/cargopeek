@@ -39,6 +39,9 @@ anywhere, and **Clear** forgets them. An image that failed to load is not listed
 ![The image header and the Layers tab](../assets/screenshots/layers-light.png#only-light)
 ![The image header and the Layers tab](../assets/screenshots/layers-dark.png#only-dark)
 
+The image opens on the [Overview](overview.md): its size, how it starts, a card for what
+each tab found and a short list of things worth a look.
+
 !!! note "Suggestions"
     While you type a plain name such as `postg`, the box suggests repositories
     from Docker Hub. Suggestions are not offered for references that contain a
@@ -67,8 +70,9 @@ The header of the page has links to this documentation and to the source code.
 ## When an image does not load
 
 The box under the search says what the server answered and what it may mean:
-a name or tag that does not exist, a private repository, the anonymous request
-limit of Docker Hub, a registry that is down. **Try again** asks once more.
+a name or tag that does not exist, a private repository, the anonymous request limit
+of Docker Hub, a registry that is down. **Try again** asks once more. When an account
+would help, the box also has a form to [sign in](private-images.md).
 
 ## Share a link
 
