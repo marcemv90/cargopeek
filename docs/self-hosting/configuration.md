@@ -127,7 +127,10 @@ request, but it can tell the page not to make it. Set it to `true` (`1`, `yes`
 and `on` also work) and the page, which asks the gateway for its features
 (`/api/registry?kind=config`), shows that the check is off and sends no package
 name anywhere. On a network that cannot reach `api.osv.dev` it also saves a
-failing request on every image.
+failing request on every image. The same switch covers the one other request of the
+scan: for an image with Apache Tomcat the page reads the Tomcat project's list of
+vulnerabilities from `raw.githubusercontent.com` (the address names the branch,
+for example `security-10.xml`, and nothing about the image).
 
 Images from the hosts of `CARGOPEEK_PRIVATE_HOSTS` never start the scan by
 themselves, with or without this setting.

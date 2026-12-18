@@ -18,6 +18,7 @@ import { ScanStatus } from './ScanStatus';
 import { SelectMenu } from './ui/SelectMenu';
 import type { MenuOption } from './ui/SelectMenu';
 import { plural } from '../lib/plural';
+import { isTomcatComponent, TOMCAT_LIST_NOTE } from '../lib/tomcatsec';
 import { countSeverities, describeRating, SEVERITIES, SEVERITY_LABEL } from '../lib/severity';
 import type { Severity } from '../lib/severity';
 import { SeverityLabel } from './ui/SeverityLabel';
@@ -106,6 +107,7 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
               {' '}({plural(inventory.total, 'package', 'packages')}, system and application libraries) against OSV.dev{inventory.ecosystem ? `, system packages as ${inventory.ecosystem}` : ''}.
             </>}
         </p>
+        {inventory.components.some(isTomcatComponent) && result.unavailable.length === 0 && <p className="muted">{TOMCAT_LIST_NOTE}</p>}
         {result.findings.length > 0 && !rated && (
           <p className="muted">None of the advisories for these packages carries a severity rating, so the list is not ranked.</p>
         )}
@@ -113,6 +115,9 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
         {result.unreadable > 0 && (
           <p className="note"><AlertIcon size={16} /> {plural(result.unreadable, 'record', 'records')} could not be read, so some vulnerabilities may be missing.</p>
         )}
+        {result.unavailable.map((label) => (
+          <p key={label} className="note"><AlertIcon size={16} /> Could not read {label}, so the newest vulnerabilities of that software may be missing.</p>
+        ))}
       </div>
       {found > 0 && (
         <div className="toolbar">

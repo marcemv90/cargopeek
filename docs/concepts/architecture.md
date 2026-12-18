@@ -141,7 +141,8 @@ the storage.
 
 There are no cookies and no analytics. The page makes no third-party request
 unless you run a [vulnerability scan](../usage/vulnerabilities.md#privacy), which
-sends package names and versions to `api.osv.dev`. The security headers, including a strict Content Security Policy, are described
+sends package names and versions to `api.osv.dev` (and, for an Apache Tomcat, reads
+the Tomcat project's public list of vulnerabilities from `raw.githubusercontent.com`). The security headers, including a strict Content Security Policy, are described
 in [Security](../self-hosting/security.md).
 
 ## Data transfer

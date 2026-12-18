@@ -41,6 +41,7 @@ quickest place to look. See [Logs](self-hosting/docker.md#logs).
 | **Could not reach api.osv.dev** | The vulnerability scan could not connect to OSV.dev from the browser, after three tries. Check the connection, a firewall or proxy that blocks `api.osv.dev`, or a Content Security Policy added by a reverse proxy that does not allow `connect-src https:`. The other tabs are not affected. |
 | **OSV answered NNN** | OSV.dev refused or failed. `429` and `5xx` are tried three times first. Try again later. |
 | **OSV sent an unexpected answer** | The reply of OSV.dev did not have the expected shape, usually a captive portal or a proxy that rewrote it. |
+| **Could not read the Apache Tomcat project's list of vulnerabilities** | The image has an Apache Tomcat and the page could not read the project's list from `raw.githubusercontent.com` (a firewall, a proxy, or GitHub down). The scan still answers from OSV, which can be days behind the project, so the newest Tomcat vulnerabilities may be missing. Reload to try again. |
 | **OSV did not return the vulnerability records** | OSV listed vulnerabilities but none of their records could be read. Retry. |
 | **The layer worker could not start** (or **Layer worker failed: ...**) | The browser could not load or start the script that reads layers. Every layer fails at once, before any byte arrives. The usual cause is a page left open while a new version was deployed: the script it asks for no longer exists, and a reload fixes it. If it persists, look in the browser's developer tools (Network tab) for the request to `assets/worker-...js`: a proxy, a content filter or an extension may be blocking it. |
 
@@ -60,9 +61,10 @@ and .NET applications. A Java archive built by Gradle or Ant has no descriptor,
 so it is identified by its file name: checked with a **Matched by file name**
 mark when the group is a well-known one, listed and not checked when it is not
 (**Group unknown**). Apache Tomcat is read from the manifest of its jars and
-checked as one package, `org.apache.tomcat:tomcat`. A CVE that a tracker lists
-but [OSV](https://osv.dev) does not have yet is not shown, because the scan asks
-OSV and nothing else. The line
+checked as one package, `org.apache.tomcat:tomcat`. For Tomcat the scan also reads the
+project's own list, which is updated the day a CVE is made public. For other
+software a CVE that a tracker lists but [OSV](https://osv.dev) does not have yet
+is not shown, because the scan asks OSV. The line
 above the list says how many components were checked and what was skipped, for
 example an image of Red Hat, Fedora or SUSE (the [Packages tab](usage/packages.md)
 still lists what it has installed).

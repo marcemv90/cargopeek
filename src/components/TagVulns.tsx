@@ -12,6 +12,7 @@ import { recordLink, remediationLink } from '../links';
 import { ScanStatus } from './ScanStatus';
 import { External } from './VulnerabilitiesTab';
 import { plural } from '../lib/plural';
+import { isTomcatComponent, TOMCAT_LIST_NOTE } from '../lib/tomcatsec';
 import { describeRating } from '../lib/severity';
 import { SeverityLabel } from './ui/SeverityLabel';
 
@@ -42,23 +43,29 @@ export function TagVulns({ scan, changes, onScan, canStart, from, to }: Props) {
   const [invA, invB] = scan.inventories;
   const notes = [...new Set([...invA.skipped, ...invB.skipped])];
   const unreadable = before.unreadable + after.unreadable;
+  const unavailable = [...new Set([...before.unavailable, ...after.unavailable])];
+  const listed = unavailable.length === 0 && [...invA.components, ...invB.components].some(isTomcatComponent);
   return (
     <Changes
       changes={changes}
       checked={[before.checked, after.checked]}
       notes={notes}
       unreadable={unreadable}
+      unavailable={unavailable}
+      listed={listed}
       from={from}
       to={to}
     />
   );
 }
 
-function Changes({ changes, checked, notes, unreadable, from, to }: {
+function Changes({ changes, checked, notes, unreadable, unavailable, listed, from, to }: {
   changes: readonly VulnChange[];
   checked: [number, number];
   notes: readonly string[];
   unreadable: number;
+  unavailable: readonly string[];
+  listed: boolean;
   from: ImageRef;
   to: ImageRef;
 }) {
@@ -82,8 +89,10 @@ function Changes({ changes, checked, notes, unreadable, from, to }: {
           Checked {plural(checked[0], 'component', 'components')} of {formatRef(from)} and {plural(checked[1], 'component', 'components')} of {formatRef(to)} against OSV.dev,
           system packages and application libraries alike.
         </p>
+        {listed && <p className="muted">{TOMCAT_LIST_NOTE}</p>}
         {notes.map((note) => <p key={note} className="note"><AlertIcon size={16} /> {note}</p>)}
         {unreadable > 0 && <p className="note"><AlertIcon size={16} /> {plural(unreadable, 'record', 'records')} could not be read, so some vulnerabilities may be missing.</p>}
+        {unavailable.map((label) => <p key={label} className="note"><AlertIcon size={16} /> Could not read {label}, so the newest vulnerabilities of that software may be missing.</p>)}
       </div>
       {changes.length > 0 && (
         <>
