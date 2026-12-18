@@ -72,13 +72,24 @@ No emojis.
   the cache on with a named volume and says how to remove it.
 - `.github/workflows/`: `ci.yml` (typecheck, tests, builds, Docker smoke
   tests: read-only with no cache, then with the cache on a named volume, and a read-only
-  container with the cache dir and no volume must refuse to start), `docker.yml` (multi-arch push to GHCR from `main` and `v*.*.*` tags),
-  `docs.yml` (mkdocs strict build, GitHub Pages deploy from `main`). `ci.yml`
-  and `docker.yml` log in to Docker Hub when the secrets `DOCKERHUB_USERNAME` and
+  container with the cache dir and no volume must refuse to start; it also has `workflow_call`, so
+  `release.yml` runs it, and its concurrency group includes `github.workflow`, which is the
+  caller's name there), `docker.yml` (multi-arch push to GHCR from `main` and `v*.*.*` tags: `latest`
+  and the version tags of a tag pushed by hand), `release.yml` (run by hand, on `main` only: checks the
+  version with `scripts/release.mjs`, calls `ci.yml`, builds and pushes the image as the version, then
+  creates the tag and the GitHub release with notes from the API; `dry_run` does everything but push,
+  tag and release; see the Release workflow slice),
+  `docs.yml` (mkdocs strict build, GitHub Pages deploy from `main`). `ci.yml`,
+  `docker.yml` and `release.yml` log in to Docker Hub when the secrets `DOCKERHUB_USERNAME` and
   `DOCKERHUB_TOKEN` exist (Docker Hub answers 429 to anonymous pulls from the
   shared runner IPs: BuildKit, QEMU and the `node` image); without them they run
   anonymous. Dependabot PRs need the same two as Dependabot secrets.
   `.github/dependabot.yml` bumps actions, npm, Docker and the docs pins.
+- `scripts/release.mjs` (+ `release.d.mts`): `releaseOf(version)` and `outputsOf(release)`, the rules of
+  what a release publishes (semver with an optional pre-release; image tags `X.Y.Z`, `X.Y` and, from 1.0.0,
+  `X`; a pre-release only its full version), and the command form that prints `key=value` lines for
+  `$GITHUB_OUTPUT` (errors go to stderr and exit 1, so nothing bad reaches the outputs). Tested in
+  `test/release.test.ts`.
 - `docs/`, `mkdocs.yml`: product documentation (MkDocs Material, pinned in
   `docs/requirements.txt`). One page per tab under `docs/usage/` plus Getting
   started, Examples (common questions, each with where to look), Key words (a
@@ -917,6 +928,23 @@ No emojis.
   total, so the docs say one server per folder. (e) `Readable.toWeb` cancels the `Tee` when the
   page goes away: `_destroy` removes the temporary file once its stream is closed (it may
   still be opening), and the upstream download stops through `pipeline`.
+- Release workflow (`release.yml`): a tag or a release created with `GITHUB_TOKEN` does **not** start
+  other workflows (GitHub does not chain them through that token), so `docker.yml`'s `v*.*.*` trigger
+  never fires for a release made by the workflow and the workflow builds its own image; `docker.yml`
+  is for a tag pushed by hand. The image is pushed before the tag so a failed build leaves nothing to
+  take back, and a run repeated with the same version pushes the same tags again (no guard against
+  overwriting an existing image tag: a version already published from another commit would be
+  replaced, so do not reuse a version). The release is created through the REST API (`target_commitish`
+  is the commit, which creates the tag as a lightweight tag) and the workflow checks the tag points at
+  that commit. `ci.yml` is called with `secrets: inherit`; the called file's `github.workflow` is the
+  caller's name, which keeps its concurrency group apart from the CI of a push (otherwise a release
+  would cancel the CI of `main`). The version typed is passed through `env` and never interpolated in a
+  script, and `scripts/release.mjs` never prints what was typed except with every character outside
+  `[A-Za-z0-9._+-]` replaced and cut at 40. The notes are GitHub's own (`releases/generate-notes`: the
+  merged pull requests since the previous release, so the first release lists all of them); there is no
+  `.github/release.yml`, since the pull requests carry no labels to group by. The sandbox proxy refuses
+  tag creation (`git push` of a tag and `POST /git/refs` give 403), so the owner makes releases from the
+  Actions tab, not from a session.
 - `worker.onerror` (`runWorker` in `layers.ts`) is not a layer error: the worker
   sends its own errors as messages, so this is the script not loading or throwing
   while it starts, for every layer at once and before any byte arrives. A tab left
@@ -1823,6 +1851,39 @@ Image cache and Docker Compose docs (v0.2, twenty-fourth slice):
 - Not done: a list of what is kept, so the old build of a tag can be picked from the page
   instead of pasted; sharing one folder between replicas; checking a file when it is read; the
   screenshots of the docs (the picker's new placeholder and the short digests are not in them).
+
+Release workflow (v0.2, twenty-fifth slice):
+- What it does: **Actions, Release, Run workflow** publishes a version with one form (version, and a dry run
+  box). It checks the version and that the tag is free and that it runs on `main`, runs the whole `ci.yml`,
+  builds the image for amd64 and arm64 (provenance, SBOM, `org.opencontainers.image.version`) and pushes
+  `X.Y.Z`, `X.Y` and from 1.0.0 `X` (a pre-release only `X.Y.Z-pre`; `latest` stays with `main`), then
+  creates the tag and the GitHub release with GitHub's generated notes plus the pull command, the other
+  tags and the digest, and checks the tag points at the built commit. A pre-release is marked as one and is
+  not the latest release. A dry run does all of it but the push, the tag and the release, and shows the
+  notes in the run summary. `docker.yml` no longer makes a bare `0` tag for a `v0.x` tag. Docs:
+  `docs/development.md` (Releasing, repository setup), `self-hosting/docker.md` (tags), README.
+- Verified in the sandbox: typecheck, 33 new tests (`test/release.test.ts`: stable and pre-release
+  versions, the `0` rule, 22 refused texts including injection attempts and a leading zero, the message
+  never carrying what was typed, the output lines, the command with stdout and stderr kept apart),
+  `actionlint` on the three workflows, and every `run` block of `release.yml` run in bash against a fake
+  `gh` and a local bare repository as `origin`: a run on another branch or a tag refused, a bad version stops
+  with nothing written to the outputs file, a tag that exists is refused (and a pre-release that only shares
+  its prefix is not a clash), an unreachable origin is its own error, the notes for a stable release (short
+  tags and a digest) and a pre-release (no short tags, no digest), the release call with `prerelease` and
+  `make_latest` right for each, the tag check failing when it points elsewhere, and the dry run touching
+  nothing. The main push CI on GitHub, which includes the new cache smoke tests, passed after the merge of
+  the previous slice.
+- Not verified: the workflow on GitHub (nothing here can run a workflow or create a tag: the proxy refuses
+  both), so the first release is the first real run: use **Dry run** first. In particular the call of
+  `ci.yml` as a reusable workflow with `secrets: inherit` and its concurrency group, `docker/metadata-action`
+  with `type=raw` lines whose `enable` comes from an output, the `generate-notes` answer for a repository with
+  no release yet (all merged pull requests), `make_latest` as a string field, the repository settings that
+  could refuse the write (a restricted token, a tag ruleset), and whether a failure in the middle behaves as
+  described.
+- Not done: bumping the version in `package.json` (a release commit to `main` could be refused by branch
+  protection, and the app shows no version), a changelog file, notes grouped by label
+  (`.github/release.yml`), attaching the `dist/` build to the release, a guard against overwriting an image
+  tag that exists, signing the image.
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
