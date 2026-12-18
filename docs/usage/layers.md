@@ -8,6 +8,12 @@ the largest layer of the image.
 ![The layers timeline](../assets/screenshots/layers-light.png#only-light)
 ![The layers timeline](../assets/screenshots/layers-dark.png#only-dark)
 
+!!! example "In practice"
+    A row reads `RUN apt-get install -y build-essential` with a bar that is nearly
+    as long as the whole timeline. That single step is most of the image. Open it
+    to see which folders it fills, and decide whether the tools belong in the final
+    image or in an earlier build stage.
+
 ## Reading a row
 
 | Part | Meaning |

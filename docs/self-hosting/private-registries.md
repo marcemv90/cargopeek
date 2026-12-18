@@ -1,11 +1,12 @@
 # Private registries
 
 The public deployment of cargopeek refuses to talk to anything that is not a
-public HTTPS host, and signs in to nothing, so nobody can use it to reach into a
-network or to read private images. A self-hosted instance can be told which
+public HTTPS host, and it holds no account of its own, so nobody can use it to
+reach into a network or to read the private images of someone else. (People can
+still sign in from the page with an account of their own: see
+[below](#signing-in-from-the-page).) A self-hosted instance can be told which
 internal hosts are safe to reach, and can be given an account for each registry
-that asks for a login. People can also sign in from the page, with an account of
-their own (see [below](#signing-in-from-the-page)). This page explains all of it.
+that asks for a login. This page explains all of it.
 
 !!! info "Two separate things"
     **Reaching** a registry is [`CARGOPEEK_PRIVATE_HOSTS`](#which-hosts-to-list):

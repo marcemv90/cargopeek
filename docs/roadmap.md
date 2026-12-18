@@ -40,10 +40,10 @@ and the text files of every layer. What comes next:
 
 - A **dependencies** tab.
 - **Packages, further:** a software bill of materials in SPDX next to the
-  CycloneDX one, and the packages of Java archives.
-- **Compare tags, further:** the build steps of the two tags, the variables
-  that changed scripts read gathered in one place, and a comparison of three or
-  more tags.
+  CycloneDX one.
+- **Compare tags, further:** the build steps, the vulnerabilities and the secrets
+  in the Markdown copy, the variables that changed scripts read gathered in one
+  place, and a comparison of three or more tags.
 - **Wasted space:** files that a later layer rewrites or deletes but that still
   weigh in the image.
 
@@ -102,4 +102,8 @@ for images that are not in any registry yet.
 
 ## Later
 
-- **Grouping layers by base image.** It needs an index of official images.
+- **Base images by tag.** The [Layers tab](usage/layers.md#base-images) names the
+  repository a layer comes from (`python`), not the tag (`python:3.12`), because
+  the layers alone cannot tell two tags apart. Looking at the layers of each
+  candidate tag would name it.
+- **More candidate repositories** for the base image lookup.

@@ -4,6 +4,13 @@ Some images are not served to anyone: a private repository on Docker Hub or GHCR
 a registry inside a company. When cargopeek meets one it asks you to sign in
 instead of showing only an error.
 
+!!! example "In practice"
+    You type `ghcr.io/my-company/billing:2.3`, a private image. The page says that
+    the registry asks for a login and shows a form. You create a read-only access
+    token in GitHub, type your GitHub username and paste the token as the
+    password, and press **Sign in**. The image opens. When you close the tab, the
+    token is forgotten.
+
 ## Signing in
 
 Open the image. When the registry answers that it needs a login, the box under
@@ -13,6 +20,9 @@ the search shows what it said and a **Sign in** form for that registry:
   account password (Docker Hub, GHCR, GitLab, Harbor robot accounts): create one
   with read access and use it as the password.
 - **Token.** A bearer token you already have, with no username.
+
+![The sign-in form under an error](../assets/screenshots/sign-in-light.png#only-light)
+![The sign-in form under an error](../assets/screenshots/sign-in-dark.png#only-dark)
 
 Press **Sign in** and the image loads. The title of the page then says
 **Signed in as** your username (or **Signed in with a token**) with a **Forget**

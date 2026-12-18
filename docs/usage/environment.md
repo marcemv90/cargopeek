@@ -7,6 +7,12 @@ does this image run with, and where does that value come from?".
 ![The Environment tab](../assets/screenshots/environment-light.png#only-light)
 ![The Environment tab](../assets/screenshots/environment-dark.png#only-dark)
 
+!!! example "In practice"
+    The image sets `JAVA_OPTS`, and the app does not use the memory you expected.
+    Open the Environment tab, find `JAVA_OPTS` and open the row: it shows the step
+    that set `-Xmx512m`, and the later step that replaced it with another value.
+    Now you know which line of the Dockerfile to change.
+
 It needs only the image config, a few kilobytes, so it opens immediately and
 downloads no layers.
 

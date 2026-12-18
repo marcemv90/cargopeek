@@ -23,6 +23,7 @@ npm run dev
 | `npm test` | Unit and integration tests (Vitest). |
 | `npm run typecheck` | `tsc` without emitting. |
 | `npm run theme` | Regenerates `src/theme.css` from the Primer tokens. Run it after using a new `var(--token)` in `src/styles.css`. |
+| `npm run scene` | Regenerates `src/scene.css`, the animation of the loading card, from `src/lib/scene-css.ts`. A test fails when the file is out of date. |
 
 ## Layout
 
@@ -31,12 +32,12 @@ npm run dev
 | `api/registry.ts` | The gateway: token flow, redirects, SSRF checks, the trusted-host policy. Exports `GET` for Vercel and `handleRequest` for the server. |
 | `server/` | The self-hosted server: static files, security headers, `/healthz`, logging, graceful shutdown. No dependencies. |
 | `src/pages`, `src/components`, `src/hooks` | The React application. |
-| `src/lib` | Logic without React: reference parsing, manifests, tar, filesystem merge, accounts, the layer worker and its cache, tags. |
+| `src/lib` | Logic without React: reference parsing, manifests, tar, filesystem merge, accounts, the layer worker and its cache, tags, package and vulnerability parsing, secret rules, the comparison of two tags. |
 | `src/styles.css`, `src/theme.css` | All styling. `theme.css` is generated. |
 | `Dockerfile`, `docker-compose.yml` | The container image. |
 | `.github/workflows` | CI, image publishing and documentation publishing. |
 | `docs/`, `mkdocs.yml` | This documentation. |
-| `scripts/` | `extract-theme.mjs`, `docs-screenshots.mjs`, `demo-registry.mjs` (a registry with one made-up image, for the Secrets screenshot) and `make-icons.mjs` (draws the icon into `public/` and `docs/assets/`). |
+| `scripts/` | `extract-theme.mjs`, `docs-screenshots.mjs`, `demo-registry.mjs` (a registry with one made-up image, for the Secrets screenshot), `make-icons.mjs` (draws the icon into `public/` and `docs/assets/`) and `make-scene.mjs` (writes `src/scene.css`). |
 | `test/` | Vitest tests. |
 
 ## Rules that matter
@@ -60,14 +61,25 @@ npm run dev
 
 - Reference parsing, manifests, tar, filesystem merge and the gateway's URL
   checks.
-- Logic behind the UI: tags, summaries, throughput, accounts.
+- Logic behind the UI: tags, summaries, throughput, accounts, the Overview, the
+  address of a view, the row of tabs, recent images.
 - The line diff, the comparison of two layers and the history of a path.
-- The theme: `src/theme.css` must be up to date with `styles.css`.
-- The server and the private-host policy, against a fake registry and a fake
-  object store on the loopback interface.
+- Packages and vulnerabilities: the parsers of each package database, the
+  version comparisons, the records of OSV, severity, the SBOM.
+- Secrets: every rule with a positive and a negative case, and a check that no
+  secret value is ever kept.
+- The comparison of two tags: the diff of the configuration, the packages, the
+  files, the vulnerabilities and the secrets, and the Markdown it writes.
+- The loading animation, and the theme: `src/scene.css` and `src/theme.css` must
+  be up to date with their sources.
+- The server and the private-host policy, and the credentials of the gateway and
+  the account typed in the page, against a fake registry and a fake object store
+  on the loopback interface.
 
-The server tests are the place to look for how trusted hosts, redirects and
-tokens are expected to behave.
+The server and `auth` tests are the place to look for how trusted hosts,
+redirects, tokens and credentials are expected to behave. Build every token in a
+test from pieces (`'gh' + 'p_' + ...`), so that no line of the repository looks
+like a credential to a secret scanner.
 
 ## Build the documentation
 
@@ -90,8 +102,23 @@ BASE=http://localhost:8081 node scripts/docs-screenshots.mjs
 ```
 
 The script needs Playwright with Chromium and reaches public images on
-`gcr.io` and `mcr.microsoft.com`, so it needs internet access. Run it again after
-a visual change, and keep the images small (a few hundred kilobytes in total).
+`gcr.io`, `mcr.microsoft.com` and `ghcr.io`, so it needs internet access. The
+Vulnerabilities, Overview and tag comparison shots also need `api.osv.dev`, which
+the page asks from the browser. Run it again after a visual change.
+
+Useful settings, all optional:
+
+| Variable | Meaning |
+| --- | --- |
+| `BASE` | The instance to shoot. Default `http://localhost:8080`. |
+| `ONLY` | Sections to take, such as `ONLY=overview,packages`. Default: all. |
+| `SCHEMES` | `light`, `dark` or both. Default: both. |
+| `VULN_REF` | The image for the Vulnerabilities shot. Pick an old one, so that it has findings. |
+| `DEBUG_DIR` | A folder where a section that fails leaves a screenshot of the page. |
+
+Keep the pictures small: quantize them afterwards (for example with Pillow's
+`Image.quantize`) so that the folder stays small. Look at each one before you
+commit it, because a registry may have moved on since the last run.
 
 Public images rarely hold secrets, so the Secrets tab screenshot comes from a
 made-up image with fake ones. Serve it with `scripts/demo-registry.mjs` (a tiny

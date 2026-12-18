@@ -12,6 +12,12 @@ to see a line-by-line diff of its contents.
 ![The Layer diff tab](../assets/screenshots/compare-light.png#only-light)
 ![The Layer diff tab](../assets/screenshots/compare-dark.png#only-dark)
 
+!!! example "In practice"
+    Step 6 of your image is `RUN apt-get upgrade -y`. Choose **From** step 5 and
+    **To** step 6: the list shows every file that upgrade added, rewrote or
+    removed, and a click on `/var/lib/dpkg/status` shows which package versions
+    changed.
+
 Like the [Files tab](files.md), it needs every layer of the selected platform.
 The layers are shared with the other tabs, so nothing is downloaded twice, and
 the same 500 MB confirmation applies.
@@ -21,10 +27,10 @@ the same 500 MB confirmation applies.
 **From** and **To** are menus of the steps that write a layer, numbered as in the
 [Layers tab](layers.md). The default is the last one against the one before it.
 
-- The comparison is between **snapshots of the filesystem**: everything the
-  layers up to the one you pick have written, with deletions applied. That is
-  why a range such as step 1 to step 6 works as well as two neighbours: it
-  shows the net effect of everything in between.
+- The comparison is between the **filesystem as it is after each step**:
+  everything the layers up to the one you pick have written, with deletions
+  applied. That is why a range such as step 1 to step 6 works as well as two
+  neighbours: it shows the net effect of everything in between.
 - The **swap** button reverses the direction. Reversed, what was added shows as
   deleted, and the other way round.
 - Choosing the same step on both sides shows nothing, because nothing differs.

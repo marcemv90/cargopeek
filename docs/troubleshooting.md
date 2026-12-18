@@ -28,6 +28,8 @@ quickest place to look. See [Logs](self-hosting/docker.md#logs).
 | **Host not allowed** | Either the registry's host name looks private (`.local`, `.internal`, `.localhost`) or is malformed, or the instance has `CARGOPEEK_ALLOWED_HOSTS` and the page was opened under a name that is not in that list: open it by one of the listed names. |
 | **Port not allowed** | A public registry on a port below 1024 other than 443. |
 | **Only plain HTTPS URLs are allowed** | A registry, token service or redirect used `http://` or embedded credentials in the URL. For an internal registry without TLS, list it as `http://host:port`. |
+| **The token service answered NNN**, **The token service sent something that is not JSON** or **The token service sent no token** | The registry sent the gateway to a service to get a token, and that service failed or answered something unexpected. Try again in a moment; if it persists, look at the log of the server, which names the registry. |
+| **Invalid request** | The gateway was called with a request it does not understand. The page never does this, so it comes from another client or from a proxy that rewrote the address. |
 | **Too many redirects** | The registry sent the gateway around in circles, or more than five hops. |
 | **Upstream response too large** | A manifest, config or token response over 1 MB. |
 | **Registry timed out** | No answer within 20 seconds. |
@@ -65,6 +67,14 @@ An image built `FROM scratch` with a single static binary has no package
 database, so there is nothing to look up. See
 [What is read](usage/vulnerabilities.md#what-is-read).
 
+**The Overview says "Could not check" or "Not checked yet" for vulnerabilities.**
+"Could not check" means the scan failed: open the Vulnerabilities tab to read
+why (most often "Could not reach api.osv.dev") and press **Retry**. "Not checked
+yet" means the scan is waiting for you, because the image is private, or it is a
+long download, or the server did not say whether the check is allowed: press
+**Scan for vulnerabilities**. "Turned off" means the person who runs the
+instance disabled the check.
+
 **The Secrets tab finds nothing, or something harmless.** It matches known
 token formats, private keys and settings whose name says password or secret, so
 it misses what it cannot recognise (secrets inside archives, an odd name) and it
@@ -84,6 +94,11 @@ changed the security headers, usually a reverse proxy that adds its own policy.
 Remove it, or make it allow the same sources as the one the server sends. See
 [Reverse proxy and TLS](self-hosting/reverse-proxy.md).
 
+**The home page does not list the images I opened.** The list lives in the local
+storage of the browser, so a private window, a browser that blocks storage or
+**Clear** leaves it empty. An image opened while you were signed in to a registry
+is not listed on purpose, and neither is one that failed to load.
+
 **Copy buttons do nothing.** The page is served over plain HTTP from a host
 other than `localhost`, and browsers hide the clipboard from such pages. Serve
 it over HTTPS.
@@ -93,8 +108,9 @@ it serves from the root of the host name, passes the `Sec-Fetch-Site` header and
 does not rewrite paths. See [Reverse proxy and TLS](self-hosting/reverse-proxy.md).
 
 **Reset the browser cache.** The layer cache lives in the browser's IndexedDB
-database `cargopeek`. Clear the site's data in the browser to remove it. It is
-safe to do so: the next view just reads the layers again.
+database `cargopeek`, and the list of recent images and the theme in its local
+storage. Clear the site's data in the browser to remove them. It is safe to do
+so: the next view just reads the layers again.
 
 ## Reporting a bug
 

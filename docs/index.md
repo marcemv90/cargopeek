@@ -1,130 +1,139 @@
 # cargopeek
 
-cargopeek is a web explorer for container images. Type an image name
-and see what is inside it: every build step and what each layer adds, the final
-filesystem with file owners and permissions, the image configuration and the
-tags of the repository. Nothing to install, no account, no Docker daemon.
+cargopeek lets you look inside a container image without downloading it to your
+computer and without running it. Type the name of an image, for example
+`nginx:latest`, and see what is in it: every step of its build, the files, the
+installed software, the known security problems, the passwords it may be
+carrying and how it starts. Nothing to install, no account, no Docker needed.
 
 ![The cargopeek home page](assets/screenshots/home-light.png#only-light)
 ![The cargopeek home page](assets/screenshots/home-dark.png#only-dark)
 
-## What it shows
+New here? Read [Getting started](usage/getting-started.md) (five minutes), then
+look at the [examples](usage/examples.md): short answers to the questions people
+ask most, such as "why is my image so big?" or "is it safe to move to the new
+tag?".
+
+## What you can find out
+
+An image opens on its **Overview**, and the other tabs have the detail. Each of
+the following is one tab, except the last one.
 
 <div class="grid cards" markdown>
 
+- **[Overview](usage/overview.md)**
+
+    The first screen of an image: its size, how it starts, a card for what each
+    tab found and a short list of things worth a look, such as running as root,
+    a very old build or a serious vulnerability.
+
 - **[Layers](usage/layers.md)**
 
-    Every Dockerfile instruction as a timeline, grouped by the base image each
-    layer comes from, with the size of its layer and what it writes: files,
-    directories, links, deletions, the biggest paths and the owners of what it
-    creates.
+    Every step of the build as a timeline, with the size of each step, the base
+    image each part comes from and what every layer adds to the filesystem.
 
 - **[Files](usage/files.md)**
 
-    The merged filesystem of the image, or the changes of a single layer. Owner
-    and group names, permissions, the layer that owns each file and a text
-    preview.
+    The final filesystem of the image: folders, owners, permissions and the step
+    that wrote each file, with a viewer for text files.
 
 - **[Layer diff](usage/compare.md)**
 
-    Pick two build steps and see which files were added, rewritten or deleted
+    Pick two build steps and see which files were added, changed or deleted
     between them, with a line-by-line diff of each text file.
 
 - **[History](usage/history.md)**
 
-    Search for a file and follow it through every layer that adds, changes or
-    removes it, with a diff of each version. Finds files that are gone from the
-    final image too.
+    Follow one file through the build: who created it, who changed it, who
+    deleted it. Also finds files that are no longer in the final image.
 
 - **[Environment](usage/environment.md)**
 
-    The environment variables of the image, the step that set each one, and how
-    a variable changed across the build. Flags names that look like secrets.
+    The environment variables of the image, the step that set each one and how
+    each one changed along the build.
 
 - **[Packages](usage/packages.md)**
 
-    Everything the package managers installed (deb, apk, rpm, Python, npm) and the
-    libraries of Java, Go, Ruby, PHP and .NET applications, with
-    version, size, license and the layer that brought it in, searchable, and a
-    software bill of materials (CycloneDX) to download.
+    Everything that was installed (system packages and the libraries of Java, Go,
+    Python, Node.js, Ruby, PHP and .NET applications), with version, size and
+    license, and a software bill of materials (SBOM) to download.
 
 - **[Vulnerabilities](usage/vulnerabilities.md)**
 
-    The known CVEs of the system packages and of the libraries of the applications
-    (Java, Go, Python, Node.js, Ruby, PHP, .NET) in the image, found by themselves
-    when you open it, with a link to the official record, the page that explains
-    the fix and the version that fixes it.
+    The known security problems (CVEs) of that software, from the most to the
+    least severe, with the version that fixes each one. It starts by itself.
 
 - **[Secrets](usage/secrets.md)**
 
-    Credentials the image carries: tokens and passwords in environment
-    variables and build commands, private keys, and passwords in configuration
-    files, with a masked sample and whether a later layer removed them.
+    Passwords, tokens and private keys the image carries: in its environment, in
+    its build commands and in its files, always masked.
 
 - **[Config](usage/config.md)**
 
-    Entrypoint, command, user, working directory, ports, volumes, environment
-    and labels.
+    The entrypoint, the default command, the user, the ports, the volumes and the
+    labels.
 
 - **[Tags](usage/tags.md)**
 
-    Thousands of tags sorted by version, filtered by variant, with machine-made
-    tags (commit ids, signatures) out of the way.
+    All the tags of the repository, sorted by version and filtered by variant,
+    with the machine-made ones out of the way.
 
 - **[Compare tags](usage/compare-tags.md)**
 
-    What a new tag changes that can break a deployment: the entrypoint and
-    command, the environment (what each variable changed from and to), the
-    packages that were upgraded, downgraded or removed, the scripts and the
-    configuration files. Copy it as Markdown for a pull request.
+    Two tags of one image side by side: what the new one changes that can break
+    a deployment. Not a tab of one image but a page of its own, with the same
+    sections. Can be copied as Markdown for a pull request.
 
 </div>
 
 ## Why it exists
 
-`docker history` tells you the instructions and `docker save` gives you a pile
-of tar files. Neither tells you which step added that 300 MB directory, who owns
-`/app` after the build, or whether a later layer deleted a secret that an
-earlier layer still carries. cargopeek answers those questions from the
+`docker history` lists the instructions, and `docker save` gives you a pile of
+archive files. Neither tells you which step added that 300 MB folder, who owns
+`/app` after the build, or whether a later step deleted a password that an
+earlier step still carries. cargopeek answers those questions straight from the
 registry, without pulling the image.
 
 ## How it works, in one paragraph
 
-The page runs in your browser. It asks the registry for the manifest and the
-config, downloads the layers you ask about, and reads them in a Web Worker
-that decompresses and parses the tar. A small stateless gateway sits between
-the browser and the registry because most registries do not allow cross-origin
-requests. Nothing is stored on the server. See [Architecture](concepts/architecture.md).
+The page runs in your browser. It asks the registry for the image's description,
+downloads the layers it needs and reads them in the browser itself. A small
+program called the **gateway** sits between the browser and the registry,
+because most registries do not let a web page talk to them directly. It keeps
+nothing. See [Architecture](concepts/architecture.md) for the details.
 
 ## Two ways to use it
 
-- **Hosted by someone else.** Open the address of a running instance. A public
-  instance opens any registry that serves images to anyone, such as Docker Hub,
-  GHCR or Google Container Registry, and private images once you
+- **Hosted by someone else.** Open the address of a running instance. It opens
+  any registry that serves images to everybody, such as Docker Hub, GitHub
+  (`ghcr.io`) or Google (`gcr.io`), and private images once you
   [sign in](usage/private-images.md).
-- **Self-hosted.** One container, no database, no runtime dependencies. This is
-  the way to explore images in a registry on a private network, because the
-  gateway then runs inside that network, and to open private images, because you
-  can give the gateway an account for each registry (or let people sign in from
-  the page). Start with the
-  [self-hosting overview](self-hosting/index.md) and
-  [Private registries](self-hosting/private-registries.md).
+- **On your own.** One container, no database. This is the way to explore
+  images in a registry that only your company network can reach, because the
+  gateway then runs inside that network, and to open private images without
+  typing a password each time, because you can give the gateway an account for
+  each registry. Start with the [self-hosting overview](self-hosting/index.md)
+  and [Private registries](self-hosting/private-registries.md).
 
 ```bash
 docker run --rm -p 8080:8080 ghcr.io/marcemv90/cargopeek:latest
 ```
 
-Then open `http://localhost:8080`.
+Then open `http://localhost:8080` and type `nginx`.
 
 ## What it does not do
 
-- It does not keep a password. A private image asks you to
-  [sign in](usage/private-images.md): the account lives in the memory of the page
-  for the time needed to read the image and is forgotten after that, and nothing is
-  saved in the browser. A self-hosted instance can also have an account of its own
-  for a registry; see [Private registries](self-hosting/private-registries.md) and
-  [Security](self-hosting/security.md) for what that means for who can see what.
-- It does not run the image. The [vulnerability list](usage/vulnerabilities.md)
-  is built from the packages installed in the layers, so it only covers what
-  can be read there.
-- It does not store anything about the images you look at.
+- **It does not keep your password.** A private image asks you to
+  [sign in](usage/private-images.md). The account lives in the memory of the
+  page, is forgotten when you close it, and is never saved in the browser. A
+  self-hosted instance can also hold an account of its own for a registry: read
+  [Private registries](self-hosting/private-registries.md) and
+  [Security](self-hosting/security.md) to see what that means for who can read
+  what.
+- **It does not run the image.** Everything is read from the files of the
+  layers. The [vulnerability list](usage/vulnerabilities.md), for example, is
+  built from the packages that are installed there, so it only covers what can
+  be found there.
+- **It does not store anything about the images you look at.** The server keeps
+  nothing. Your browser keeps a cache of the layers you read, and a short list
+  of the images you opened, and you can clear both.

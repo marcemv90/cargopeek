@@ -4,6 +4,17 @@ The Overview is the tab an image opens on. It answers the first questions in one
 screen: how big the image is, how it starts, what the other tabs found, and what
 is worth a look. Every card and every note opens the tab that has the detail.
 
+![The Overview of an image](../assets/screenshots/overview-light.png#only-light)
+![The Overview of an image](../assets/screenshots/overview-dark.png#only-dark)
+
+!!! example "In practice"
+    You open `mcr.microsoft.com/dotnet/aspnet:6.0-alpine3.17`. The
+    **Vulnerabilities** card is red: 34 known, 4 of them critical. **Worth a
+    look** starts with the same warning, then says "Built 3 years ago" and
+    "Starts as root". You press **Open Vulnerabilities** on the first one and the
+    tab lists them. In a few seconds you know that the image is old, that it
+    runs as root and that it needs a rebuild, before reading a single file.
+
 ## The cards
 
 | Card | What it says | Opens |
@@ -12,7 +23,7 @@ is worth a look. Every card and every note opens the tab that has the detail.
 | **Layers** | The number of layers and steps, and the largest layer. | [Layers](layers.md) |
 | **Files** | How many files and directories the final filesystem has. | [Files](files.md) |
 | **Packages** | How many packages are installed, and the operating system. | [Packages](packages.md) |
-| **Vulnerabilities** | The known vulnerabilities found, by [severity](vulnerabilities.md#severity), or why the scan has not run. | [Vulnerabilities](vulnerabilities.md) |
+| **Vulnerabilities** | The known vulnerabilities found, by [severity](vulnerabilities.md#severity), or **None known**, or why there is no result: **Not checked yet** (the scan waits for you), **Turned off**, **Could not check**. | [Vulnerabilities](vulnerabilities.md) |
 | **Secrets** | The possible secrets in the environment, the build commands and the files. | [Secrets](secrets.md) |
 | **Environment** | How many variables the image sets, and how many look like secrets. | [Environment](environment.md) |
 | **Config** | The user it starts as and its entrypoint or command. | [Config](config.md) |
@@ -33,16 +44,16 @@ none of them says **Nothing stands out**.
 
 | Observation | When it appears | Kind |
 | --- | --- | --- |
-| **Possible secrets** | The Secrets tab reports anything. A warning unless every finding is low severity. | warning or note |
-| **Vulnerabilities** | The scan found some. A warning when any is critical or high. | warning or note |
-| **Exposes port 22** | The image declares SSH. | warning |
-| **Built long ago** | The image config says it was built six months ago or more. A year or more is a warning. | note or warning |
+| **N possible secrets in the image** | The Secrets tab reports anything. A warning unless every finding is low severity. | warning or note |
+| **Vulnerabilities** (for example "2 critical and 5 high vulnerabilities") | The scan found some. A warning when any is critical or high. | warning or note |
+| **Exposes port 22 (SSH)** | The image declares port 22. | warning |
+| **Built N months ago** | The image config says it was built six months ago or more. A year or more is a warning. | note or warning |
 | **Starts as root** | No user is set, or it is `root` or uid 0. | warning |
-| **Runs a downloaded script** | A `RUN` step pipes `curl` or `wget` into a shell. | note |
-| **Caches left in the image** | The final filesystem holds 512 kB or more of the package caches (`/var/lib/apt/lists`, `/var/cache/apk`, `/root/.cache`...). | note |
-| **Build tools installed** | A compiler or `make` is among the system packages. | note |
+| **A build step runs a script it downloads** | A `RUN` step pipes `curl` or `wget` into a shell (`curl ... \| sh`). | note |
+| **N of caches left in the image** | The final filesystem holds 512 kB or more of the package caches (`/var/lib/apt/lists`, `/var/cache/apk`, `/root/.cache`...). | note |
+| **Build tools are installed** | A compiler or `make` is among the system packages. | note |
 | **No healthcheck** | The image defines none, or disables it. | note |
-| **A tag that moves** | The image was opened with no tag or with `latest`, and no digest. | note |
+| **Opened by a tag that moves** | The image was opened with no tag or with `latest`, and no digest. | note |
 
 Each rule reads only what the other tabs already have: the config, the build steps,
 the final filesystem, the package list, the scan and the secrets. None of them is a

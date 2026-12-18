@@ -7,6 +7,13 @@ downloads no layers.
 ![The Config tab](../assets/screenshots/config-light.png#only-light)
 ![The Config tab](../assets/screenshots/config-dark.png#only-dark)
 
+!!! example "In practice"
+    You want to run the image with your own command. Look at **Entrypoint** and
+    **Command**: if the entrypoint is `["nginx"]` and the command is
+    `["-g", "daemon off;"]`, then `docker run image -g "daemon off;"` is what
+    runs by default, and anything you put after the image name replaces the
+    command but not the entrypoint.
+
 | Field | What it is |
 | --- | --- |
 | Entrypoint | The executable that runs when the container starts, as a JSON array. |

@@ -8,6 +8,13 @@ configuration file. It answers "what would leak if this image were public?".
 ![The Secrets tab](../assets/screenshots/secrets-light.png#only-light)
 ![The Secrets tab](../assets/screenshots/secrets-dark.png#only-dark)
 
+!!! example "In practice"
+    A `RUN` step in the Dockerfile reads `curl -u admin:S3cret ...` to download
+    something from an internal server. The Secrets tab lists it under **Build
+    step** as a high-severity finding, with the password replaced by `****`. The
+    fix is to pass the password as a build secret, not on the command line, and
+    to change the password, because the old one is in the image history.
+
 !!! note "It is a heuristic"
     cargopeek recognises known token formats, private keys and settings whose
     name says password or secret. It misses what it does not know, and it can

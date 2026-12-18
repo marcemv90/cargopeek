@@ -71,10 +71,17 @@ No emojis.
   anonymous. Dependabot PRs need the same two as Dependabot secrets.
   `.github/dependabot.yml` bumps actions, npm, Docker and the docs pins.
 - `docs/`, `mkdocs.yml`: product documentation (MkDocs Material, pinned in
-  `docs/requirements.txt`). `scripts/docs-screenshots.mjs` regenerates
+  `docs/requirements.txt`). One page per tab under `docs/usage/` plus Getting
+  started, Examples (common questions, each with where to look), Key words (a
+  glossary: needs the `def_list` extension) and Private images; each tab page opens
+  with a short "In practice" example (`!!! example`) that must match what its
+  screenshot shows. Keep the wording plain: short sentences, no jargon without a
+  word of explanation. `scripts/docs-screenshots.mjs` regenerates
   `docs/assets/screenshots/` with Playwright against a running instance
-  (`BASE=http://localhost:8081`), then quantize them with Pillow to keep the
-  repo small. `scripts/demo-registry.mjs` serves a made-up image full of fake
+  (`BASE=http://localhost:8081`, started with `NODE_USE_ENV_PROXY=1` behind a proxy;
+  `ONLY`, `SCHEMES`, `VULN_REF` and `DEBUG_DIR` pick sections, themes, the old image
+  of the Overview and Vulnerabilities shots and where a failed section leaves a
+  picture), then quantize them with Pillow to keep the repo small. `scripts/demo-registry.mjs` serves a made-up image full of fake
   secrets (`demo/leaky`) for the Secrets screenshot (`SECRETS_REF`); it builds
   every token from pieces so no line of the repo looks like a credential to a
   scanner. Do the same in tests.
@@ -1502,6 +1509,35 @@ Sign in from the page (v0.2, nineteenth slice):
 - Not done: signing in before opening an image (only after an error), an expiry shown to the
   person, a browser-to-registry sign-in that never passes through the gateway (few registries
   allow CORS), a sign-in for the instance itself.
+
+Documentation refresh (v0.2, twentieth slice):
+- What changed: the docs had fallen behind the interface. All the screenshots were
+  retaken (the home page still said "any public image", and none showed the Overview, the
+  header links, the severity labels or the new tab names) and new ones were added: Overview,
+  Packages, Vulnerabilities, the sign-in form, the file viewer with marked lines and the
+  comparison of two tags. The tab table of Getting started now lists the Overview and calls
+  the tab "Layer diff", and says that Compare tags is a page and not a tab. New pages:
+  Examples and Key words. Every tab page got an "In practice" example, and the examples that
+  quote numbers (the Vulnerabilities, Overview and Compare tags pages) quote what their
+  screenshot shows, taken on `mcr.microsoft.com/dotnet/aspnet:6.0-alpine3.17` (34
+  vulnerabilities, `openssl` alone 22 with "Upgrade to 3.0.19-r0 fixes all") and on that image
+  against `8.0-alpine` for the comparison. Also fixed: the observation titles of the Overview
+  table (they are the ones the page shows), the Files menu (it reads "All layers" and is
+  called "Step"), the roadmap (base image grouping and Java libraries are done), the limit
+  table of Compare tags (files are listed 200 at a time, not capped at 1,000), the private
+  registries intro (the public deployment has no account of its own, but people can sign in
+  from the page), the startup log lines, the gateway request kinds (`config`), the storage
+  table (`cargopeek-recent`, the account in memory), the troubleshooting table (the token
+  service messages, `Invalid request`) and the README intro.
+- Verified in the sandbox: `mkdocs build --strict` with no warning, the glossary and the
+  examples rendered in Chromium, typecheck, 607 tests, the screenshot script end to end in
+  light and dark against the built server on real `gcr.io`, `mcr.microsoft.com`, `ghcr.io`
+  and Docker Hub (the base image lookup) images and `api.osv.dev`, every UI label quoted in
+  the usage pages checked against the source.
+- Not verified: the pages on GitHub Pages (the workflow only runs from `main`), Firefox and
+  Safari, and the plain-English quality beyond one reader: the owner should read the new
+  pages. The screenshots of `mcr.microsoft.com` images will drift as those tags are
+  rebuilt (the numbers in the examples with them too): retake and re-read the examples.
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test

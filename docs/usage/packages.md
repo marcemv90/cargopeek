@@ -10,6 +10,16 @@ It needs every layer of the selected platform, like the [Files tab](files.md),
 and asks before downloading a large image. Layers already read by another tab are
 not downloaded again.
 
+![The Packages tab](../assets/screenshots/packages-light.png#only-light)
+![The Packages tab](../assets/screenshots/packages-dark.png#only-dark)
+
+!!! example "In practice"
+    You are asked for the licenses of everything in an image. Open the Packages
+    tab, filter by the type you care about, and read the **License** column, or
+    press **Download SBOM** and hand over the file. To find what makes an image
+    heavy, choose **Largest first** in the sort menu: the largest installed
+    packages come first.
+
 ## What is read
 
 | Type | Files read in the layers | What each row has |

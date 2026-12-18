@@ -8,6 +8,13 @@ from, and how did it change?".
 ![The History tab](../assets/screenshots/history-light.png#only-light)
 ![The History tab](../assets/screenshots/history-dark.png#only-dark)
 
+!!! example "In practice"
+    You find a password in `/app/.env` and a later step "deleted" it. Search for
+    `.env` in the History tab: the timeline shows the step that created the file
+    with the password in it, and the later step that removed it. The file is gone
+    from the final filesystem, but the first layer still has it, and so does
+    anyone who pulls the image.
+
 Like the [Files tab](files.md), it needs every layer of the selected platform,
 and the layers are shared with the other tabs.
 
