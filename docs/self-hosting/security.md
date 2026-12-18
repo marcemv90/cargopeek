@@ -49,8 +49,11 @@ wider opening than a single name.
 The [Vulnerabilities tab](../usage/vulnerabilities.md) is the one place where
 the browser calls a third party: `https://api.osv.dev`. The scan starts by itself
 for images from public registries, and sends package names and versions, nothing
-else. The gateway is not involved in that call, so the gateway's address checks
-do not apply to it.
+else. For an image with Apache Tomcat it also reads one public file, the Tomcat
+project's list of vulnerabilities, from `https://raw.githubusercontent.com`; that
+request names the branch (`security-10.xml`) and nothing about the image. The
+gateway is not involved in either call, so the gateway's address checks do not
+apply to them.
 
 For an instance in front of private registries this decides what leaves your
 network: the package list of an internal image. Two things protect it:
@@ -64,7 +67,9 @@ network: the package list of an internal image. Two things protect it:
   (`kind=config`), shows that the check is off and sends nothing.
 
 If neither is enough, block `api.osv.dev` for the browsers that use the instance
-(the scan then fails with a message and nothing else changes). There is no
+(the scan then fails with a message and nothing else changes). Blocking
+`raw.githubusercontent.com` only loses the Tomcat list: the scan answers from OSV
+and says so. There is no
 setting yet to use another OSV server.
 
 ## Authentication

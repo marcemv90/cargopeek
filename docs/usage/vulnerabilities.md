@@ -86,10 +86,22 @@ version in their name (`catalina.jar`), but each one has a manifest that says
 whole installation, `org.apache.tomcat:tomcat`, however many jars it has. OSV
 publishes the advisories of recent Tomcat releases under the name `tomcat` of
 the `Bitnami` ecosystem, written for the upstream version numbers, so that is
-what it is checked against. A Tomcat that is embedded in an application
-(`tomcat-embed-core`, also inside a fat JAR) has the same manifest and is checked
-the same way. A Tomcat installed with the system's package manager is not read
-this way: the distribution lists it and fixes it under its own version numbers.
+what it is checked against.
+
+OSV can be days behind the Tomcat project: the project publishes a CVE the day it
+is made public, and OSV had the ones of November 2026 eight days later. So the
+release is also checked against the **project's own list of vulnerabilities**, the
+one behind the "Apache Tomcat 10.x vulnerabilities" page of its site, which
+cargopeek reads from the project's public repository on GitHub. Each entry says
+which releases it affects and which release fixes it. A CVE that both OSV and
+the list know is one row, with the worse of the two ratings. The rating of a
+row that comes only from the list is the Tomcat team's own word: Critical, High
+(the team writes "Important"), Medium (the team writes "Moderate") or Low.
+
+A Tomcat that is embedded in an application (`tomcat-embed-core`, also inside a
+fat JAR) has the same manifest and is checked the same way. A Tomcat installed
+with the system's package manager is not read this way: the distribution lists it
+and fixes it under its own version numbers.
 
 A package that a later layer removes or replaces is not counted, so the list is
 about the final filesystem of the image. Each component shows the number of the
@@ -105,10 +117,11 @@ The tab says so when it finds something it cannot read:
   cargopeek can match for them, and the tab says which were not checked. SUSE
   images also use the NDB database, which is not read yet.
 - Other distributions and releases OSV has no advisories for.
-- **A vulnerability that OSV does not have.** cargopeek asks OSV and nothing else.
-  A CVE that a tracker such as OpenCVE already lists can be missing from OSV for
-  days or for good, and then it is not shown whatever the version is. The page of
-  the vulnerability at [osv.dev](https://osv.dev) tells whether OSV knows it.
+- **A vulnerability that OSV does not have.** cargopeek asks OSV, and for Apache
+  Tomcat also the project's own list. For any other software a CVE that a tracker
+  such as OpenCVE already lists can be missing from OSV for days or for good, and
+  then it is not shown whatever the version is. The page of the vulnerability at
+  [osv.dev](https://osv.dev) tells whether OSV knows it.
 - **Java archives without a Maven descriptor.** Maven writes `pom.properties`
   into every archive it builds; Gradle and Ant builds do not, so the group of
   such a library is not in the file, and OSV needs it. cargopeek reads the
@@ -237,12 +250,18 @@ or removed is not listed.
 - Package **names and versions** are sent to `https://api.osv.dev`, from your
   browser, in a request to its public API. Their privacy policy applies to
   that request.
+- When the image has an Apache Tomcat, the page also reads one file from
+  `https://raw.githubusercontent.com` (the Tomcat project's list for its branch,
+  for example `security-10.xml`). The address names the branch and nothing else: no
+  version, no package, no image. The request carries no cookie and no referrer.
 - The image name, the registry and the files are **not** sent. An internal image
   reveals its package list, which for a system image is its distribution and its
   software, so think before scanning images of a private registry on a network
   that must not talk to the Internet.
 - The scan needs the browser to reach `api.osv.dev`. On a closed network it
-  fails with a clear message and the other tabs keep working. An instance on a
+  fails with a clear message and the other tabs keep working. If only
+  `raw.githubusercontent.com` is out of reach, the scan still answers from OSV and a
+  note says that the newest Tomcat vulnerabilities may be missing. An instance on a
   closed network can turn it off with `CARGOPEEK_DISABLE_VULNS`.
 - For an image from a private host of a self-hosted instance, or one read with an
   account, the scan only starts when you press the button, so a private package list

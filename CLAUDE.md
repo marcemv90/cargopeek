@@ -211,7 +211,9 @@ No emojis.
   databases, NDB reported as unsupported), `inventory` (`replay`: the package
   lists of the layers with whiteouts; `listPackages` for the tab and the tag
   comparison; `buildInventory` for the scan, grouped by source package),
-  `sbom` (CycloneDX 1.5 from the list), `pkgdiff` (two package lists to
+  `sbom` (CycloneDX 1.5 from the list), `tomcatsec` (the Apache Tomcat project's own list of
+  vulnerabilities, parsed into OSV-shaped records for the installed release: a `Supplement` of
+  `scan`), `pkgdiff` (two package lists to
   changes and hints), `zip` (a ZIP central directory and entries, `DecompressionStream`
   for deflate with a limit), `java` (JAR, WAR, EAR and similar: `pom.properties`, the
   manifest of Apache Tomcat's own jars, nested archives up to depth 3 with budgets), `jarname` (a jar with no descriptor
@@ -290,6 +292,23 @@ No emojis.
   a server that could not say what is allowed, and `CARGOPEEK_DISABLE_VULNS`
   (`Policy.vulns`, answered by `kind=config`) turns it off: the page then shows
   that and sends nothing. Do not make it start by itself in any other case.
+- The Apache Tomcat project's list (`lib/tomcatsec.ts`) is the second third party of the scan,
+  agreed with the owner (it was asked for after OSV missed a CVE the project had published
+  three days earlier). The page reads `https://raw.githubusercontent.com/apache/tomcat-site/master/xdocs/security-<major>.xml`
+  from the browser (`connect-src https:` allows it; the host sends `access-control-allow-origin: *`),
+  only for a component that is a Tomcat (`isTomcatComponent`), once per branch for ten minutes. The
+  request is a plain GET with `credentials: 'omit'` and `referrerPolicy: 'no-referrer'`, and the
+  address names the branch and nothing else, so it reveals no version, package or image. It runs
+  inside the same scan as OSV, so it waits for the same button (private host, large download, a
+  server that could not say) and `CARGOPEEK_DISABLE_VULNS` turns both off. The file is
+  untrusted text: `parseTomcatList` accepts only a CVE id of the strict pattern, versions of the
+  strict Tomcat pattern, a rating word `levelOfWord` knows and an "Affects" line that reads
+  completely, cuts titles at 160 characters, strips markup and keeps entities as characters of a
+  string (rendered as text). Nothing from it makes a link except digits and a validated version
+  (`https://tomcat.apache.org/security-<major>.html#Fixed_in_Apache_Tomcat_<version>`). A failure
+  to read it is not the scan's: the findings from OSV are shown and `ScanResult.unavailable`
+  names the list, so the tab says what may be missing. Do not add another list without the
+  owner's agreement and the same shape of tests (`test/tomcatlist.test.ts`).
 - Severity (`lib/severity.ts`) reads the same untrusted record, so it returns a level from
   a fixed set, a finite number and a source name that is one of ours, never a string from
   the record. A vector is parsed by a strict pattern and a score is only kept when it is
@@ -620,9 +639,26 @@ No emojis.
   mislead there. The `tomcat-embed-*` jars of Maven Central have the same manifest, so an
   embedded Tomcat (also nested in a fat JAR or a WAR) is checked as the server: a CVE that
   concerns only the distribution (an installer, the Windows service) can show for an
-  embedded copy, the small price of finding the ones that do apply. OSV must know the CVE: a
-  CVE that is not in OSV (CVE-2026-136767 was reported by the owner) cannot show, whatever
-  the version. Go: `.go.buildinfo` of an
+  embedded copy, the small price of finding the ones that do apply. OSV lags the project: the
+  Bitnami records of November 2026 were published 8 days after the CVEs (CVE list 19 November,
+  OSV 27 November), and CVE-2026-136767 (published 15 December) was not in OSV at all three days
+  later, so the Tomcat component is also checked against the project's own list (the Security
+  rules, `lib/tomcatsec.ts`). That list is the `<section name="Fixed in Apache Tomcat X">` blocks of
+  `xdocs/security-<major>.xml` of the `apache/tomcat-site` repository (branch `master`, not
+  `main`): each entry is `<p><strong>Rating: title</strong> <cve>ID</cve></p>` followed by an
+  `Affects:` line (`A to B`, one release, `A-B` in the old pages, comma lists, a `?` for unverified,
+  and lines about OpenSSL or Debian that are not Tomcat releases and are skipped). Releases compare
+  with `compareTomcat` (M and RC before the release, numbers as numbers: semver would put M10 before
+  M2) and the record carries `semverOf(fixed)` for `fixedVersion`. The record's id is the CVE, so
+  `buildFindings` merges it with OSV's Bitnami record of the same CVE (the worse rating wins, the
+  nearest fix wins). Checked on the real pages of branches 7 to 11: 10.1.60 gives 32 CVEs, the 16
+  that OSV gives and 16 more, none of OSV's missing; the pages hold 95 to 205 `<cve>` tags each,
+  mostly CVEs named inside a paragraph or listed twice, and the only entry of a "Fixed in"
+  section the parser leaves out in branches 7 to 11 is CVE-2018-8014 (a 9.0.9 that was never
+  released, with no `Affects:` line). A section named for two releases
+  ("8.5.5 and 8.0.37") gets the one of the installed release's series and no anchor. The rating
+  is the team's own word (Important is high, Moderate medium), a different scale from Bitnami's
+  (which called CVE-2026-118028 critical): the label says where it comes from. Go: `.go.buildinfo` of an
   ELF (`mayBeGoProgram`: execute bit, 512 kB to 256 MB), Go 1.18 and later (the
   inline-strings form), the `stdlib` package comes from the Go version, versions lose
   the leading `v` for OSV (`osvPackage`). RubyGems from `specifications/*.gemspec`
@@ -1602,10 +1638,43 @@ Apache Tomcat in the vulnerability scan (v0.2, twenty-first slice):
   distribution package (left out on purpose), Tomcat 7 and 8 against OSV, the CORS of
   `api.osv.dev` from a browser in this sandbox, and Firefox and Safari.
 - Not done: CVE-2026-136767, which the owner expected: OSV has no record of it (404, no
-  alias in any record), so no scan that asks OSV can show it; another source (the NVD, the
-  Apache security pages) would be a second third party. Other Ant-built Apache products with
-  a manifest and no descriptor (the same method would read them) and a lookup of an
-  unidentified jar by hash.
+  alias in any record), so no scan that asks only OSV can show it (see the next slice). Other
+  Ant-built Apache products with a manifest and no descriptor (the same method would read
+  them) and a lookup of an unidentified jar by hash.
+
+Apache Tomcat's own list of vulnerabilities (v0.2, twenty-second slice):
+- What it does: for a Tomcat component the scan also reads the Tomcat project's list of
+  vulnerabilities (the source of its security page, from GitHub), which is updated the day a CVE
+  is made public, while OSV was days behind (CVE-2026-136767, published 15 December 2026, was not
+  in OSV). The entries that affect the installed release become OSV-shaped records and join the
+  findings by CVE; the tab says that Tomcat is also checked against the list, and says so when the
+  list could not be read. For the owner's image, 10.1.60: 32 vulnerabilities (5 critical, 17 high,
+  4 medium, 6 low), CVE-2026-136767 among them, fix 10.1.63. Docs: the Tomcat paragraph and the
+  Privacy section of `docs/usage/vulnerabilities.md`, `docs/self-hosting/security.md` and
+  `configuration.md`, `docs/concepts/architecture.md`, `docs/troubleshooting.md`.
+- Verified in the sandbox: typecheck, 640 tests (`test/tomcatlist.test.ts`, 19: the Tomcat version
+  order, every shape of the `Affects:` line, a cut-down page with the shapes of the real one, the
+  ends of a range included, milestones, the record's shape, the merge with an OSV record of the
+  same CVE, hostile text (markup, long titles, a bad id, bad versions, a bad section name), the
+  request (URL, no credentials, no referrer, no body), the ten-minute keep and a failure not kept,
+  a 404, a network failure, an oversized answer, a hang that times out, an abort, the scan with
+  and without the supplement, with the list down, and a component it does not cover not asking),
+  the parser over the real pages of branches 7 to 11 (the entries that parse equal a separate
+  Python prototype for 10.1.60, 32 of 32, and cover the 16 OSV gives), adversarial inputs of 2 MB
+  in under 40 ms, `npm run build`, `mkdocs build --strict`, and in Chromium on the production
+  build with the CSP (no console output) on the real Tomcat 10.1.60 layer: 32 findings with the
+  list readable (the request had no referrer, cookie or body and named only `security-10.xml`),
+  16 plus the note "Could not read the Apache Tomcat project's list..." with the request blocked.
+  The answers of `api.osv.dev` and of the list were fetched by the test script and handed to the
+  page, so the CORS of both was not exercised by the browser; `raw.githubusercontent.com` does
+  send `access-control-allow-origin: *` (read with curl).
+- Not verified: the real image (port 4567 is closed in the sandbox), the anchor
+  `#Fixed_in_Apache_Tomcat_<version>` of the project's page (tomcat.apache.org is not reachable
+  from the sandbox; a wrong anchor still opens the page), the long run of `raw.githubusercontent.com`
+  (its own rate limit for many visitors behind one address; the list is kept ten minutes per
+  page), Tomcat 7 and 8 against a real image, Firefox and Safari.
+- Not done: the same for other projects that publish their own list before OSV has it, the NVD,
+  and the severity of the list's CVEs by CVSS (the team gives a word, not a vector).
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test

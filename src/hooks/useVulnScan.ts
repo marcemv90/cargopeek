@@ -7,11 +7,15 @@ import type { LayerState, LayerStore } from '../lib/layer-store';
 import { createOsvClient } from '../lib/osv';
 import { scanComponents } from '../lib/scan';
 import type { ScanProgress, ScanResult } from '../lib/scan';
+import { createTomcatList } from '../lib/tomcatsec';
 import { useFeatures } from './useFeatures';
 
 // Why the scan has not started: the user has to ask. `private` is an image from one of
 // the server's private hosts (nothing about it leaves without being asked), `large` an
 // image that takes a long download, `manual` a server that could not say what is allowed.
+// The Apache Tomcat project's list, read besides OSV for a Tomcat the scan found.
+const tomcatList = createTomcatList();
+
 export type WaitingFor = 'private' | 'large' | 'manual';
 
 export type VulnScan =
@@ -39,7 +43,7 @@ export function useOsvCheck(inventory: Inventory | null, run: number): Checked |
     const abort = new AbortController();
     const show = (value: Checked) => { if (!abort.signal.aborted) setChecked({ inventory, run, value }); };
     show({ status: 'checking', progress: { phase: 'matching' } });
-    scanComponents(inventory.components, createOsvClient(), vulnCache, (progress) => show({ status: 'checking', progress }), abort.signal)
+    scanComponents(inventory.components, createOsvClient(), vulnCache, (progress) => show({ status: 'checking', progress }), abort.signal, [tomcatList])
       .then((result) => show({ status: 'done', inventory, result }))
       .catch((err: unknown) => show({ status: 'error', message: err instanceof Error ? err.message : String(err) }));
     return () => abort.abort();
