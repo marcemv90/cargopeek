@@ -50,8 +50,9 @@ function runWorker<T>(message: Request, onProgress?: ((received: number) => void
 // keeps the architecture, size and license of each package, version 8 reads the
 // libraries inside Java archives and Go programs, Ruby gems, Composer's
 // installed.json and .NET's deps.json, version 9 names the libraries of a jar with
-// no Maven descriptor by its file name).
-const CACHE_VERSION = 9;
+// no Maven descriptor by its file name, version 10 reads the release of Apache Tomcat
+// from the manifest of its jars).
+const CACHE_VERSION = 10;
 interface Cached {
   version: number;
   index: IndexResult;

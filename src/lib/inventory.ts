@@ -1,7 +1,7 @@
 // What is installed in an image, from the package lists of its layers, grouped
 // the way vulnerability databases name things.
 import { hasNoGroup, resolveGuess } from './jarname';
-import { SYSTEM_KINDS, osEcosystem, parseOsRelease } from './packages';
+import { SYSTEM_KINDS, isTomcatServer, osEcosystem, parseOsRelease } from './packages';
 import type { OsRelease, PackageKind, PackageSource, Pkg } from './packages';
 import type { IndexResult } from './protocol';
 
@@ -9,7 +9,7 @@ import type { IndexResult } from './protocol';
 // libssl3 and openssl are one component.
 export interface Component {
   // OSV ecosystem: "Debian:12", "Ubuntu:22.04:LTS", "Alpine:v3.19", "PyPI", "npm",
-  // "Maven", "Go", "RubyGems", "Packagist", "NuGet".
+  // "Maven", "Go", "RubyGems", "Packagist", "NuGet", and "Bitnami" for Apache Tomcat.
   ecosystem: string;
   kind: PackageKind;
   name: string;
@@ -231,6 +231,12 @@ const LIBRARY_ECOSYSTEM: Partial<Record<PackageKind, string>> = {
 // Language packages are published for every system; OS packages need the
 // ecosystem of the release they were built for.
 function ecosystemOf(pkg: Pkg, os: string | null): string | null {
+  // Apache Tomcat is asked about as Bitnami's `tomcat`. The Tomcat advisories of the last
+  // months are in OSV only there (for 10.1.60, 16 records of Bitnami and none under any
+  // Maven name), and they are written against the upstream release numbers, which the
+  // server of the binary distribution shares. Over the older releases Bitnami lists
+  // every CVE that the GitHub advisories under the Maven names do, and more.
+  if (isTomcatServer(pkg)) return 'Bitnami';
   const library = LIBRARY_ECOSYSTEM[pkg.kind];
   if (library) return library;
   if (!os) return null;
@@ -252,6 +258,7 @@ function ecosystemOf(pkg: Pkg, os: string | null): string | null {
 // installed, with its epoch. Azure Linux names the source package and writes the
 // version without epoch and without the release tag (`.azl3`, `.cm2`).
 function osvPackage(pkg: Pkg, ecosystem: string): { name: string; version: string } {
+  if (ecosystem === 'Bitnami') return { name: 'tomcat', version: pkg.version };
   // Go and Composer write "v1.2.3", and the advisories of both write "1.2.3".
   if (pkg.kind === 'go' || pkg.kind === 'composer') return { name: pkg.name, version: pkg.version.replace(/^v(?=\d)/, '') };
   if (!SYSTEM_KINDS.includes(pkg.kind)) return { name: pkg.name, version: pkg.version };

@@ -30,6 +30,7 @@ not downloaded again.
 | Python | `*.dist-info` and `*.egg-info` folders | version |
 | Node.js | `package.json` of every folder in `node_modules` | version, license |
 | Java | `META-INF/maven/*/*/pom.properties` inside JAR, WAR, EAR, HPI and similar archives, including archives nested in archives (a WAR holding `WEB-INF/lib/*.jar`) | group and artifact, version |
+| Apache Tomcat | the manifest of Tomcat's own jars (`lib/*.jar`, `bin/*.jar`, or a `tomcat-embed-*` jar) | one package, `org.apache.tomcat:tomcat`, and its release |
 | Go | the module list embedded in a compiled Go program (Go 1.18 and later) | module path, version |
 | Ruby | `specifications/*.gemspec` | version |
 | PHP | `vendor/composer/installed.json` | version |
@@ -108,6 +109,10 @@ validates against the official CycloneDX 1.5 schema.
   neither a Package URL, and says how they were found. A file name with no
   version (`app.jar`) cannot be listed: the tab says how many there are.
   Archives are read up to 128 MB each, nested up to three levels.
+- Apache Tomcat has no Maven descriptor and no version in its jar names, so it is
+  read from the manifest of its jars: all of them give one row, the installation,
+  and the layer that first carries that release. A Tomcat installed by the
+  system's package manager is listed by that manager instead.
 - A Go program built before Go 1.18, or with its build information stripped, is
   not identified.
 - The license is a name the package gives, not an SPDX expression checked

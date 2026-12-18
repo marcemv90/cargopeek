@@ -213,8 +213,8 @@ No emojis.
   comparison; `buildInventory` for the scan, grouped by source package),
   `sbom` (CycloneDX 1.5 from the list), `pkgdiff` (two package lists to
   changes and hints), `zip` (a ZIP central directory and entries, `DecompressionStream`
-  for deflate with a limit), `java` (JAR, WAR, EAR and similar: `pom.properties`,
-  nested archives up to depth 3 with budgets), `jarname` (a jar with no descriptor
+  for deflate with a limit), `java` (JAR, WAR, EAR and similar: `pom.properties`, the
+  manifest of Apache Tomcat's own jars, nested archives up to depth 3 with budgets), `jarname` (a jar with no descriptor
   named by its file name: `parseJarName`, the table of well-known artifacts and their
   groups, `resolveGuess`), `golang` (the module list a Go
   program embeds, read from the ELF `.go.buildinfo`). Link: `viewurl` (the view of
@@ -493,12 +493,14 @@ No emojis.
   in the worker finds the header through the same path as the page.
 - The IndexedDB database is at version 2 (`src/lib/cache.ts`, stores `layers` and
   `vulns`); an old tab holding version 1 blocks the upgrade, which then runs
-  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 8 (the
+  without cache instead of hanging. The layer cache is at `CACHE_VERSION` 10 (the
   index gained `osRelease` and `packages`, then `secrets`; 5 is a rule fix; 6 added
   the `hash` of the files that tag comparison needs, on the entry; 7 added the rpm
   databases to `packages`, and `arch`, `size` and `license` on every package; 8 the
   libraries of applications: Maven, Go, RubyGems, Packagist, NuGet, and
-  `unidentified` on a source for Java archives with no descriptor).
+  `unidentified` on a source for Java archives with no descriptor; 9 the Java
+  libraries named by file; 10 the release of Apache Tomcat read from the manifest of
+  its jars).
 - rpm: the database is one header blob per package (`parseRpmHeader`: big
   endian, `il`, `dl`, entries of tag, type, offset and count, the data store).
   `rpmdb.sqlite` is read with `lib/sqlite.ts` (table `Packages`, the blob is
@@ -593,7 +595,34 @@ No emojis.
   those, got 1 wrong (`jsch` 0.2 moved to another group) and did not know 22; after
   adding what that sample showed, 100 right, 0 wrong, 7 unknown (not independent: the
   table was fixed with the same jars). The other 257 jars, Gradle's own distribution,
-  gave 37 with a known group and 218 by name only (its `gradle-*` internal jars). Go: `.go.buildinfo` of an
+  gave 37 with a known group and 218 by name only (its `gradle-*` internal jars).
+  **Apache Tomcat** is the case no table can reach: its distribution jars (`lib/*.jar`,
+  `bin/*.jar`) are built with Ant, have no `pom.properties` and no version in the file
+  name (`catalina.jar`), so every Tomcat image used to show them as unidentified and no
+  vulnerability. The manifest names the release: `Implementation-Vendor: Apache Software
+  Foundation` with `Implementation-Title: Apache Tomcat` (or `Apache Tomcat Bootstrap`) and
+  `Implementation-Version`; the API jars (`servlet-api`, `el-api`, `jsp-api`...) and
+  `tomcat-jdbc` have only the OSGi headers, so `Bundle-SymbolicName: org.apache.tomcat[.-]*`
+  with a `Bundle-Version` of release 7 to 12 also counts (the range keeps Tomcat Native
+  1.3.x out). `readJavaArchive` reads `META-INF/MANIFEST.MF` (main section only, up to
+  256 kB, `parseManifest`) for an archive with no descriptor and no nested archive, and
+  `tomcatFromManifest` gives one package for the install, `org.apache.tomcat:tomcat`
+  (`TOMCAT_SERVER`, `isTomcatServer`), however many jars carry it: the replay merges them by
+  name and version. It is checked against **`Bitnami`/`tomcat`** (`ecosystemOf`, `osvPackage`),
+  not against Maven: for the recent Tomcat CVEs OSV has records only there (`BIT-tomcat-2026-N`
+  with the CVE as alias, SEMVER ranges on the upstream version, `database_specific.severity`),
+  and a query for `org.apache.tomcat:tomcat-catalina` and the like finds nothing for them. For
+  older releases Bitnami was a superset of the Maven GHSA records in the two versions tried
+  (10.1.20: 46 of 46; 9.0.50: 80 of 81, the missing one CVE-2023-24998), so Maven is not asked
+  as well: two ecosystems for one install would list a CVE twice. `compareVersions` takes
+  `Bitnami` as semver. A jar under `usr/share/java/` (name `null`) is never read as Tomcat: a
+  distribution backports fixes under the same version, so the upstream advisories would
+  mislead there. The `tomcat-embed-*` jars of Maven Central have the same manifest, so an
+  embedded Tomcat (also nested in a fat JAR or a WAR) is checked as the server: a CVE that
+  concerns only the distribution (an installer, the Windows service) can show for an
+  embedded copy, the small price of finding the ones that do apply. OSV must know the CVE: a
+  CVE that is not in OSV (CVE-2026-136767 was reported by the owner) cannot show, whatever
+  the version. Go: `.go.buildinfo` of an
   ELF (`mayBeGoProgram`: execute bit, 512 kB to 256 MB), Go 1.18 and later (the
   inline-strings form), the `stdlib` package comes from the Go version, versions lose
   the leading `v` for OSV (`osvPackage`). RubyGems from `specifications/*.gemspec`
@@ -1538,6 +1567,45 @@ Documentation refresh (v0.2, twentieth slice):
   Safari, and the plain-English quality beyond one reader: the owner should read the new
   pages. The screenshots of `mcr.microsoft.com` images will drift as those tags are
   rebuilt (the numbers in the examples with them too): retake and re-read the examples.
+
+Apache Tomcat in the vulnerability scan (v0.2, twenty-first slice):
+- What it does: an image with Tomcat installed from the Apache tarball
+  (`code.europa.eu:4567/edelivery/docker/domibus-tomcat10:5.2.2.3-JEE10-SNAPSHOT`, reported
+  by the owner) showed none of the Tomcat CVEs. Two failures chained: the jars were not
+  identified (no descriptor, no version in the name), and OSV keeps the recent Tomcat
+  records under `Bitnami`/`tomcat`, not under any Maven name. Now the release is read from
+  the manifest of the jars, shown in the Packages tab as `org.apache.tomcat:tomcat`, and
+  asked about as `Bitnami`/`tomcat` (see the Application libraries gotcha). `CACHE_VERSION`
+  is 10. Docs: `docs/usage/vulnerabilities.md`, `docs/usage/packages.md`.
+- Verified in the sandbox: typecheck, 621 tests (`test/tomcat.test.ts`: the manifest
+  parser with folded lines, CRLF and a blank line that ends the section; what is and is
+  not Tomcat (Tomcat Native, a repackaged release, another vendor); an archive with a
+  descriptor keeping its descriptor; a managed jar left alone; embedded Tomcat nested in a
+  fat JAR; a hostile manifest; a layer through the indexer and inventory giving one
+  component; the SBOM purl; the three real records' ranges for 10.1, 9.0 and 11.0 through
+  `fixedVersion`; the query the scan sends), `npm run build`, and the real Apache Tomcat
+  10.1.60 binary distribution (downloaded from archive.apache.org) put in one layer with
+  an AlmaLinux `os-release`, through the real `indexLayerStream`, `buildInventory` and
+  `scanComponents` against the **real `api.osv.dev`**: one Bitnami component, 16 findings
+  (5 critical, 8 high, 3 medium) fixed in 10.1.61 or 10.1.62, among them CVE-2026-118028,
+  CVE-2026-116561 and CVE-2026-95517. The 9 jars that were unidentified before are all
+  identified (only a sample `.war` with no version stays in the notice). The same layer
+  served by a throwaway registry and opened in Chromium on the production build with the CSP
+  (no console output): the Vulnerabilities tab lists the 16 findings under one component
+  `tomcat 10.1.60 (org.apache.tomcat:tomcat)` with Critical labels and "Upgrade to 10.1.62",
+  the Packages tab lists the row, and the three CVEs are on the page. The answers of the real
+  `api.osv.dev` were handed to the page by the test script (so the CORS of OSV was not
+  exercised), and the scan waited for its button because the registry was a trusted private host.
+- Not verified: the image itself (the sandbox proxy resets connections to port 4567, so the
+  real layers were not read; the Dockerfile of that image, on code.europa.eu, unpacks
+  `apache-tomcat-<version>.tar.gz` as the sandbox test did), a Tomcat installed from a
+  distribution package (left out on purpose), Tomcat 7 and 8 against OSV, the CORS of
+  `api.osv.dev` from a browser in this sandbox, and Firefox and Safari.
+- Not done: CVE-2026-136767, which the owner expected: OSV has no record of it (404, no
+  alias in any record), so no scan that asks OSV can show it; another source (the NVD, the
+  Apache security pages) would be a second third party. Other Ant-built Apache products with
+  a manifest and no descriptor (the same method would read them) and a lookup of an
+  unidentified jar by hash.
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
