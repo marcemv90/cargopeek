@@ -11,10 +11,12 @@ the official record and to the page that explains how to fix it.
 
 !!! example "In practice"
     You open `mcr.microsoft.com/dotnet/aspnet:6.0-alpine3.17`, an old image. The
-    tab lists 34 vulnerabilities, 4 of them critical and 12 high. Change **Group
-    by** to **Component**: `openssl` alone has 22 of them, and the row says
-    "Upgrade to 3.0.19-r0 fixes all". It was introduced in step 1, so it comes
-    with the base image, and the fix is to rebuild on a newer one. Then compare
+    tab lists 34 vulnerabilities, 4 of them critical and 12 high. A line above the
+    list says where they come from: 32 from a base image and 2 from the image's
+    own steps, and every base image one has a fix. Change **Group by** to
+    **Image**: `alpine` alone brings 27, so the fix is to rebuild on a newer
+    one, not to change your Dockerfile. Change it to **Component**: `openssl` has
+    22 of them, and the row says "Upgrade to 3.0.19-r0 fixes all". Then compare
     the old and the new image with
     [Compare tags](compare-tags.md#vulnerabilities) to see what was fixed.
 
@@ -212,7 +214,7 @@ comparison names the worst new vulnerability).
 A severity is the one of the advisory in general, not an assessment of your image:
 whether it can be reached depends on how the software is used.
 
-### Three views
+### Views
 
 **Group by** changes how the same findings are arranged:
 
@@ -221,6 +223,7 @@ whether it can be reached depends on how the software is used.
 | **Vulnerability** | CVE and component | The whole image at a glance, newest CVE first. |
 | **Component** | Component with vulnerabilities | How exposed is this package, and what single upgrade settles it. |
 | **Step** | Step whose layer introduces a vulnerable component | Which build step to change. |
+| **Image** | Image of the chain: each base image, then this one | Does a rebuild settle it, or do I have to change my Dockerfile. |
 
 In the **Component** view, the most affected components come first. Each shows
 how many vulnerabilities it has and, when fixes exist, **Upgrade to X fixes all**
@@ -233,15 +236,48 @@ In the **Step** view, steps are in build order, with their instruction and a
 **Browse files** button. Click a layer to list the vulnerabilities it brings in
 and the component each belongs to.
 
+In the **Image** view, the entries are in build order: the base images first, and
+**this image** last. Each shows how many components were checked, the worst
+severity, how many vulnerabilities there are and whether they have a fix. A base
+image with no vulnerabilities is listed as clean, so you can see that all of them
+are yours. Click one to list its vulnerabilities, with a note on what to do about
+them.
+
+![The Vulnerabilities tab grouped by image](../assets/screenshots/vulnerabilities-image-light.png#only-light)
+![The Vulnerabilities tab grouped by image](../assets/screenshots/vulnerabilities-image-dark.png#only-dark)
+
 Typing in the filter opens every group, so a match is never hidden in a closed
 one.
+
+### Base image or this image
+
+A vulnerability in a **base image** came with the image your Dockerfile starts
+from (`FROM`), not from anything you wrote. Rebuilding on a newer version of that
+base image, for example with `docker build --pull`, brings the packages its
+maintainers have already fixed. What has no fix yet has to wait for them. A
+vulnerability of **this image** comes from your own steps: you fix it in your
+Dockerfile, by installing the version that has the fix.
+
+Once the base images are known, a line above the list counts both and says how
+many of the base image ones have a fix, which is the most a rebuild can settle.
+Every vulnerability, component and step also carries a **base image** or
+**this image** label, in every view. The label comes from the same lookup as the
+[Layers tab](layers.md#base-images), so it has the same limit: cargopeek knows the
+common base images (Debian, Ubuntu, Alpine, the language and database images,
+Microsoft's and a few others) and the one an image names in its
+`org.opencontainers.image.base.name` label. A layer it cannot place counts as
+**this image**, even if it came from an internal base image it does not know, and
+the label says so when you hover over it. While the lookup runs the tab says
+"Looking for base images..."; when nothing is found, or the instance turned the
+lookup off (`CARGOPEEK_DISABLE_BASES`), there are no labels and no Image view.
 
 ### What "introduces" means
 
 A vulnerability is attributed to the first layer where the installed version of
 the component appears. That is the layer to change to get rid of it: a base image
 layer if the package comes with the base, a later `RUN apt-get install` if you
-added it. It says nothing about when the CVE was published or found. It also
+added it. A package that you upgrade in a later step counts as yours from then on,
+because the version that is installed is the one that step wrote. It says nothing about when the CVE was published or found. It also
 reflects the final image only: a vulnerable version that a later layer replaced
 or removed is not listed.
 

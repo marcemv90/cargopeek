@@ -115,7 +115,8 @@ layers. Each question carries one layer digest and nothing else, but it does
 leave the instance: on a network without internet access it only fails, and where
 digests of internal images should not be sent to a third party you may not want
 it. Set it to `true` (`1`, `yes` and `on` also work) to skip the lookup. The
-timeline is then the flat list of steps, and the gateway answers
+timeline is then the flat list of steps, the Vulnerabilities tab has no Image view
+and no base image labels, and the gateway answers
 `404 Base image detection is turned off on this server`.
 
 ### `CARGOPEEK_DISABLE_VULNS`

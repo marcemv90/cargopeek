@@ -64,6 +64,10 @@ const keyOf = (base: Pick<BaseRepo, 'registry' | 'repo'>): string => `${base.reg
 
 export const baseName = (base: BaseRepo): string => formatRef({ registry: base.registry, repo: base.repo, tag: base.tag, digest: null });
 
+// What a group is called: the base image, or the image itself without its tag.
+export const originName = (group: BaseGroup, image: ImageRef): string =>
+  group.base ? baseName(group.base) : formatRef({ ...image, tag: null, digest: null });
+
 // "docker.io/library/python:3.12" from the label of a BuildKit image.
 export function labelBase(label: string | undefined | null): BaseRepo | null {
   const value = (label ?? '').trim();

@@ -49,7 +49,9 @@ image** with what its own Dockerfile adds:
 ![Layers grouped by base image](../assets/screenshots/bases-light.png#only-light)
 ![Layers grouped by base image](../assets/screenshots/bases-dark.png#only-dark)
 
-Each group shows how many layers it holds and their size. Click the name to fold
+Each group shows how many layers it holds and their size. The
+[Vulnerabilities](vulnerabilities.md#base-image-or-this-image) and
+[History](history.md) tabs use the same groups. Click the name to fold
 the group away. Metadata steps (`ENV`, `CMD`, `LABEL`) go with the image that
 recorded them.
 

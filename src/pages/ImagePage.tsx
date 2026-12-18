@@ -332,7 +332,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
         />
       </section>
       <section role="tabpanel" id="panel-vulnerabilities" aria-label="Vulnerabilities" hidden={tab !== 'vulnerabilities'}>
-        <VulnerabilitiesTab owners={owners} scan={scan} onScan={startScan} onOpenLayer={openLayer} />
+        <VulnerabilitiesTab owners={owners} scan={scan} bases={bases} image={image} onScan={startScan} onOpenLayer={openLayer} />
       </section>
       <section role="tabpanel" id="panel-secrets" aria-label="Secrets" hidden={tab !== 'secrets'}>
         <SecretsTab image={image} owners={owners} steps={steps} base={baseSecrets} store={store} states={states} active={tab === 'secrets'} open={secretsOpen} onOpen={setSecretsOpen} onOpenLayer={openLayer} onHistory={openHistory} />

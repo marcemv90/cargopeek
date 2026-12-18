@@ -117,7 +117,9 @@ No emojis.
   the gate's), `layerOptions` (menu rows for
   picking a layer), `EnvTab` (variables and how each changed, no layers
   needed; it takes the Secrets findings of the environment and flags what they report), `PackagesTab` (every installed package: filter, type, layer, sort,
-  the SBOM download; inside a `LayersGate`), `VulnerabilitiesTab`, `SecretsTab` (environment and history findings
+  the SBOM download; inside a `LayersGate`), `VulnerabilitiesTab` (takes `bases` and `image` from the page: with
+  the base images known it adds the Image view, an `Origin` label on every row and group and a line that counts
+  where the findings come from), `SecretsTab` (environment and history findings
   at once, file findings once `LayersGate` has every layer, through its
   `partial` prop), `LayerLink` (the button that opens a layer in Files),
   `ConfigTab` (the environment is a count and a button to the Environment tab), `TagsTab`, `TagPicker` (modal to pick the tag to compare with),
@@ -229,8 +231,8 @@ No emojis.
   comparison as text).
   Vulnerabilities: `versions` (deb, apk, rpm, semver, PEP 440 comparison), `osv` (API client, record
   parsing, record loader), `findings` (records to findings, fixed version, CVE
-  merge), `scan` (inventory to findings), `groups` (findings by component or by
-  layer, the upgrade that settles a component), `cache` (IndexedDB: `layers` and
+  merge), `scan` (inventory to findings), `groups` (findings by component, by
+  layer or by image, the upgrade that settles a component; `originOf`, `groupByImage`, `countByOrigin`), `cache` (IndexedDB: `layers` and
   `vulns` stores), `severity` (the rating of an OSV record: CVSS 2.0, 3.0 and 3.1
   scores computed from the vector, the words of GitHub, Ubuntu and Debian, the worst
   of several; levels, labels, counts). Overview of one image: `overview` (the facts and
@@ -683,10 +685,21 @@ No emojis.
   title comes from the record about that CVE alone (`DEBIAN-CVE-*`), not from the
   bundle. The layer that "introduces" a finding is `Component.layer`, the first
   layer with the exact name and version, not the layer of the package database
-  file (dpkg `status` is rewritten by every layer). The tab has three views over
-  the same findings (vulnerability, component, layer); the filters apply before
+  file (dpkg `status` is rewritten by every layer). The tab has four views over
+  the same findings (vulnerability, component, layer, and image when the base images are
+  known); the filters apply before
   grouping, and the "clean components" of the component view come from the whole
-  scan so a filter never makes a component look clean.
+  scan so a filter never makes a component look clean (the image view does the same: with
+  no filter a clean base image is listed as clean, with one it is left out, never shown as
+  clean). The image of a finding is the group of `BaseGroup` (`lib/bases`, the same as the Layers and
+  History tabs) that holds `Component.layer`, so a package a later step upgrades is that
+  step's, and a layer that no known base image holds is "this image", also when it really
+  came from an internal base cargopeek does not know (the label's tooltip says so). The
+  labels and the view need no request of their own: they read the lookup of `useBaseImages`,
+  so nothing new leaves the browser, and they are absent while it runs, when it found nothing
+  and when `CARGOPEEK_DISABLE_BASES` is set. What a rebuild may settle is only counted from the
+  findings that have a `fixedIn` in a base image: the page cannot look at a newer tag of the
+  base, so the text says "may".
 - Secrets: three sources of findings, one list. The environment (`scanEnv`, every
   `ENV` event so a secret replaced later is still reported, `presence`
   final or replaced) and the build history (`scanHistory`, reads the raw
@@ -1675,6 +1688,32 @@ Apache Tomcat's own list of vulnerabilities (v0.2, twenty-second slice):
   page), Tomcat 7 and 8 against a real image, Firefox and Safari.
 - Not done: the same for other projects that publish their own list before OSV has it, the NVD,
   and the severity of the list's CVEs by CVSS (the team gives a word, not a vector).
+
+Vulnerabilities by image (v0.2, twenty-third slice):
+- What it does: the Vulnerabilities tab says whether a finding came with a base image or with this
+  image's own steps, to tell a rebuild on a newer base from a change in the Dockerfile. **Group by**
+  has a fourth view, **Image** (the base images in build order, then this image; each with the
+  components checked, the worst severity, the count and whether they have a fix, and a note on what
+  to do), a `base image` or `this image` label on every row, component and step, and a line above
+  the list: "Where they come from: 32 from a base image, 2 from this image's own steps. All the base
+  image ones have a fix, so a rebuild on a newer base image may settle them." It reuses the base
+  image lookup of the Layers tab (no new request). `ImagePage` passes `bases` and `image`. Docs:
+  `docs/usage/vulnerabilities.md` (the Image view and "Base image or this image"), `examples.md`,
+  `layers.md`, `glossary.md`, `troubleshooting.md`, `self-hosting/configuration.md`; the screenshots
+  `vulnerabilities-*` were retaken and `vulnerabilities-image-*` added (the script has a new section).
+- Verified in the sandbox: typecheck, 653 tests (`test/groups.test.ts`: the image of a layer, the groups in
+  build order with clean and empty images, the counts; `test/vulnorigin.test.ts`: the labels, nothing while
+  the lookup runs or when it found nothing, the sentence in every case, the head of an image, a hostile
+  name drawn as text), `npm run build`, `mkdocs build --strict`, and in Chromium on the production build with
+  the CSP (no console output) on the real `mcr.microsoft.com/dotnet/aspnet:6.0-alpine3.17` with the real
+  `api.osv.dev` and base image lookup: 34 findings, alpine 27, runtime-deps 3, runtime 2, this image 2, the
+  four views and their labels, 1280, 1180, 1050 and 390 px (no horizontal scroll; in the component view the
+  label shares the "introduced in" cell, and the head of an image may wrap on a narrow screen), light and dark.
+- Not verified: an image whose base is not known (only the label says so), one with a base that has no
+  vulnerability beside one that has (the clean head is covered by a test, not seen in a browser), Firefox and
+  Safari, a screen reader on the labels (a `title` is not read everywhere).
+- Not done: filtering by image (the chips of severity and kind have no third row for it), the Overview and the
+  tag comparison saying it (they have no base lookup), a link from a base image's head to Explore it.
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test

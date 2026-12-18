@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Finding } from '../src/lib/findings';
-import { componentKey, componentsWithoutFindings, groupByComponent, groupByLayer } from '../src/lib/groups';
+import type { BaseGroup } from '../src/lib/bases';
+import { componentKey, componentsWithoutFindings, countByOrigin, groupByComponent, groupByImage, groupByLayer, originOf } from '../src/lib/groups';
 import type { Component } from '../src/lib/inventory';
 
 const component = (name: string, version: string, layer: number, ecosystem = 'Debian:12'): Component =>
@@ -52,4 +53,43 @@ test('groups by the layer that introduces the component, in build order', () => 
   const both = groupByLayer([...findings, finding('CVE-5', curl, null), finding('CVE-6', bash, null)]);
   expect(both.map((g) => [g.layer, g.findings.length, g.components])).toEqual([[0, 1, 1], [1, 2, 1], [2, 3, 1]]);
   expect(groupByLayer([])).toEqual([]);
+});
+
+// debian holds layers 0 and 1, python layer 2, and this image what is above.
+const debian: BaseGroup = { base: { registry: 'registry-1.docker.io', repo: 'library/debian', tag: null }, from: 0, to: 2 };
+const python: BaseGroup = { base: { registry: 'registry-1.docker.io', repo: 'library/python', tag: null }, from: 2, to: 3 };
+const mine: BaseGroup = { base: null, from: 3, to: 5 };
+const chain = [debian, python, mine];
+
+test('says which image of the chain a layer comes from, and never loses one', () => {
+  expect([0, 1, 2, 3, 4].map((layer) => originOf(chain, layer))).toEqual([debian, debian, python, mine, mine]);
+  // A layer past the end is counted with the last image, this one.
+  expect(originOf(chain, 9)).toBe(mine);
+});
+
+test('groups by image in build order, with the images that have nothing too', () => {
+  const lib = component('libfoo', '1.0', 3, 'PyPI');
+  const groups = groupByImage([...findings, finding('CVE-9', lib, '1.1')], chain, [ssl, curl, bash, lib]);
+  expect(groups.map((g) => [g.origin.base?.repo ?? null, g.findings.map((f) => f.id), g.checked, g.fixable, g.layer, g.key])).toEqual([
+    ['library/debian', ['CVE-4'], 2, 1, 0, 'image:0'],
+    ['library/python', ['CVE-1', 'CVE-2', 'CVE-3'], 1, 2, 2, 'image:2'],
+    [null, ['CVE-9'], 1, 1, 3, 'image:3'],
+  ]);
+  // A clean base image is a group with no findings, not a missing one.
+  const clean = groupByImage([finding('CVE-9', lib)], chain, [ssl, curl, bash, lib]);
+  expect(clean.map((g) => g.findings.length)).toEqual([0, 0, 1]);
+  expect(groupByImage([], [], [ssl])).toEqual([]);
+});
+
+test('an image with no checked component is told apart from a clean one', () => {
+  const [base, middle, own] = groupByImage([], chain, [bash]);
+  expect([base.checked, middle.checked, own.checked]).toEqual([1, 0, 0]);
+});
+
+test('counts what comes from a base image, what has a fix there, and what is this image', () => {
+  const lib = component('libfoo', '1.0', 4, 'PyPI');
+  const list = [...findings, finding('CVE-9', lib, '1.1'), finding('CVE-10', lib)];
+  // openssl (layer 2) and curl (layer 1) are base images; libfoo (layer 4) is this image.
+  expect(countByOrigin(list, chain)).toEqual({ base: 4, baseFixable: 3, own: 2 });
+  expect(countByOrigin(list, [])).toEqual({ base: 0, baseFixable: 0, own: 0 });
 });
