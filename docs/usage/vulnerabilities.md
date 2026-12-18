@@ -65,6 +65,7 @@ the tab then says so and nothing is sent.
 | Python | `*.dist-info` and `*.egg-info` folders in `site-packages` and `dist-packages` | `PyPI` |
 | Node.js | `package.json` of every folder in `node_modules` | `npm` |
 | Java | `META-INF/maven/*/*/pom.properties` inside JAR, WAR, EAR and similar archives, also nested inside each other | `Maven` (`group:artifact`) |
+| Apache Tomcat | the manifest of Tomcat's own jars (`lib/catalina.jar` and the others) | `Bitnami` (`tomcat`) |
 | Go | the module list that the Go toolchain embeds in every compiled program (Go 1.18 and later), and the Go version itself as `stdlib` | `Go` |
 | Ruby | `specifications/*.gemspec` | `RubyGems` |
 | PHP | `vendor/composer/installed.json` | `Packagist` |
@@ -78,6 +79,17 @@ to it. rpm systems follow the convention each distribution uses in OSV: AlmaLinu
 and Rocky Linux are asked about the binary package and its `epoch:version-release`,
 Azure Linux about the source package and a version without the epoch and the
 dist tag (`.azl3`, `.cm2`).
+
+**Apache Tomcat** needs its own rule. Its jars carry no Maven descriptor and no
+version in their name (`catalina.jar`), but each one has a manifest that says
+`Apache Tomcat` and the release. cargopeek reads it and lists one package for the
+whole installation, `org.apache.tomcat:tomcat`, however many jars it has. OSV
+publishes the advisories of recent Tomcat releases under the name `tomcat` of
+the `Bitnami` ecosystem, written for the upstream version numbers, so that is
+what it is checked against. A Tomcat that is embedded in an application
+(`tomcat-embed-core`, also inside a fat JAR) has the same manifest and is checked
+the same way. A Tomcat installed with the system's package manager is not read
+this way: the distribution lists it and fixes it under its own version numbers.
 
 A package that a later layer removes or replaces is not counted, so the list is
 about the final filesystem of the image. Each component shows the number of the
@@ -93,6 +105,10 @@ The tab says so when it finds something it cannot read:
   cargopeek can match for them, and the tab says which were not checked. SUSE
   images also use the NDB database, which is not read yet.
 - Other distributions and releases OSV has no advisories for.
+- **A vulnerability that OSV does not have.** cargopeek asks OSV and nothing else.
+  A CVE that a tracker such as OpenCVE already lists can be missing from OSV for
+  days or for good, and then it is not shown whatever the version is. The page of
+  the vulnerability at [osv.dev](https://osv.dev) tells whether OSV knows it.
 - **Java archives without a Maven descriptor.** Maven writes `pom.properties`
   into every archive it builds; Gradle and Ant builds do not, so the group of
   such a library is not in the file, and OSV needs it. cargopeek reads the

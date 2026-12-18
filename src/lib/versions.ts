@@ -436,6 +436,8 @@ export function compareVersions(ecosystem: string, a: string, b: string): number
     // Composer and NuGet write semver, NuGet with a fourth number at times.
     case 'Packagist':
     case 'NuGet':
+    // Bitnami writes the upstream release of what it packages: Tomcat's are semver.
+    case 'Bitnami':
       return compareSemver(a, b);
     case 'Maven':
       return compareMaven(a, b);

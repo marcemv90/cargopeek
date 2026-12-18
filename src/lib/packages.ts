@@ -11,6 +11,13 @@ export type PackageKind = 'deb' | 'apk' | 'rpm' | 'pypi' | 'npm' | 'maven' | 'go
 // application carries, found by looking at the files.
 export const SYSTEM_KINDS: readonly PackageKind[] = ['deb', 'apk', 'rpm'];
 
+// Apache Tomcat as a whole, by the Maven coordinates of its distribution. Its jars
+// (`catalina.jar`, `tomcat-coyote.jar`...) carry no Maven descriptor and no version in
+// their names, so the manifest of any one of them says which release the server is, and
+// the release is what is listed and checked (see `tomcatFromManifest` in `java.ts`).
+export const TOMCAT_SERVER = 'org.apache.tomcat:tomcat';
+export const isTomcatServer = (pkg: Pick<Pkg, 'kind' | 'name'>): boolean => pkg.kind === 'maven' && pkg.name === TOMCAT_SERVER;
+
 export interface Pkg {
   kind: PackageKind;
   name: string;
