@@ -61,6 +61,7 @@ extra_css:
 markdown_extensions:
   - admonition
   - attr_list
+  - def_list
   - md_in_html
   - tables
   - toc:
@@ -77,6 +78,8 @@ nav:
   - Home: index.md
   - Using cargopeek:
       - Getting started: usage/getting-started.md
+      - Examples: usage/examples.md
+      - Key words: usage/glossary.md
       - Private images: usage/private-images.md
       - Overview: usage/overview.md
       - Layers: usage/layers.md

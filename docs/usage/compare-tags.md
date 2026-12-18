@@ -13,6 +13,18 @@ by itself. So the **Overview** starts with what decides how the container starts
 and what it is told, and the **Files** tab lists the entrypoint, the scripts and
 the configuration before everything else.
 
+![The comparison of two tags](../assets/screenshots/compare-tags-light.png#only-light)
+![The comparison of two tags](../assets/screenshots/compare-tags-dark.png#only-dark)
+
+!!! example "In practice"
+    You run `mcr.microsoft.com/dotnet/aspnet:6.0-alpine3.17` and want to move to
+    `8.0-alpine`. **What to check** says that `ASPNETCORE_URLS=http://+:80` is no
+    longer set, that `ASPNETCORE_HTTP_PORTS=8080` is new, and that a script was
+    removed. Without running anything you know that the program now listens on
+    port 8080 instead of 80, so a `-p 80:80` or a Kubernetes `containerPort: 80`
+    has to change. The Vulnerabilities tab then shows which of the old image's
+    problems the new tag fixes.
+
 ## Opening it
 
 - Press **Compare with another tag** at the top of an image, and pick the tag.
@@ -28,7 +40,7 @@ you had open, or `linux/amd64`.
 
 ## The tabs
 
-The row of tabs works as in the [image page](getting-started.md#tabs): it never
+The row of tabs works as in the [image page](getting-started.md#the-tabs): it never
 scrolls, and on a narrow window it shrinks to icons and a counter, then to a menu.
 Each counter is the number of differences in that section. The tab is in the
 address (`&tab=vulnerabilities`), so a link opens the same one.

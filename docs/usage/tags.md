@@ -8,6 +8,12 @@ starts, its environment, its scripts and its configuration.
 ![The Tags tab](../assets/screenshots/tags-light.png#only-light)
 ![The Tags tab](../assets/screenshots/tags-dark.png#only-dark)
 
+!!! example "In practice"
+    You run `nginx:1.25-alpine` and want a newer tag of the same kind. Open the
+    Tags tab, press the `alpine` chip, leave the order on **Newest version** and
+    read the first rows. **Compare** on a row shows what that tag changes with
+    respect to the one you have open.
+
 ## Loading
 
 Registries return tags in pages. cargopeek requests them one after another and

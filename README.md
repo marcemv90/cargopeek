@@ -2,18 +2,25 @@
 
 # cargopeek
 
-Explore container images from any OCI registry in the browser: the layers
-grouped by the base image each comes from, the instructions, the merged
-filesystem, a diff between any two layers, the history of a single file across
-layers, how the environment variables change along the build, file owners, the
-installed packages and application libraries (with a software bill of materials
-to download), known vulnerabilities of those packages and libraries (found by
-themselves when an image is opened), secrets left in the environment, the
-build commands and the files, configuration and tags. Two tags of one image can be
-compared for what breaks a deployment, with the same sections as an image
-(layers, files, environment, packages, vulnerabilities, secrets, config) and an
-overview of what to check. The comparison can be copied as Markdown for a pull
-request.
+Look inside a container image without pulling it. Type the name of an image
+(`nginx:latest`, `ghcr.io/org/app:1.0`) and cargopeek shows, from any OCI
+registry and straight in the browser:
+
+- **An overview** of the image: its size, how it starts, and what is worth a
+  look (running as root, a very old build, secrets, serious vulnerabilities).
+- **The build**: the layers grouped by the base image each comes from, every
+  instruction, the merged filesystem with its owners and permissions, a diff
+  between any two steps, and the history of a single file across layers.
+- **The environment**: the variables of the image and how each one changed along
+  the build.
+- **The software**: the installed packages and the libraries of applications
+  (Java, Go, Python, Node.js, Ruby, PHP, .NET), with a software bill of materials
+  to download, and their known vulnerabilities, which are found by themselves
+  when an image is opened.
+- **Secrets** left in the environment, in the build commands and in the files.
+- **The configuration** and the tags of the repository.
+- **A comparison of two tags**, with the same sections as an image, for what
+  breaks a deployment. It can be copied as Markdown for a pull request.
 
 A private image asks you to sign in (a username and password, or a token). The
 account is kept in the memory of the page for the time needed to read the image,

@@ -7,6 +7,13 @@ the layers of the selected platform, showing progress while it does.
 ![The Files tab](../assets/screenshots/files-light.png#only-light)
 ![The Files tab](../assets/screenshots/files-dark.png#only-dark)
 
+!!! example "In practice"
+    Your container fails with "permission denied" when it writes to `/app/data`.
+    Open the Files tab, go into `app`, and read the **Owner** column: the folder
+    belongs to `root:root`, but the image starts as `nonroot`. A `COPY --chown` or
+    a `chown` in the Dockerfile fixes it, and you found out without running
+    anything.
+
 ## Loading
 
 ![Reading layers](../assets/screenshots/progress-light.png#only-light)
@@ -67,8 +74,8 @@ box to return to the directory view.
 
 ## One layer at a time
 
-The **Layer** menu at the top switches from **All layers** to a single layer.
-The list then shows only what that layer changed:
+The menu at the top left, which reads **All layers**, switches the view to a
+single layer. The list then shows only what that layer changed:
 
 | Change | Meaning |
 | --- | --- |
@@ -86,6 +93,9 @@ list.
 
 Click a file name to open it in a viewer. The viewer reads the file from the
 layer that wrote it, on demand.
+
+![The file viewer, with some lines marked](../assets/screenshots/viewer-light.png#only-light)
+![The file viewer, with some lines marked](../assets/screenshots/viewer-dark.png#only-dark)
 
 - The content is shown as text only. It is never interpreted as HTML.
 - Files larger than **1 MB** are not previewed.

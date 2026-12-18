@@ -6,6 +6,23 @@ applications (Java, Go, Python, Node.js, Ruby, PHP and .NET). For each one it sh
 from, whether upgrading the package fixes it and to which version, and links to
 the official record and to the page that explains how to fix it.
 
+![The Vulnerabilities tab](../assets/screenshots/vulnerabilities-light.png#only-light)
+![The Vulnerabilities tab](../assets/screenshots/vulnerabilities-dark.png#only-dark)
+
+!!! example "In practice"
+    You open `mcr.microsoft.com/dotnet/aspnet:6.0-alpine3.17`, an old image. The
+    tab lists 34 vulnerabilities, 4 of them critical and 12 high. Change **Group
+    by** to **Component**: `openssl` alone has 22 of them, and the row says
+    "Upgrade to 3.0.19-r0 fixes all". It was introduced in step 1, so it comes
+    with the base image, and the fix is to rebuild on a newer one. Then compare
+    the old and the new image with
+    [Compare tags](compare-tags.md#vulnerabilities) to see what was fixed.
+
+A list of vulnerabilities is a starting point, not a verdict. It says what is
+known about the software that was installed, not whether your program can be
+attacked through it. Read [Severity](#severity) and
+[What is not covered yet](#what-is-not-covered-yet) before you rely on it.
+
 ## Running a scan
 
 The scan **starts by itself** when you open an image. cargopeek reads every layer

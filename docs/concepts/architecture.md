@@ -53,13 +53,13 @@ Everything else happens in the page:
    immutable and named by digest, so the index is cached forever in the browser
    (IndexedDB, database `cargopeek`).
 4. **Merge.** For the Files tab the page applies the indexes in order, honouring
-   whiteouts, to get the final filesystem and the per-layer changes. The Compare
+   whiteouts, to get the final filesystem and the per-layer changes. The Layer diff
    and History tabs replay the same merge to get the filesystem after any layer,
    which is how they tell what changed between two of them. Compare tags merges
    the layers of two images, read as one list where a shared layer appears once,
    and compares the two filesystems.
 5. **Preview and diff.** Opening a file downloads its layer again and extracts
-   that one file, up to 1 MB. The Compare and History tabs do the same for each
+   that one file, up to 1 MB. The Layer diff and History tabs do the same for each
    version of a file they show, and diff the texts in the page. What was read
    stays in memory while the tab is open. The viewer colours the code with
    [highlight.js](https://highlightjs.org/), one small file per language,
@@ -87,6 +87,7 @@ The page only ever calls one URL, `/api/registry`, with a `kind` parameter:
 | `tags` | One page of the tag list. |
 | `has` | Whether a repository holds a blob: one `HEAD` request, answered as `{"exists": true}` or `false`, with no redirect followed and no body read. Used to name the [base images](../usage/layers.md#base-images). Can be turned off. |
 | `search` | Repository suggestions from Docker Hub. Can be turned off. |
+| `config` | What this server allows: whether the vulnerability check is on and whether people may sign in from the page. It calls no registry and takes no image. The page asks it once. |
 
 For each request the gateway:
 
@@ -134,6 +135,8 @@ the storage.
 | Server | Nothing. The self-hosted server writes one log line per API call to standard output (kind, registry, repository, reference, status, time). |
 | Browser, IndexedDB `cargopeek` | The layer indexes, by digest, and the OSV vulnerability records already read, by id. Clear it with the browser's "clear site data". |
 | Browser, localStorage `cargopeek-theme` | `auto`, `light` or `dark`. |
+| Browser, localStorage `cargopeek-recent` | The last eight image references you opened, for the list on the home page. Clear it with **Clear** there. |
+| Browser, memory of the page only | An account typed to sign in to a registry. It is never written anywhere. See [Private images](../usage/private-images.md). |
 | The link | The image and platform, after the `#`. A static host never sees that part. |
 
 There are no cookies and no analytics. The page makes no third-party request

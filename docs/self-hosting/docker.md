@@ -81,13 +81,17 @@ your log driver or your platform collects them:
 
 ```text
 2026-12-16T10:15:01.234Z cargopeek listening on http://0.0.0.0:8080
-2026-12-16T10:15:01.234Z private hosts: registry.corp.example:443; search: on
+2026-12-16T10:15:01.234Z private hosts: registry.corp.example:443; sign-in from the page: on; search: on; bases: on; vulnerabilities: on
 2026-12-16T10:15:07.810Z api manifests registry.corp.example/team/app 1.0 -> 200 41ms
 2026-12-16T10:15:08.022Z api blobs registry.corp.example/team/app sha256:3214... -> 200 190ms
 2026-12-16T10:15:09.100Z api manifests registry.corp.example/team/secret latest -> 401 25ms (This image does not allow anonymous access)
 ```
 
-API lines show the kind of request, the registry and repository, the tag or
+The second line is a summary of what this instance allows: the private hosts
+(`none` when there are none), and whether signing in from the page, the
+suggestions, the base image lookup and the vulnerability check are on. When the
+server has accounts of its own for registries, a line before it lists them and
+the kind of each, never a value. API lines show the kind of request, the registry and repository, the tag or
 digest, the status and the time. Failures include the reason, which is usually
 what you need to find out why an image does not open. The log has no client
 addresses and no cookies; put a reverse proxy in front if you need an access log.
