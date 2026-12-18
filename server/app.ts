@@ -90,6 +90,9 @@ export function createApp({ dist, headers, policy, log = () => {} }: AppOptions)
     const response = await handleRequest(toRequest(req), policy);
     const p = url.searchParams;
     let line = `api ${p.get('kind') ?? '-'} ${p.get('registry') ?? ''}/${p.get('repo') ?? ''} ${p.get('ref') ?? ''} -> ${response.status} ${Date.now() - started}ms`;
+    // Only said where the cache was asked: from disk, or read from the registry and kept.
+    const cached = response.headers.get('x-cargopeek-cache');
+    if (cached) line += ` cache ${cached}`;
     if (response.status >= 400) {
       // The reason is in the small JSON body; operators need it in the logs.
       const reason = await response.clone().json().then((b: { error?: string }) => b.error, () => undefined);

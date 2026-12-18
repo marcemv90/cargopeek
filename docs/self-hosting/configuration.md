@@ -15,6 +15,8 @@ names the setting, so a typo is never silently ignored.
 | `CARGOPEEK_REGISTRY_AUTH_FILE` | empty | The same, read from a file (a Docker or Kubernetes secret). Not together with `CARGOPEEK_REGISTRY_AUTH`. |
 | `CARGOPEEK_DISABLE_LOGIN` | `false` | `true` turns off signing in from the page. See [below](#cargopeek_disable_login). |
 | `CARGOPEEK_ALLOWED_HOSTS` | empty (any) | Names the page may be served under. See [below](#cargopeek_allowed_hosts). |
+| `CARGOPEEK_CACHE_DIR` | empty (off) | A folder where the server keeps what it reads by digest, so it is not downloaded again. See [below](#cargopeek_cache_dir) and [Image cache](cache.md). |
+| `CARGOPEEK_CACHE_MAX_SIZE` | `10GB` | How much the cache keeps, least recently used first out. Only with `CARGOPEEK_CACHE_DIR`. |
 | `CARGOPEEK_DISABLE_SEARCH` | `false` | `true` turns off the Docker Hub suggestions. See [below](#cargopeek_disable_search). |
 | `CARGOPEEK_DISABLE_BASES` | `false` | `true` turns off the lookup of base images. See [below](#cargopeek_disable_bases). |
 | `CARGOPEEK_DISABLE_VULNS` | `false` | `true` turns off the vulnerability check. See [below](#cargopeek_disable_vulns). |
@@ -97,6 +99,34 @@ Set it whenever the gateway holds credentials. A web page on another site can
 make a browser inside your network reach the instance under the page's own name
 (DNS rebinding); the browser then treats the instance as the same origin, and the
 usual cross-site check does not apply. Checking the name closes that.
+
+### `CARGOPEEK_CACHE_DIR`
+
+Off unless set. The folder where the server keeps the layers, image configs and
+manifests it reads **by digest**, so the next time anyone opens the same image it
+answers from disk and does not download it again. A tag is never kept, only what a
+digest names, so a tag that is republished is seen as soon as it is. Mount a volume
+there:
+
+```bash
+docker run -d -p 8080:8080 \
+  -e CARGOPEEK_CACHE_DIR=/cache -e CARGOPEEK_CACHE_MAX_SIZE=20GB \
+  -v cargopeek-cache:/cache \
+  ghcr.io/marcemv90/cargopeek:latest
+```
+
+`CARGOPEEK_CACHE_MAX_SIZE` is a number with a unit (`500MB`, `20GB`, `1.5TB`, units
+of 1024) or `unlimited`; the entries used least recently are removed when the folder
+is over it. A folder that cannot be written, a size that is not one, or a size
+without a folder stops the server at start with a message that names the setting:
+
+```text
+$ docker run --rm --read-only -e CARGOPEEK_CACHE_DIR=/cache ghcr.io/marcemv90/cargopeek
+cargopeek: Cannot write to CARGOPEEK_CACHE_DIR /cache (EROFS): the user that runs the server needs write access to it
+```
+
+What is kept, what is not, and how it treats private images, is in
+[Image cache](cache.md). The public deployment on Vercel has no such setting.
 
 ### `CARGOPEEK_DISABLE_SEARCH`
 

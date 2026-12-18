@@ -16,6 +16,7 @@ Everything below is about keeping that choice safe.
 | A token leaks to another host. | Tokens stay inside the gateway and are never forwarded to a different host. |
 | The credentials of a registry leak. | They are set by the operator and exist only on the server. They are sent to the registry they are for, and to a token service only when it is on that registry's host or listed for it (`realms`): a registry cannot send them elsewhere by naming another host. A redirect is followed without them. They are never sent to the browser, never logged and never in a message. |
 | A private image is kept by a shared cache. | An answer read with credentials says `Cache-Control: private`, so no CDN or reverse proxy cache keeps it. |
+| The [image cache](cache.md) serves someone what they may not read, or what the registry did not send. | It is off unless the operator sets a folder. It keeps only what hashes to the digest that was asked for, never anything read with an account typed in the page, and keeps what a private host or the operator's account read apart per registry. See [below](#the-image-cache). |
 | A web page rebinds its name to your instance. | Where the gateway holds credentials, `CARGOPEEK_ALLOWED_HOSTS` lists the names the page may be served under, and any other `Host` is refused. |
 | A crafted reference smuggles a path, user or port. | Registry, repository, tag and digest are checked against strict patterns before a URL is built. A host may only contain host characters; userinfo in a URL is refused. |
 | Another website uses your instance as its proxy. | The gateway refuses browser requests whose `Sec-Fetch-Site` header says they come from another site, and accepts `GET` only. This stops web pages, not command-line clients, which is why authentication belongs in front of an exposed instance. |
@@ -43,6 +44,38 @@ list to registries, and think about what else answers on those hosts: a name
 that serves a registry on `/v2/` and an admin console on `/` exposes only `/v2/`
 paths through cargopeek, but a wildcard that covers many internal services is a
 wider opening than a single name.
+
+## The image cache
+
+The optional [image cache](cache.md) is the one place where the server writes to
+disk. It adds a place where content can be left behind, so the rules are strict
+and short:
+
+- **Off by default**, and only the operator turns it on, with
+  `CARGOPEEK_CACHE_DIR`. No request can ask for it, and the public deployment has
+  none.
+- **Keyed by digest, and checked.** A file is stored under the SHA-256 of what
+  was asked for, and only after the server has hashed the whole download and
+  found the same digest. A registry (or something on the way to it) that sends other
+  bytes gets them passed to the page and not kept, so one bad answer cannot become
+  the answer everyone gets. A tag is never answered from the cache: the registry says
+  what it means every time. (The manifest it returns is also kept under its own
+  digest, if the registry names it and the bytes agree, and at most 4 MB.)
+- **Nothing private is shared.** What was read with an account typed in the page is
+  never stored and never answered from the cache, and the registry is asked for
+  every such request, as without a cache. What was read from a private host, or with
+  the operator's account, is kept in a part of its own for that registry and handed
+  back only for that registry. It still carries the `private` marks.
+- **Names that cannot be paths.** A part of the cache is named by the gateway
+  (`public`, or `registry-` and 16 hexadecimal digits) and a file by 64 hexadecimal
+  digits. Anything else is refused by the cache itself, so a request cannot reach
+  another file.
+- **Storing does not hold the server hostage.** A disk that fails, fills or goes
+  away stops the storing and not the download. The size is limited
+  (`CARGOPEEK_CACHE_MAX_SIZE`), with the least recently used removed first.
+
+Whoever can write to the folder can change what the instance serves, so keep it for
+the server's user (the `node` user of the image, which owns a named volume).
 
 ## The vulnerability scan
 
@@ -134,7 +167,8 @@ reverse proxy if the instance is reachable by many people.
 ## The container
 
 - Runs as the unprivileged `node` user, and works with a read-only filesystem,
-  no Linux capabilities and `no-new-privileges`.
+  no Linux capabilities and `no-new-privileges`. The one thing it may write is the
+  folder of the optional [image cache](cache.md), when you give it one.
 - Has no runtime dependencies from npm: the server bundle only imports Node.js
   built-in modules, so the image holds the Alpine base, Node.js and two folders
   of static and compiled files.

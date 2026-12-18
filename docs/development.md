@@ -30,7 +30,7 @@ npm run dev
 | Path | Contents |
 | --- | --- |
 | `api/registry.ts` | The gateway: token flow, redirects, SSRF checks, the trusted-host policy. Exports `GET` for Vercel and `handleRequest` for the server. |
-| `server/` | The self-hosted server: static files, security headers, `/healthz`, logging, graceful shutdown. No dependencies. |
+| `server/` | The self-hosted server: static files, security headers, `/healthz`, logging, graceful shutdown, and the optional image cache on disk (`cache.ts`). No dependencies. |
 | `src/pages`, `src/components`, `src/hooks` | The React application. |
 | `src/lib` | Logic without React: reference parsing, manifests, tar, filesystem merge, accounts, the layer worker and its cache, tags, package and vulnerability parsing, secret rules, the comparison of two tags. |
 | `src/styles.css`, `src/theme.css` | All styling. `theme.css` is generated. |

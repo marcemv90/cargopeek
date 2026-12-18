@@ -1,8 +1,9 @@
 # Architecture
 
 cargopeek is a static single-page application plus one small stateless
-function, the **gateway**. There is no database and nothing is stored on the
-server.
+function, the **gateway**. There is no database and, unless a self-hosted
+operator turns on the optional [image cache](../self-hosting/cache.md), nothing
+is stored on the server.
 
 ```text
  Browser                              Gateway                       Registry
@@ -22,9 +23,13 @@ example, answer without `Access-Control-Allow-Origin`, so a page cannot read
 their responses. The gateway makes the request on the server side and returns
 the answer to the page, which is on the same origin and so is allowed.
 
-The gateway does only that. It does not parse images, keep state or cache
-anything of its own. It lives in `api/registry.ts` and is the same code whether
-it runs as a Vercel function or inside the self-hosted container.
+The gateway does only that. It does not parse images or keep state. The one
+exception is optional and belongs to a self-hosted server: with
+`CARGOPEEK_CACHE_DIR` set it keeps what it reads by digest on disk
+([Image cache](../self-hosting/cache.md)). It lives in `api/registry.ts` and is the
+same code whether it runs as a Vercel function or inside the self-hosted
+container; the cache is handed to it by the self-hosted server (`server/cache.ts`),
+so the Vercel function has none.
 
 ## What the browser does
 
@@ -109,7 +114,10 @@ For each request the gateway:
    Registries usually redirect layer downloads to object storage.
 4. Streams the response back with a fixed content type and
    `Content-Disposition: attachment`. It never passes through the content type
-   that the registry sent, because registry content is untrusted.
+   that the registry sent, because registry content is untrusted. With the image
+   cache on, a layer, config or manifest asked for by its digest is answered from
+   disk when it is there, and otherwise copied to disk while it streams (and kept
+   only if it hashes to the digest). A tag is never kept.
 
 Tokens stay inside the gateway: they are never sent to the browser and never
 forwarded to a different host than the one that issued them.
@@ -126,13 +134,14 @@ gateway.
 
 On a [self-hosted instance with private registries](../self-hosting/private-registries.md)
 the gateway follows the redirect itself, so the browser never needs to reach
-the storage.
+the storage. So it does when the [image cache](../self-hosting/cache.md) is on:
+it has to read the layer itself to keep it.
 
 ## What is stored, and where
 
 | Where | What |
 | --- | --- |
-| Server | Nothing. The self-hosted server writes one log line per API call to standard output (kind, registry, repository, reference, status, time). |
+| Server | Nothing by default. The self-hosted server writes one log line per API call to standard output (kind, registry, repository, reference, status, time). With `CARGOPEEK_CACHE_DIR` set, it also keeps the manifests, configs and layers it read by digest in that folder ([Image cache](../self-hosting/cache.md)). The public deployment has no disk and no cache. |
 | Browser, IndexedDB `cargopeek` | The layer indexes, by digest, and the OSV vulnerability records already read, by id. Clear it with the browser's "clear site data". |
 | Browser, localStorage `cargopeek-theme` | `auto`, `light` or `dark`. |
 | Browser, localStorage `cargopeek-recent` | The last eight image references you opened, for the list on the home page. Clear it with **Clear** there. |

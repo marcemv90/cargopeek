@@ -190,6 +190,12 @@ accounts can read. The gateway has no users of its own.
 4. Never put credentials in a public deployment, a Vercel project that anyone
    can open included: everybody would read your private images.
 
+With the [image cache](cache.md) on, what a trusted host or the account reads is
+also kept on the disk of the instance, in a part of its own for that registry. The
+folder then holds your private images: keep it for the server's user, and delete it
+if you retire the instance. What a person typed in the page to sign in is never
+kept.
+
 ### Examples
 
 === "Docker"

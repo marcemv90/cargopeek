@@ -6,7 +6,8 @@
     starting point and review it.
 
 cargopeek is stateless, so it is a plain `Deployment` and a `Service`. You can
-run as many replicas as you like; nothing is shared between them.
+run as many replicas as you like; nothing is shared between them. (The optional
+[image cache](#an-image-cache) is the exception, and is off in this manifest.)
 
 ```yaml
 apiVersion: apps/v1
@@ -86,6 +87,56 @@ Mount the CA bundle from a `ConfigMap` and point `NODE_EXTRA_CA_CERTS` at it:
           configMap:
             name: corp-ca
 ```
+
+## An image cache
+
+The [image cache](cache.md) keeps what the server reads by digest in a folder, so
+it needs a volume that survives a restart, and **each replica needs its own**: a
+server does not know what another one wrote. The simplest form is one replica
+with a claim:
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cargopeek-cache
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 20Gi
+```
+
+and, in the pod of the manifest above (with `replicas: 1` and
+`strategy: { type: Recreate }`, so two pods never share the claim):
+
+```yaml
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cargopeek
+          env:
+            - name: CARGOPEEK_CACHE_DIR
+              value: /cache
+            - name: CARGOPEEK_CACHE_MAX_SIZE
+              value: 18GB
+          volumeMounts:
+            - name: cache
+              mountPath: /cache
+      volumes:
+        - name: cache
+          persistentVolumeClaim:
+            claimName: cargopeek-cache
+```
+
+`fsGroup: 1000` makes the volume writable by the `node` user of the image, and
+`readOnlyRootFilesystem` can stay on, since only `/cache` is written. Keep the
+limit below the size of the claim. For several replicas use a `StatefulSet` with a
+`volumeClaimTemplates` entry instead, so each pod gets its own claim. For a cache
+that may be lost with the pod, an `emptyDir` volume works the same way.
 
 ## Network policy
 

@@ -1,5 +1,6 @@
-import { expect, test } from 'vitest';
-import { formatRef, parseRef, referenceIn, refProblem } from '../src/lib/ref';
+import { describe, expect, test } from 'vitest';
+import { typedRef } from '../src/components/TagPicker';
+import { formatRef, parseRef, referenceIn, refProblem, shortRef } from '../src/lib/ref';
 
 const name = (input: string) => {
   const ref = parseRef(input);
@@ -70,4 +71,34 @@ test('explains what a load error may mean', async () => {
   expect(explainLoadError('Failed to fetch', hub)).toMatch(/connection/);
   expect(explainLoadError('Registry answered 503', hub)).toMatch(/problem of its own/);
   expect(explainLoadError('Something nobody foresaw', hub)).toBeNull();
+});
+
+describe('what is typed in the box to compare with', () => {
+  const image = parseRef('nginx:latest')!;
+  const id = `sha256:${'ab'.repeat(32)}`;
+
+  test('a digest alone names another build of the same repository', () => {
+    expect(typedRef(image, id)).toBe(`nginx:latest@${id}`);
+    expect(typedRef(image, `@${id}`)).toBe(`nginx:latest@${id}`);
+    expect(typedRef(image, `  ${id.toUpperCase().replace('SHA256', 'sha256')} `)).toBe(`nginx:latest@${id}`);
+    expect(typedRef(parseRef('ghcr.io/org/app:2.0')!, id)).toBe(`ghcr.io/org/app:2.0@${id}`);
+  });
+
+  test('a tag, a whole reference with a digest, and what is not one', () => {
+    expect(typedRef(image, '1.27')).toBe('nginx:1.27');
+    expect(typedRef(image, 'other/repo:1')).toBe('other/repo:1');
+    expect(typedRef(image, `nginx:latest@${id}`)).toBe(`nginx:latest@${id}`);
+    expect(typedRef(image, '')).toBeNull();
+    expect(typedRef(image, 'sha256:short')).toBeNull();
+    expect(typedRef(image, 'two words')).toBeNull();
+  });
+});
+
+test('shows a digest as the start of its hash, for titles and labels', () => {
+  const id = `sha256:${'0123456789ab'.repeat(5)}1234`;
+  expect(shortRef(parseRef(`nginx:latest@${id}`)!)).toBe('nginx:latest@sha256:0123456789ab');
+  expect(shortRef(parseRef(`ghcr.io/org/app@${id}`)!)).toBe('ghcr.io/org/app@sha256:0123456789ab');
+  expect(shortRef(parseRef('nginx:1.27')!)).toBe('nginx:1.27');
+  // The whole reference is still what links and the Markdown use.
+  expect(formatRef(parseRef(`nginx:latest@${id}`)!)).toBe(`nginx:latest@${id}`);
 });

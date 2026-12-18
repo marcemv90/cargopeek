@@ -46,7 +46,7 @@ docker run --rm -p 8080:8080 ghcr.io/marcemv90/cargopeek:latest
 Open <http://localhost:8080>. The image holds the app and the gateway in one
 Node process, with no database and no runtime dependencies. It works with a
 read-only filesystem and runs as a non-root user. `docker-compose.yml` has the
-same setup.
+same setup, and a volume for the optional image cache (see below).
 
 To explore registries on a private network, list them in
 `CARGOPEEK_PRIVATE_HOSTS`:
@@ -64,6 +64,7 @@ docker run --rm -p 8080:8080 \
 | `CARGOPEEK_REGISTRY_AUTH`, `CARGOPEEK_REGISTRY_AUTH_FILE` | Accounts the gateway signs in with to read private images, in the format of the `auths` of a Docker `config.json`. One of the two, not both. |
 | `CARGOPEEK_ALLOWED_HOSTS` | Names the page may be served under. Set it where the gateway holds credentials. |
 | `CARGOPEEK_DISABLE_LOGIN` | `true` turns off signing in from the page (a username and password or a token typed for a private image, kept in the memory of the page and never stored). |
+| `CARGOPEEK_CACHE_DIR`, `CARGOPEEK_CACHE_MAX_SIZE` | Off unless set. Keeps the layers, configs and manifests it reads by digest in that folder (mount a volume), so an image opened once is not downloaded again. Tags are never kept. The size is `10GB` unless set, least recently used out first. |
 | `CARGOPEEK_DISABLE_SEARCH` | `true` turns off the Docker Hub suggestions (no internet). |
 | `CARGOPEEK_DISABLE_BASES` | `true` turns off the lookup of base images (no internet). |
 | `CARGOPEEK_DISABLE_VULNS` | `true` turns off the vulnerability check, which asks `api.osv.dev` from the browser (no internet, or private images). |

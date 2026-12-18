@@ -3,13 +3,19 @@
 import { fileURLToPath } from 'node:url';
 import { getPolicy } from '../api/registry.ts';
 import { createApp } from './app.ts';
+import { cacheFromEnv, formatBytes } from './cache.ts';
 import { securityHeaders } from './headers.ts';
 
 const stamp = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
 
 let policy;
+let cache;
 try {
   policy = getPolicy();
+  // Off unless CARGOPEEK_CACHE_DIR is set. It is added here and not in the policy, so the
+  // Vercel entry of the gateway never has one.
+  cache = cacheFromEnv(process.env, stamp);
+  if (cache) policy = { ...policy, cache };
 } catch (err) {
   console.error(`cargopeek: ${err instanceof Error ? err.message : String(err)}`);
   process.exit(1);
@@ -29,6 +35,9 @@ server.listen(port, host, () => {
     stamp(`registry credentials: ${policy.auth.map((c) => `${new URL(c.origin).host} (${kind(c)})`).join(', ')}`);
     if (!policy.hosts.length) stamp('warning: anyone who can open this page can read what those credentials can read. Set CARGOPEEK_ALLOWED_HOSTS and put the page behind your own sign-in (see docs/self-hosting/private-registries.md)');
   }
+  stamp(cache
+    ? `image cache: ${cache.dir}, ${cache.entries} entries (${formatBytes(cache.size)}), limit ${cache.maxBytes === null ? 'none' : formatBytes(cache.maxBytes)}`
+    : 'image cache: off (set CARGOPEEK_CACHE_DIR to keep what is read by digest)');
   stamp(`private hosts: ${policy.trusted.length ? policy.trusted.map((t) => `${t.http ? 'http://' : ''}${t.wildcard ? '*.' : ''}${t.host}:${t.port}`).join(', ') : 'none'}; sign-in from the page: ${policy.login ? 'on' : 'off'}; search: ${policy.search ? 'on' : 'off'}; bases: ${policy.bases ? 'on' : 'off'}; vulnerabilities: ${policy.vulns ? 'on' : 'off'}`);
 });
 

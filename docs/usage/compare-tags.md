@@ -32,11 +32,31 @@ the configuration before everything else.
 - Or write the address: `#/compare?from=<image>&to=<image>`. Use **Change** to
   pick another tag on either side, and the arrows button to swap the two.
 
-In the picker, you can type a tag that is not in the list, or a whole reference
-(`other/repo:tag`) to compare two repositories that hold the same software.
+In the picker, you can type a tag that is not in the list, a digest
+(`sha256:...`), or a whole reference (`other/repo:tag`, or `repo:tag@sha256:...`)
+to compare two repositories that hold the same software.
 
 Both sides use the same platform. On a multi-architecture image it is the one
 you had open, or `linux/amd64`.
+
+### Two builds of the same tag
+
+A tag is a pointer, and its owner can move it to a new build: `app:latest` today
+is not `app:latest` of last month. The digest is what tells builds apart. To see
+what a republished tag changed:
+
+1. When you open the image, press the pin button next to the pull command. It
+   copies `docker pull app:latest@sha256:...`, the build you are looking at,
+   whatever the tag becomes. Keep it.
+2. Later, open `app:latest` again, press **Compare with another tag** and paste the
+   digest you saved (just `sha256:...`, or the whole `app:latest@sha256:...`).
+   The two sides read `app:latest` and `app:latest@sha256:...`, and the
+   comparison runs as for any two tags.
+
+An image opened by its digest always opens that build, even if the tag has moved
+on. A [self-hosted instance with the image cache on](../self-hosting/cache.md) keeps
+the layers of both builds under their digests, so the old one still opens quickly
+(and, once read, without the registry) and the layers they share are stored once.
 
 ## The tabs
 

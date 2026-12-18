@@ -26,8 +26,11 @@ WORKDIR /app
 COPY package.json ./
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/dist-server ./dist-server
-# The node user comes with the base image. The server writes nothing to disk,
-# so the container also runs with a read-only filesystem.
+# The node user comes with the base image. By default the server writes nothing to
+# disk, so the container also runs with a read-only filesystem. /cache is where the
+# optional image cache goes (CARGOPEEK_CACHE_DIR=/cache and a volume mounted there):
+# it is made here, owned by node, so that a new named volume starts writable.
+RUN mkdir /cache && chown node:node /cache
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

@@ -73,6 +73,10 @@ export function refProblem(input: string): string | null {
   return 'That is not an image reference. Write the name, with the registry in front unless it is Docker Hub, for example nginx:1.27 or ghcr.io/org/app:1.0.';
 }
 
+// The reference as a person reads it: a digest cut to the start of its hash, as `docker`
+// shows it. For a title or a label, not for a link, which needs the whole digest.
+export const shortRef = (ref: ImageRef): string => formatRef({ ...ref, digest: ref.digest ? ref.digest.slice(0, 19) : null });
+
 export function formatRef({ registry, repo, tag, digest }: ImageRef): string {
   const prefix = registry === DOCKER_HUB ? '' : `${registry}/`;
   const name = registry === DOCKER_HUB ? repo.replace(/^library\//, '') : repo;

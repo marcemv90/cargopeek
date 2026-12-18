@@ -17,7 +17,9 @@ No emojis.
   gateway.
 - Self-hosting matters: private companies with registries on an internal
   network run the Docker image next to them. Keep the image free of runtime
-  dependencies and of state.
+  dependencies and of state. The one thing it may keep is the optional image cache
+  (`CARGOPEEK_CACHE_DIR`, off by default, never on Vercel): what was read by digest, in a
+  folder the operator mounts. Without the variable the server writes nothing.
 - Why not Next.js: nothing here benefits from server rendering, and its inline
   scripts would force a nonce-based CSP (middleware, every page rendered on
   demand). Vite emits static files with external scripts, so the strict CSP
@@ -49,21 +51,28 @@ No emojis.
   the account typed in the page (`LOGIN_HEADER`, `parseLogin`, `Credential.fromRequest`, the
   `code: 'login'` of an error, `Policy.login` from `CARGOPEEK_DISABLE_LOGIN`),
   and the `x-cargopeek-private: 1` header on an answer from a trusted private host or
-  one read with credentials). Exports a web-standard `GET(request)` for Vercel (the
-  policy comes from the environment) and `handleRequest(request, policy)` for
+  one read with credentials, `BlobCache` and `Policy.cache`: the optional place the
+  self-hosted server keeps what was read by digest, `cacheSpace`, the `x-cargopeek-cache:
+  hit|miss` header). Exports a web-standard `GET(request)` for Vercel (the
+  policy comes from the environment, and never has a cache) and `handleRequest(request, policy)` for
   the self-hosted server. Vercel compiles it with the project `tsconfig.json`;
   it references `@types/node` from the file itself so that works from Vercel's
   temporary tsconfig.
 - `server/`: the self-hosted server, no dependencies. `app.ts` (static files
   with the security headers, `/healthz`, API logging, compression, ETag),
-  `index.ts` (env, startup, shutdown), `headers.ts` (reads the headers from
+  `index.ts` (env, startup, shutdown; adds the cache to the policy), `cache.ts` (the image
+  cache on disk: `DiskCache`, `cacheFromEnv`, `parseSize`; only Node built-ins), `headers.ts` (reads the headers from
   `vercel.json`, the single source), `adapter.ts` (Node request/response to
   web `Request`/`Response`, also used by `vite.config.ts`). Built with
   `vite build --ssr` into `dist-server/` (git-ignored).
 - `Dockerfile`, `.dockerignore`, `docker-compose.yml`: the image. Build stage
-  on `$BUILDPLATFORM`, runtime `node:22-alpine`, non-root, read-only capable.
+  on `$BUILDPLATFORM`, runtime `node:22-alpine`, non-root, read-only capable. It makes
+  `/cache` owned by `node`, so a new named volume mounted there starts writable (the
+  image sets no `CARGOPEEK_CACHE_DIR` and declares no `VOLUME`); `docker-compose.yml` turns
+  the cache on with a named volume and says how to remove it.
 - `.github/workflows/`: `ci.yml` (typecheck, tests, builds, Docker smoke
-  test), `docker.yml` (multi-arch push to GHCR from `main` and `v*.*.*` tags),
+  tests: read-only with no cache, then with the cache on a named volume, and a read-only
+  container with the cache dir and no volume must refuse to start), `docker.yml` (multi-arch push to GHCR from `main` and `v*.*.*` tags),
   `docs.yml` (mkdocs strict build, GitHub Pages deploy from `main`). `ci.yml`
   and `docker.yml` log in to Docker Hub when the secrets `DOCKERHUB_USERNAME` and
   `DOCKERHUB_TOKEN` exist (Docker Hub answers 429 to anonymous pulls from the
@@ -73,7 +82,10 @@ No emojis.
 - `docs/`, `mkdocs.yml`: product documentation (MkDocs Material, pinned in
   `docs/requirements.txt`). One page per tab under `docs/usage/` plus Getting
   started, Examples (common questions, each with where to look), Key words (a
-  glossary: needs the `def_list` extension) and Private images; each tab page opens
+  glossary: needs the `def_list` extension) and Private images; the self-hosting section has
+  Run with Docker, Docker Compose (`self-hosting/docker-compose.md`: the minimal file, the
+  repository's file, `.env`, internal registries, secrets, a CA, a proxy, Caddy, limits) and
+  Image cache (`self-hosting/cache.md`); each tab page opens
   with a short "In practice" example (`!!! example`) that must match what its
   screenshot shows. Keep the wording plain: short sentences, no jargon without a
   word of explanation. `scripts/docs-screenshots.mjs` regenerates
@@ -122,7 +134,7 @@ No emojis.
   where the findings come from), `SecretsTab` (environment and history findings
   at once, file findings once `LayersGate` has every layer, through its
   `partial` prop), `LayerLink` (the button that opens a layer in Files),
-  `ConfigTab` (the environment is a count and a button to the Environment tab), `TagsTab`, `TagPicker` (modal to pick the tag to compare with),
+  `ConfigTab` (the environment is a count and a button to the Environment tab), `TagsTab`, `TagPicker` (modal to pick the tag to compare with; `typedRef` also takes a bare digest, `sha256:...`, as another build of the same repository: two builds of one tag),
   `TagSections` (what to check, the two images, how they start, the environment:
   no layers needed), `TagPackages` (the packages that differ, with status chips
   and the inline marks of the version; it takes the diff, so it needs no gate),
@@ -171,7 +183,7 @@ No emojis.
   over one store, the second image asked after the first), both built on one
   `useScanGate` (reads the layers when the scan may start by itself, or when the
   user asks; says why it waits) and `useOsvCheck` (an inventory to findings).
-- `src/lib/`: framework-free logic: `ref` (parse references; `referenceIn` reads the
+- `src/lib/`: framework-free logic: `ref` (parse references; `shortRef` shows a digest as `sha256:` and 12 hex characters, for titles and labels, never for a link; `referenceIn` reads the
   image out of a `docker pull` line, a `FROM`, an `image:` line or a Docker Hub
   address; `refProblem` says why a text is not one), `recent` (the images this
   browser opened, in localStorage, checked on the way in), `loaderror` (what an error
@@ -451,6 +463,30 @@ No emojis.
 - The self-hosted server serves GET and HEAD only, no dotfiles, no traversal,
   and sends the same headers as `vercel.json` on every response. Keep it free
   of runtime dependencies (`dist-server/index.js` imports only Node built-ins).
+- The image cache (`server/cache.ts`, wired through `Policy.cache`): **optional and off**
+  unless the operator sets `CARGOPEEK_CACHE_DIR` (`CARGOPEEK_CACHE_MAX_SIZE`, default 10GB,
+  `unlimited` allowed, a size without a dir is an error). `policyFromEnv` never sets it, so the
+  Vercel entry has none, and the dev server has none. It is a **shared cache**, so it follows
+  rule (6) of the credentials: (1) only `kind=blobs` and `kind=manifests` are
+  candidates, and a hit is answered only for a request **by digest** (`kind=has`, `tags`,
+  `search`, `config` and a manifest asked by tag never are: the registry says what a tag means
+  every time, and `has` asks about a repository, not about bytes); (2) a manifest read by tag
+  is also stored under the digest the registry names in `docker-content-digest` (checked
+  against the bytes, at most 4 MB and only when `Content-Length` is known), so a build can be
+  opened by digest after its tag moved; (3) **nothing is stored that does not hash to the
+  digest it is stored under** (`Tee` hashes while streaming, compares at the end and with the
+  `Content-Length`, moves a temporary file into place with a rename; a mismatch is passed to the
+  page and not kept; a failing disk never fails the download); (4) `cacheSpace` decides the
+  part of the cache a request may use: **an account typed in the page (`fromRequest`) never
+  reads or writes it** (null), a trusted private host or an operator account gets
+  `registry-<16 hex of sha256(origin)>` (answered only for that origin, with the private
+  headers: `x-cargopeek-private`, `private, max-age`), everything else is `public`; (5) the
+  cache validates a space (`^[a-z0-9][a-z0-9-]{0,63}$`) and a digest (`sha256:` and 64 hex)
+  itself, so a name cannot become a path; (6) with a cache the gateway reads a blob itself
+  (`direct=1` is ignored for what it keeps), because it must see the bytes. The digest does
+  not record which repository it came from: a digest names content, and the same layer of two
+  repositories is one file. Whoever can write the folder changes what the instance serves.
+  Do not widen any of this without tests in `test/cache.test.ts`.
 
 ## Design
 - GitHub look. Colors come only from GitHub Primer tokens
@@ -867,6 +903,20 @@ No emojis.
   failed with "Cannot read properties of undefined (reading 'digest')" there; try
   any new browser API from `http://<non-loopback ip>:4173`, not only from
   localhost. The copy buttons use `navigator.clipboard?.`, which only degrades.
+- Image cache, what bit while building it: (a) a page that reads a response with a
+  `Content-Length` has every byte before the server has ended the response, and the `Tee`
+  moves the file into place in `_flush`, so a second request a few milliseconds after the
+  first can still be a miss (harmless: it is passed through and the entry is already
+  being kept; the HTTP test waits for the entry). (b) `fs.mkdirSync(path, { recursive: true })` on
+  a **read-only** file system reports `ENOENT`, not `EROFS`: the startup check creates the
+  directory recursively and then the `tmp` folder with a plain `mkdirSync`, so the message names the real
+  cause (checked in an `unshare -rm` namespace with a read-only bind mount). (c) A named volume
+  takes the owner of the path it is mounted over in the image, which is why the `Dockerfile` makes
+  `/cache` owned by `node`; a bind mount keeps the host owner and needs a `chown 1000:1000`. (d) The
+  server's index is its own: two servers on one folder do not know of each other's files or of the
+  total, so the docs say one server per folder. (e) `Readable.toWeb` cancels the `Tee` when the
+  page goes away: `_destroy` removes the temporary file once its stream is closed (it may
+  still be opening), and the upstream download stops through `pipeline`.
 - `worker.onerror` (`runWorker` in `layers.ts`) is not a layer error: the worker
   sends its own errors as messages, so this is the script not loading or throwing
   while it starts, for every layer at once and before any byte arrives. A tab left
@@ -1714,6 +1764,65 @@ Vulnerabilities by image (v0.2, twenty-third slice):
   Safari, a screen reader on the labels (a `title` is not read everywhere).
 - Not done: filtering by image (the chips of severity and kind have no third row for it), the Overview and the
   tag comparison saying it (they have no base lookup), a link from a base image's head to Explore it.
+
+Image cache and Docker Compose docs (v0.2, twenty-fourth slice):
+- What it does: (1) a self-hosted instance can keep what the gateway reads **by digest** in a
+  folder (`CARGOPEEK_CACHE_DIR`, optional and off by default, never on Vercel;
+  `CARGOPEEK_CACHE_MAX_SIZE`, 10GB by default, least recently used out first), so an image opened
+  once is not downloaded again from the registry. Layers, configs and manifests asked for by
+  digest are answered from disk (`x-cargopeek-cache: hit`, `cache hit` in the log, no request to
+  the registry); a **tag is never answered from the cache**, so a republished tag is seen at once,
+  but the manifest it returns is also kept under its own digest, so the old build still opens by
+  digest after the tag moves (and keeps opening if the registry drops it). What is stored is
+  verified (hashes to its digest, right length), what an account typed in the page reads is never
+  stored or served from it, and a private host or the operator's account gets a part of its own per
+  registry. (2) Comparing two builds of the same tag: the picker takes a bare digest
+  (`sha256:...`), the sides, titles and the header of the overview table show a digest as 12
+  characters (`shortRef`, with the whole one in a `title`), the saved Markdown name includes the
+  start of the digest. (3) Docs: a new Docker Compose page (the minimal file, the repository file
+  line by line, `.env`, internal registries, accounts as secrets, a CA, a proxy, Caddy and TLS,
+  health, logs, limits, build, upgrade, what to do when it does not start), a new Image cache page,
+  and the Docker, Configuration, Security, Kubernetes, Architecture, Troubleshooting, Compare tags,
+  README and roadmap pages. `docker-compose.yml` now has the cache on a named volume, the
+  `Dockerfile` makes `/cache` owned by `node`, and `ci.yml` has a smoke test of the cache (with a
+  volume, and read-only with none, which must stop).
+- Verified in the sandbox: typecheck, 691 tests (`test/cache.test.ts`, 35: the size setting, off
+  unless a directory, the environment never gives the gateway a cache, a directory that cannot be
+  written stops the start; the disk cache: keeps what hashes to the digest, a forged or cut
+  download is passed on and not kept, one copy and one download at a time per digest, the spaces
+  apart, names that cannot be paths, a blob over the limit, least recently used out, a restart
+  finds entries in order and clears dead downloads, a removed file forgotten, a stream that stops
+  half way leaves nothing, a failing disk does not fail the download, many downloads at once;
+  `cacheSpace`; the gateway with a cache: a blob read once and then from disk with no request to
+  the registry or its storage, a tag always asked and a moved tag seen, a tag's manifest kept under
+  its digest and opening by digest after the tag moved, a manifest by digest kept once, a wrong,
+  missing or non-digest `docker-content-digest` and a manifest with no length not kept, `has` never
+  answered from it, a registry that is down not hidden, an account typed in the page neither fills
+  nor reads it, the operator's account kept apart per registry and private, no cache means no
+  header and no change, a cache that fails to read is not an error, the log marks;
+  `test/ref.test.ts`: `typedRef` with digests, `shortRef`), `npm run build`, `mkdocs build
+  --strict`, `actionlint` on `ci.yml`, the compose file as YAML, and the built self-hosted server in
+  Chromium on a throwaway registry that republishes `demo/app:latest` (a 2 MB layer, a shared
+  layer and a top layer): the first look made 5 requests to the registry, a second person in a clean
+  browser made 1 (the tag manifest) and the log said `cache hit` for every blob, after republishing
+  the registry saw the tag manifest and only the 2 new blobs, and the comparison of the new build
+  against the old one by digest, typed in the picker, made **no request at all** to the registry;
+  every file of the cache is named by its own `sha256sum`; a restart reads its entries (8 entries,
+  2.00 MB, limit 3.00 MB); with no `CARGOPEEK_CACHE_DIR` the log says `image cache: off`, no header
+  is added and nothing is written; a read-only mount gives `Cannot write to CARGOPEEK_CACHE_DIR
+  (EROFS)` (an `unshare -rm` namespace) and a bad size or a size with no folder stops with a
+  message; and the real `gcr.io/distroless/static-debian12` (multi-arch index, platform manifest
+  by digest, 13 blobs) through the real gateway with the proxy: the second look from a clean
+  browser was all `cache hit`, 15 files all matching their names, no console output.
+- Not verified: Docker itself (no daemon in the sandbox: the `Dockerfile` change, a named volume
+  taking the owner of `/cache`, the Compose files as run, the new CI steps, the Kubernetes claim
+  with `fsGroup`), Docker Hub (429 in the sandbox) and registries that redirect blobs to storage on
+  another host with the cache on (only the local fake and `gcr.io`), an account of the operator
+  against a real registry with the cache on (only the fake: the unit test), several GB of cache
+  and the time to read a large folder at start, Firefox and Safari (the page does not change).
+- Not done: a list of what is kept, so the old build of a tag can be picked from the page
+  instead of pasted; sharing one folder between replicas; checking a file when it is read; the
+  screenshots of the docs (the picker's new placeholder and the short digests are not in them).
 
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test

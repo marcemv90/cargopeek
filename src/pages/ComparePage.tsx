@@ -43,7 +43,7 @@ import { comparisonMarkdown } from '../lib/markdown';
 import type { MarkdownSide } from '../lib/markdown';
 import { pairLayers } from '../lib/pair';
 import { comparePackages, packageHints } from '../lib/pkgdiff';
-import { formatRef, parseRef } from '../lib/ref';
+import { formatRef, parseRef, shortRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
 import { fileFindings, scanEnv, scanHistory, sortFindings, withPresence } from '../lib/secrets';
 import { countSecrets, diffSecrets } from '../lib/secretdiff';
@@ -92,11 +92,11 @@ function ChooseTag({ from, platform }: { from: ImageRef; platform: string | null
   const [picking, setPicking] = useState(true);
   return (
     <>
-      <PageTitle text={`Compare ${formatRef(from)}`} />
+      <PageTitle text={`Compare ${shortRef(from)}`} />
       <Title from={from} />
       <div className="box">
         <div className="box-body">
-          <p>Pick the tag to compare <code>{formatRef(from)}</code> with.</p>
+          <p>Pick the tag to compare <code>{shortRef(from)}</code> with.</p>
           <p className="muted">The comparison shows how the image starts, what its environment sets and which scripts and configuration files changed.</p>
           <div className="step-actions">
             <button className="btn btn-primary" onClick={() => setPicking(true)}>Choose a tag</button>
@@ -149,8 +149,8 @@ function PairView({ from, to, platform }: { from: ImageRef; to: ImageRef; platfo
     <>
       <Title from={from} />
       <Sides from={from} to={to} platform={platform} />
-      {state.status !== 'ready' && <PageTitle text={`Compare ${formatRef(from)} with ${formatRef(to)}`} />}
-      {state.status === 'loading' && <p className="status"><span className="spinner" /> Loading {formatRef(from)} and {formatRef(to)}...</p>}
+      {state.status !== 'ready' && <PageTitle text={`Compare ${shortRef(from)} with ${shortRef(to)}`} />}
+      {state.status === 'loading' && <p className="status"><span className="spinner" /> Loading {shortRef(from)} and {shortRef(to)}...</p>}
       {state.status === 'error' && <LoadError message={state.message} code={state.code} registry={from.registry} onRetry={() => { setState({ status: 'loading' }); setAttempt((n) => n + 1); }} />}
       {state.status === 'ready' && <Compared from={from} to={to} a={state.a} b={state.b} />}
     </>
@@ -164,7 +164,7 @@ function Sides({ from, to, platform }: { from: ImageRef; to: ImageRef; platform:
   const side = (label: string, image: ImageRef, which: 'from' | 'to') => (
     <div className="pair-side">
       <span className="toolbar-label">{label}</span>
-      <Link className="mono pair-ref" to={imageLink(formatRef(image))}>{formatRef(image)}</Link>
+      <Link className="mono pair-ref" to={imageLink(formatRef(image))} title={formatRef(image)}>{shortRef(image)}</Link>
       <button className="btn btn-sm" onClick={() => setPicking(which)}>Change</button>
     </div>
   );
@@ -204,8 +204,11 @@ const markdownSide = (ref: ImageRef, image: LoadedImage): MarkdownSide => ({
 });
 
 // The name of the file saved when the clipboard is not there: the repository, the two tags.
-const markdownFile = (from: ImageRef, to: ImageRef): string =>
-  `${`${from.repo}-${from.tag ?? 'digest'}-${to.tag ?? 'digest'}`.replace(/[^\w.-]+/g, '-')}.md`;
+// A build named by its digest gets the start of it, so two builds of one tag have two names.
+const markdownFile = (from: ImageRef, to: ImageRef): string => {
+  const side = (ref: ImageRef) => `${ref.tag ?? 'digest'}${ref.digest ? `-${ref.digest.slice(7, 19)}` : ''}`;
+  return `${`${from.repo}-${side(from)}-${side(to)}`.replace(/[^\w.-]+/g, '-')}.md`;
+};
 
 const TAB_INFO: Record<CompareTab, { label: string; icon: ReactNode }> = {
   overview: { label: 'Overview', icon: <DiffIcon /> },
@@ -235,7 +238,7 @@ function Compared({ from, to, a, b }: { from: ImageRef; to: ImageRef; a: LoadedI
   const [view, setView] = useState<CompareView>(() => readCompareView(params));
   useViewAddress({ view, read: readCompareView, write: (next, query) => writeCompareView(query, next), to: compareQuery, overlays: () => FILE_WINDOW, apply: setView });
   // Each place in the history has its own name: the two tags and the tab in view.
-  useDocumentTitle(`Compare ${formatRef(from)} with ${formatRef(to)} - ${TAB_INFO[view.tab].label}`);
+  useDocumentTitle(`Compare ${shortRef(from)} with ${shortRef(to)} - ${TAB_INFO[view.tab].label}`);
   const setTab = (tab: CompareTab) => setView({ tab, file: null });
   // A file only opens in the Files tab, so opening one goes there.
   const openFile = (file: string | null) => setView({ tab: 'files', file });
