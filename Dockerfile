@@ -18,16 +18,12 @@ RUN npm run build && npm run build:server
 FROM node:22-alpine
 LABEL org.opencontainers.image.title="cargopeek" \
       org.opencontainers.image.description="Explore the layers, files and configuration of public container images" \
-      org.opencontainers.image.source="https://github.com/marcemv90/cargopeek" \
-      org.opencontainers.image.licenses="FSL-1.1-ALv2"
+      org.opencontainers.image.source="https://github.com/marcemv90/cargopeek"
 ENV NODE_ENV=production \
     PORT=8080
 WORKDIR /app
 # package.json only says that .js files are ES modules.
 COPY package.json ./
-# The license asks for a copy of its terms whenever the software is passed on,
-# and publishing the image does that.
-COPY LICENSE ./
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/dist-server ./dist-server
 # The node user comes with the base image. The server writes nothing to disk,
