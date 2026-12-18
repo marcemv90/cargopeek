@@ -2,6 +2,7 @@
 // from multi-arch indexes and reads the config.
 import { getImageConfig, getManifest } from './api';
 import { buildSteps, pickPlatforms, platformName } from './image';
+import { onSignOut } from './login';
 import type { Descriptor, ImageConfig, PlatformEntry, Step } from './image';
 import { formatRef } from './ref';
 import type { ImageRef } from './ref';
@@ -27,6 +28,8 @@ const recent = new Map<string, { at: number; image: Promise<LoadedImage> }>();
 
 // For tests, which serve other registries under the same name.
 export const forgetImages = (): void => recent.clear();
+// What an account could read is not kept after the account is forgotten.
+onSignOut(forgetImages);
 
 export function loadImage(image: ImageRef, wantedPlatform: string | null): Promise<LoadedImage> {
   const key = `${formatRef(image)}|${wantedPlatform ?? ''}`;

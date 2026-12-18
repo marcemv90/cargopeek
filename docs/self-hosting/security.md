@@ -79,13 +79,45 @@ when you tell it to.
   that account can read**, because the gateway has no users to tell apart. Use a
   read-only account limited to what you want to show, and see
   [Credentials](private-registries.md#credentials).
+- **Accounts typed in the page.** People can sign in to a registry from the page
+  ([Private images](../usage/private-images.md)). The account is kept in the
+  memory of the page, never saved in the browser, and goes to the gateway in a
+  header of each request for that registry. See
+  [below](#accounts-typed-in-the-page).
 - **Users.** Anyone who can reach the port can use the instance. To restrict it,
   put the instance on a network only your staff can reach, or require
   authentication in a [reverse proxy](reverse-proxy.md).
 
 Do not expose an instance with `CARGOPEEK_PRIVATE_HOSTS` or
 `CARGOPEEK_REGISTRY_AUTH` set to the open internet without authentication in
-front of it. The public deployment never has credentials.
+front of it. The public deployment never has credentials of its own.
+
+## Accounts typed in the page
+
+What a person types to sign in passes through the instance, so the instance is a
+party to it, as any site with a login form. What cargopeek does with it:
+
+- It is held in the memory of the page only: never in `localStorage`,
+  `sessionStorage`, IndexedDB, cookies, the address or the history. It is forgotten
+  on reload, on **Forget**, after 15 minutes of no use, and when the registry stops
+  accepting it. Images read with it are not added to the recent list and their
+  layers are not cached in the browser.
+- It is sent in `X-Registry-Authorization` on the requests for the registry it was
+  typed for, and on no other request. The gateway uses it for that request, never
+  stores it, never logs it and never puts it in an error message, and answers with
+  `Cache-Control: private, no-store`.
+- It goes only to the exact registry origin, only after the registry asks for it
+  (`401`), and to a token service only on that registry's own host or one the gateway
+  knows. A redirect to storage is followed without it.
+
+What it cannot do for you: use HTTPS from the browser to the instance (the header
+carries the password), and keep a proxy or load balancer in front of the instance
+from logging request headers. Without those, treat a typed password as exposed. A
+browser or password manager may offer to save it; cargopeek asks it not to, and a
+token with read access only is a better thing to type than a password.
+
+Turn it off with [`CARGOPEEK_DISABLE_LOGIN`](configuration.md#cargopeek_disable_login)
+where passwords should not pass through the instance, for example a public one.
 
 ## Rate limiting
 

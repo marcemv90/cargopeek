@@ -29,7 +29,7 @@ describe('private host settings', () => {
   });
 
   test('reads the environment', () => {
-    expect(policyFromEnv({})).toEqual({ trusted: [], search: true, bases: true, vulns: true, auth: [], hosts: [] });
+    expect(policyFromEnv({})).toEqual({ trusted: [], search: true, bases: true, vulns: true, auth: [], login: true, hosts: [] });
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: 'true', CARGOPEEK_PRIVATE_HOSTS: 'a.example' })).toMatchObject({ search: false, trusted: [{ host: 'a.example' }] });
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: '' }).search).toBe(true);
     expect(policyFromEnv({ CARGOPEEK_DISABLE_SEARCH: 'no' }).search).toBe(true);
@@ -247,13 +247,13 @@ describe('self-hosted server', () => {
     const seenBefore = lines.length;
     const config = await fetch(`${app}/api/registry?kind=config`);
     expect(config.status).toBe(200);
-    expect(await config.json()).toEqual({ vulnerabilities: true });
+    expect(await config.json()).toEqual({ vulnerabilities: true, login: true });
     expect(config.headers.get('x-cargopeek-private')).toBeNull();
     const off = createApp({ dist, headers, policy: { ...STRICT, trusted: [], search: true, bases: true, vulns: false } });
     const base = `http://127.0.0.1:${await listen(off)}`;
     const answer = await (await fetch(`${base}/api/registry?kind=config`)).json();
     await close(off);
-    expect(answer).toEqual({ vulnerabilities: false });
+    expect(answer).toEqual({ vulnerabilities: false, login: true });
     expect(lines.length).toBeGreaterThanOrEqual(seenBefore);
   });
 

@@ -8,7 +8,9 @@ No emojis.
 ## Constraints
 - Must run on the Vercel free (Hobby) plan. No server or database to maintain.
 - Do as much as possible in the browser.
-- Any publicly accessible registry, anonymous access only.
+- Any registry the gateway may reach. Anonymous by default; for a private image the
+  person types an account in the page (kept in memory only, see Security rules) or the
+  operator gives the gateway one (`CARGOPEEK_REGISTRY_AUTH`).
 - Vite + React + TypeScript single-page app. Client-side only, no SSR. The
   only server code is the stateless gateway in `api/` and, for self-hosting,
   the small static server in `server/` that serves the build and that same
@@ -43,7 +45,9 @@ No emojis.
   trusted-host policy, the operator's registry credentials (`parseAuth`, `Credential`,
   `authorize`: Basic, a token service with a password or a refresh token, a static
   bearer), the `CARGOPEEK_ALLOWED_HOSTS` check of the `Host` header, `kind=has` blob
-  existence by HEAD, `kind=config` the features of this server: `{ vulnerabilities }`,
+  existence by HEAD, `kind=config` the features of this server: `{ vulnerabilities, login }`,
+  the account typed in the page (`LOGIN_HEADER`, `parseLogin`, `Credential.fromRequest`, the
+  `code: 'login'` of an error, `Policy.login` from `CARGOPEEK_DISABLE_LOGIN`),
   and the `x-cargopeek-private: 1` header on an answer from a trusted private host or
   one read with credentials). Exports a web-standard `GET(request)` for Vercel (the
   policy comes from the environment) and `handleRequest(request, policy)` for
@@ -94,7 +98,10 @@ No emojis.
 - `src/components/`: `SearchForm` (the box: pasted commands and Dockerfile lines become
   the reference, a message for a text that is not one, "/" focuses it from anywhere
   and the home page starts in it on a device with a pointer), `LoadError` (what the
-  server said, what it may mean, `Try again`), `LayersTab` (timeline, what each layer
+  server said, what it may mean, `Try again`, and the `SignInForm` when an account would help),
+  `SignInForm` (username and password or a token for one registry: it holds what is typed
+  only until it is sent), `AccountChip` (who is signed in, **Forget**; in the title row of both
+  pages), `LayersTab` (timeline, what each layer
   adds, **Copy as Dockerfile**), `FilesTab` (+ `LoadProgress`, `CargoScene`, `ui/PercentRing`), `FilePreview` (the file viewer window: header, search bar, marks; `CodeView` draws the text, the numbers and the marks), `CompareTab` (the "Layer diff" tab, id `compare` in the
   address: two steps, list of changes, diff dialog), `HistoryTab` (path search, timeline of one
   path), `FileDiff` (headers and line diff of one path, shared by both) with `DiffTable` (the table of a diff, also used by the hints of the tag comparison),
@@ -149,7 +156,8 @@ No emojis.
   `useDelayed` (true once something has been on for a while: keeps the progress
   card from flashing for a cached layer), `useBaseImages` (names the base image of each run of
   layers, in the background), `useThroughput` (download speed), `useFeatures`
-  (`getFeatures()` once: `undefined` while loading, `null` if it failed),
+  (`getFeatures()` once: `undefined` while loading, `null` if it failed), `useSignedIn`
+  (who is signed in to a registry, from `lib/login`),
   `useVulnScan` (the scan of one image) and `usePairScan` (the scan of two tags
   over one store, the second image asked after the first), both built on one
   `useScanGate` (reads the layers when the scan may start by itself, or when the
@@ -305,6 +313,39 @@ No emojis.
   warning, because anyone who can open the page can read what the account can read. The
   server has no login of its own: the operator puts it behind theirs. Do not widen any
   of this without tests in `test/auth.test.ts`.
+- An account typed in the page (`src/lib/login.ts`, the `SignInForm`): a username and
+  password, or a token, for one registry. It lives in the **memory of the page** and
+  nowhere else: not `localStorage`, `sessionStorage`, IndexedDB, a cookie, the address,
+  `history.state`, the Recent list, a log or a message. It is sent per request in the
+  `x-registry-authorization` header (`Basic <base64 of the UTF-8 user:password>` or
+  `Bearer <token>`; not `Authorization`, which a proxy in front of the page may use for
+  its own sign-in), added by `apiFetch`, the one gateway caller, only to a `/api/registry?`
+  URL whose `registry` is the signed-in one (never `search`, `config`, another registry or
+  another origin; the direct `fetch(location)` of a blob has no header). The layer worker
+  has a memory of its own, so `runWorker` hands it the header in the message (`auth`) for
+  that one job. It is forgotten on reload or close, on **Forget**, after `IDLE_MS` (15
+  minutes) without a request that used it (each `authHeader` call counts as use, and a
+  clock that jumped counts too: a laptop that slept), and when the gateway answers an
+  `manifests` or `blobs` error with `code: 'login'` (not a `has` lookup in another
+  repository, which says nothing about the account). While signed in to a registry: the
+  image is not added to Recent, the layer index is not written to IndexedDB (decided
+  before the job, because the account may be forgotten while it runs), and `loadImage`'s
+  in-memory cache is dropped on sign-out (`onSignOut`). Forget does not clear what the
+  page already shows. The gateway treats it like the operator's account: only to the
+  exact registry origin, only after a 401, a token service only on the registry's own
+  origin or one of the built-in ones (`KNOWN_REALMS`: a typed account cannot use
+  `realms`), a redirect without it, and it **replaces** the operator's account for that
+  request. `parseLogin` is strict (length, scheme, base64, the first colon splits, no
+  control characters) and a bad header is a 400 that quotes nothing; the answers are
+  `Cache-Control: private, no-store` with `x-cargopeek-private: 1` (the scan waits for the
+  button); the errors carry `code: 'login'` (rejected, no access, wrong kind of sign-in)
+  and never the value; `CARGOPEEK_DISABLE_LOGIN` (`Policy.login`, in `kind=config`) makes
+  the gateway refuse the header with a 403 and the page hide the form. The form is a
+  `type="password"` field with `autocomplete="new-password"`, `data-1p-ignore`,
+  `data-lpignore` and `data-bwignore` (a browser may still offer to save: it cannot be
+  forbidden from a page), cleared as soon as it is sent. Do not add any persistence of it
+  without the owner's agreement; tests in `test/login.test.ts` and `test/auth.test.ts`
+  ("signing in from the page") hold all of this, and build the accounts from pieces.
 - Every upstream URL (registry, token realm, redirect) goes through `checkUrl`
   and the public-address lookup. Never forward tokens across hosts.
 - Private networks are opt-in, for self-hosting only: `CARGOPEEK_PRIVATE_HOSTS`
@@ -435,6 +476,14 @@ No emojis.
 - The gateway holds no state, so a credentialed request that needs a token asks the token
   service again each time (an image of five layers made 7 token requests for its manifest,
   its config and its layers in the end to end check). A registry that rate limits its token endpoint is the case to watch.
+  The same holds for an account typed in the page.
+- The account typed in the page and the 15 minutes: the file viewer and the diffs read layers
+  on demand, so "forget when the downloads end" would break them; the wait is reset by
+  every use. An error `login` signs out for `manifests` and `blobs` only: the base image
+  lookup (`kind=has`) asks other repositories of the same registry, and one the account
+  cannot read must not sign it out. The page's `fetch` runs in the worker too, which has
+  its own `login` module (empty) that the message fills with `adoptHeader`: an `apiFetch`
+  in the worker finds the header through the same path as the page.
 - The IndexedDB database is at version 2 (`src/lib/cache.ts`, stores `layers` and
   `vulns`); an old tab holding version 1 blocks the upgrade, which then runs
   without cache instead of hanging. The layer cache is at `CACHE_VERSION` 8 (the
@@ -1416,6 +1465,44 @@ Registry credentials, severity and the image Overview (v0.2, eighteenth slice):
   more observations (setuid files, a world-writable path, a large file a later layer
   deleted), a report of one image.
 
+Sign in from the page (v0.2, nineteenth slice):
+- What it does: an image that needs a login shows, under the error, a form for that
+  registry (username and password, or a token). The account is held in the memory of the
+  page only and sent in `x-registry-authorization` with the requests of that registry; it is
+  forgotten on reload, **Forget**, after 15 idle minutes and when the registry refuses it.
+  Nothing is saved in the browser (no storage, no cookie, no address, no Recent entry, no
+  layer cache) and the gateway stores and logs none of it. The title row says who is signed
+  in (`AccountChip`), on the image page and the tag comparison. The operator can turn it off
+  (`CARGOPEEK_DISABLE_LOGIN`). Docs: `docs/usage/private-images.md`, and the pages of
+  private registries, configuration, security, Vercel, troubleshooting and registries.
+- Verified in the sandbox: typecheck, 607 tests (`test/auth.test.ts` "signing in from the
+  page": the parser, a Basic challenge, a token service, a typed token, a registry that asks
+  nothing, a token service on another host, the typed account over the operator's, `no-store`
+  and the private mark on manifests, blobs and `has`, the redirect without the account, the
+  `login` code, a bad header, the off switch; `test/login.test.ts`: the memory store, idle
+  expiry with a jumped clock, no storage touched, `apiFetch` only for the registry and only
+  the gateway, the worker message, no layer cached while signed in, the form markup and the
+  hints), `npm run build`, `mkdocs build --strict`, and in Chromium on the built self-hosted
+  server (production CSP, no console errors) in front of a fake registry that asks for a
+  bearer token from a token endpoint that wants Basic: the form, a wrong password and the
+  form again, the right one and the image with its layers read, the header only on gateway
+  requests for that registry, no `Authorization` header, `private, no-store` and the private
+  mark on the answers, localStorage, sessionStorage, cookies, address, history state, the DOM
+  and the IndexedDB `layers` store holding nothing of it, not in Recent, the scan waiting for
+  its button, Forget (the Tags tab is then refused and sends no account), a reload asking
+  again, the comparison page with its form and chip, a token and a refused token, the
+  off switch (no form, a hint that does not point to one), an operator account still opening
+  the image with no form; the registry saw the password never, only the token endpoint did;
+  the server log held none of it. Light, dark and 390 px by eye.
+- Not verified: a real registry with a login (Docker Hub private repositories, GHCR, GitLab,
+  Harbor, ECR...: only the fake), what a password manager does (Chrome, Firefox, Safari,
+  1Password and Bitwarden were not run; the attributes are the documented ones), Firefox and
+  Safari, a screen reader on the form and the chip, the 15 minute expiry in a real browser (the
+  unit tests move the clock), and the docs screenshots (they show no form).
+- Not done: signing in before opening an image (only after an error), an expiry shown to the
+  person, a browser-to-registry sign-in that never passes through the gateway (few registries
+  allow CORS), a sign-in for the instance itself.
+
 Not verified yet, do these on the first deploy:
 - `code.europa.eu:4567/edelivery/docker/domibus-mysql8:5.2.1-JEE10`: the test
   sandbox proxy only passes HTTPS on port 443 (connection reset on 4567).
@@ -1458,9 +1545,9 @@ Findings from the real-registry runs:
    Also proposed (see `docs/roadmap.md`): more observations for the Overview, a
    report of one image (Markdown and JSON), search in the contents of the
    files, dates and sizes of tags from the Docker Hub API (Docker Hub only), and,
-   for private registries (the credentials are done), a sign-in for the instance, credentials
-   per user and short-lived credentials from a cloud API (each changes the trust model:
-   design and tests first).
+   for private registries (the gateway's credentials and the sign-in from the page are
+   done), a sign-in for the instance, credentials per user from it, and short-lived
+   credentials from a cloud API (each changes the trust model: design and tests first).
 4. Later: base images by tag (the layers cannot tell `python:3.11` from
    `python:3.12`; the manifest list of each candidate tag could), more
    candidate repositories, a cache in IndexedDB.

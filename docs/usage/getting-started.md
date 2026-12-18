@@ -70,8 +70,9 @@ The header of the page has links to this documentation and to the source code.
 ## When an image does not load
 
 The box under the search says what the server answered and what it may mean:
-a name or tag that does not exist, a private repository the server has no account
-for, the anonymous request limit of Docker Hub, a registry that is down. **Try again** asks once more.
+a name or tag that does not exist, a private repository, the anonymous request limit
+of Docker Hub, a registry that is down. **Try again** asks once more. When an account
+would help, the box also has a form to [sign in](private-images.md).
 
 ## Share a link
 

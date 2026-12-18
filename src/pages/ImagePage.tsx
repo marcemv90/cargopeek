@@ -11,6 +11,7 @@ import type { FilesView } from '../components/FilesTab';
 import { HistoryTab } from '../components/HistoryTab';
 import type { HistoryView } from '../components/HistoryTab';
 import { LayersTab } from '../components/LayersTab';
+import { AccountChip } from '../components/AccountChip';
 import { LoadError } from '../components/LoadError';
 import { LoadProgress } from '../components/LoadProgress';
 import { Overview } from '../components/Overview';
@@ -31,11 +32,13 @@ import { useLayerStore } from '../hooks/useLayerStore';
 import { useViewAddress } from '../hooks/useViewAddress';
 import { useVulnScan } from '../hooks/useVulnScan';
 import type { OwnerStep } from '../hooks/useLayerStore';
+import { ApiError } from '../lib/api';
 import { buildEnvHistory } from '../lib/env';
 import { formatSize, platformName } from '../lib/image';
 import { listPackages } from '../lib/inventory';
 import { loadImage } from '../lib/load';
 import type { LoadedImage } from '../lib/load';
+import { signedInAs } from '../lib/login';
 import { addRecent } from '../lib/recent';
 import { DOCKER_HUB, formatRef, parseRef } from '../lib/ref';
 import type { ImageRef } from '../lib/ref';
@@ -66,7 +69,7 @@ const READING_DELAY = 300;
 
 type State =
   | { status: 'loading' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; code?: string }
   | { status: 'ready'; loaded: LoadedImage };
 
 export function ImagePage() {
@@ -90,9 +93,10 @@ function ImageView({ image, wantedPlatform }: { image: ImageRef; wantedPlatform:
       (loaded) => {
         if (stale) return;
         setState({ status: 'ready', loaded });
-        addRecent(formatRef(image));
+        // An image opened with an account typed in the page is not written down anywhere.
+        if (signedInAs(image.registry) === undefined) addRecent(formatRef(image));
       },
-      (err: Error) => { if (!stale) setState({ status: 'error', message: err.message }); },
+      (err: Error) => { if (!stale) setState({ status: 'error', message: err.message, code: err instanceof ApiError ? err.code : undefined }); },
     );
     return () => { stale = true; };
   }, [image, wantedPlatform, attempt]);
@@ -104,7 +108,7 @@ function ImageView({ image, wantedPlatform }: { image: ImageRef; wantedPlatform:
     body = (
       <>
         <PageTitle text={formatRef(image)} />
-        <LoadError message={state.message} registry={image.registry} onRetry={() => { setState({ status: 'loading' }); setAttempt((n) => n + 1); }} />
+        <LoadError message={state.message} code={state.code} registry={image.registry} onRetry={() => { setState({ status: 'loading' }); setAttempt((n) => n + 1); }} />
       </>
     );
   } else {
@@ -241,6 +245,7 @@ function ImageContent({ image, loaded }: { image: ImageRef; loaded: LoadedImage 
           <strong>{image.repo}</strong>
         </h1>
         {image.tag && <span className="label">{image.tag}</span>}
+        <AccountChip registry={image.registry} />
         <Link className="btn btn-sm title-action" to={compareLink(ref, null, platform && platforms.length > 1 ? { platform: platformName(platform.platform) } : {})}>
           <ArrowSwitchIcon size={16} /> Compare with another tag
         </Link>

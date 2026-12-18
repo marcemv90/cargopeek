@@ -21,6 +21,11 @@ application is a static build and the gateway is one serverless function
   use there; for a private registry, [self-host](self-hosting/index.md).
   Do not set `CARGOPEEK_REGISTRY_AUTH` on a project that anyone can open:
   everybody would then read what that account can read.
+- Signing in from the page works there too: what a visitor types passes through
+  the Vercel function (in a header, over HTTPS) and is not stored or logged by
+  cargopeek, but it does pass through your project. If you do not want that, set
+  `CARGOPEEK_DISABLE_LOGIN=true`, and do not turn on request logging for the
+  function. See [Security](self-hosting/security.md#accounts-typed-in-the-page).
 - `CARGOPEEK_DISABLE_SEARCH`, `CARGOPEEK_DISABLE_BASES` and
   `CARGOPEEK_DISABLE_VULNS` also work as environment variables of the project,
   if you want to turn the Docker Hub suggestions, the base image lookup or the

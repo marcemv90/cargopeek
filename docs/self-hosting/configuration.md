@@ -13,6 +13,7 @@ names the setting, so a typo is never silently ignored.
 | `CARGOPEEK_PRIVATE_HOSTS` | empty | Registries on a private network that the gateway may reach. See [below](#cargopeek_private_hosts) and [Private registries](private-registries.md). |
 | `CARGOPEEK_REGISTRY_AUTH` | empty | Accounts the gateway signs in with, as JSON like the `auths` of a Docker `config.json`. See [below](#cargopeek_registry_auth) and [Credentials](private-registries.md#credentials). |
 | `CARGOPEEK_REGISTRY_AUTH_FILE` | empty | The same, read from a file (a Docker or Kubernetes secret). Not together with `CARGOPEEK_REGISTRY_AUTH`. |
+| `CARGOPEEK_DISABLE_LOGIN` | `false` | `true` turns off signing in from the page. See [below](#cargopeek_disable_login). |
 | `CARGOPEEK_ALLOWED_HOSTS` | empty (any) | Names the page may be served under. See [below](#cargopeek_allowed_hosts). |
 | `CARGOPEEK_DISABLE_SEARCH` | `false` | `true` turns off the Docker Hub suggestions. See [below](#cargopeek_disable_search). |
 | `CARGOPEEK_DISABLE_BASES` | `false` | `true` turns off the lookup of base images. See [below](#cargopeek_disable_bases). |
@@ -130,6 +131,25 @@ failing request on every image.
 
 Images from the hosts of `CARGOPEEK_PRIVATE_HOSTS` never start the scan by
 themselves, with or without this setting.
+
+### `CARGOPEEK_DISABLE_LOGIN`
+
+A person can type a username and password, or a token, in the page to open a
+private image ([Private images](../usage/private-images.md)). The page sends it
+to the gateway in a header of each request for that registry (`X-Registry-Authorization`), and the
+gateway uses it for that request and forgets it. It is on by default. Set the
+variable to `true` (`1`, `yes` and `on` also work) and the gateway refuses any
+request that carries one (`403 Signing in from the page is turned off on this
+server`) and tells the page not to show the form (`kind=config`). Do it where you
+do not want passwords to pass through the server, for example a public
+deployment; accounts you set yourself with `CARGOPEEK_REGISTRY_AUTH` still work.
+
+The rules are those of [Credentials](private-registries.md#credentials): the
+account goes only to the registry origin it was typed for, only after the
+registry answers `401`, and to a token service only when it is on the registry's
+own host or is one the gateway knows (Docker Hub and GitLab); an account typed in
+the page cannot add to that list. It is never logged. See
+[Security](security.md#accounts-typed-in-the-page).
 
 ## Examples
 

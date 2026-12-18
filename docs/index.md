@@ -100,11 +100,13 @@ requests. Nothing is stored on the server. See [Architecture](concepts/architect
 
 - **Hosted by someone else.** Open the address of a running instance. A public
   instance opens any registry that serves images to anyone, such as Docker Hub,
-  GHCR or Google Container Registry.
+  GHCR or Google Container Registry, and private images once you
+  [sign in](usage/private-images.md).
 - **Self-hosted.** One container, no database, no runtime dependencies. This is
   the way to explore images in a registry on a private network, because the
   gateway then runs inside that network, and to open private images, because you
-  can give the gateway an account for each registry. Start with the
+  can give the gateway an account for each registry (or let people sign in from
+  the page). Start with the
   [self-hosting overview](self-hosting/index.md) and
   [Private registries](self-hosting/private-registries.md).
 
@@ -116,10 +118,11 @@ Then open `http://localhost:8080`.
 
 ## What it does not do
 
-- It does not ask you for a password. A registry that needs one is read with an
-  account that the person who runs the instance sets on the server, so a public
-  instance opens only what a registry serves to anyone. See
-  [Private registries](self-hosting/private-registries.md) and
+- It does not keep a password. A private image asks you to
+  [sign in](usage/private-images.md): the account lives in the memory of the page
+  for the time needed to read the image and is forgotten after that, and nothing is
+  saved in the browser. A self-hosted instance can also have an account of its own
+  for a registry; see [Private registries](self-hosting/private-registries.md) and
   [Security](self-hosting/security.md) for what that means for who can see what.
 - It does not run the image. The [vulnerability list](usage/vulnerabilities.md)
   is built from the packages installed in the layers, so it only covers what

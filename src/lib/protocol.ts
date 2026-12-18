@@ -5,7 +5,9 @@ import type { ImageRef } from './ref';
 import type { SecretHit } from './secrets';
 import type { TarEntry } from './tar';
 
-export type WorkerRequest = { id: number; ref: ImageRef; layer: Descriptor } & (
+// `auth` is the account the person signed in with, for this one job: the worker has a memory
+// of its own and is gone when the job ends.
+export type WorkerRequest = { id: number; ref: ImageRef; layer: Descriptor; auth?: string } & (
   | { action: 'index' }
   | { action: 'extract'; path: string }
 );
@@ -13,7 +15,7 @@ export type WorkerRequest = { id: number; ref: ImageRef; layer: Descriptor } & (
 export type WorkerMessage =
   | { id: number; progress: number }
   | { id: number; result: unknown }
-  | { id: number; error: string };
+  | { id: number; error: string; code?: string };
 
 // What reading a layer gives: every entry, plus the text of the account files
 // when the layer writes them, so ids can be shown as names later, and what the

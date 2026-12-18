@@ -1,8 +1,9 @@
 // Downloads, decompresses and reads layers off the main thread.
 import { Decompress } from 'fzstd';
-import { openBlob } from './api';
+import { ApiError, openBlob } from './api';
 import type { Descriptor } from './image';
 import type { ExtractResult, WorkerMessage, WorkerRequest } from './protocol';
+import { adoptHeader } from './login';
 import type { ImageRef } from './ref';
 import { indexLayerStream } from './indexer';
 import { readTar } from './tar';
@@ -38,6 +39,7 @@ const post = (message: WorkerMessage) => self.postMessage(message);
 self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
   const { id, ref, layer } = data;
   try {
+    if (data.auth) adoptHeader(ref.registry, data.auth);
     let last = 0;
     const progress = (received: number) => {
       if (Date.now() - last < 200) return;
@@ -59,6 +61,6 @@ self.onmessage = async ({ data }: MessageEvent<WorkerRequest>) => {
       post({ id, result });
     }
   } catch (err) {
-    post({ id, error: err instanceof Error && err.message ? err.message : String(err) });
+    post({ id, error: err instanceof Error && err.message ? err.message : String(err), ...(err instanceof ApiError && err.code ? { code: err.code } : {}) });
   }
 };

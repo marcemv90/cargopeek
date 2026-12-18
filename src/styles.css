@@ -1015,3 +1015,18 @@ dialog.picker-dialog { width: min(520px, calc(100vw - 32px)); height: min(calc(1
 .change.removed { border-color: var(--borderColor-danger-muted); background: var(--bgColor-danger-muted); color: var(--fgColor-danger); }
 .change.changed { border-color: var(--borderColor-attention-muted); background: var(--bgColor-attention-muted); color: var(--fgColor-attention); }
 .version-item { display: block; }
+
+/* Signing in from the page */
+
+.account { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; color: var(--fgColor-muted); font-size: 14px; }
+.account svg { flex: none; }
+.account strong { color: var(--fgColor-default); font-weight: 600; overflow-wrap: anywhere; }
+.signin { margin-top: 16px; max-width: 560px; }
+.signin-title { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.signin-note { margin: 8px 0 16px; color: var(--fgColor-muted); font-size: 14px; }
+.signin-kind { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 12px; }
+.signin-kind label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.signin-field { display: block; margin-bottom: 12px; }
+.signin-field > span { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; }
+.signin .search-problem { margin: 0 0 12px; }
+.signin .step-actions { margin-top: 4px; }

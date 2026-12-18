@@ -24,8 +24,9 @@ In three cases it waits for you, and the tab shows a **Scan for vulnerabilities*
 button with the reason:
 
 - **The image comes from a private host** of a self-hosted instance (see
-  [Private registries](../self-hosting/private-registries.md)). Nothing about an
-  internal image is sent to a third party unless you ask.
+  [Private registries](../self-hosting/private-registries.md)), or it was read with
+  an account, typed in the page or set on the server ([Private images](private-images.md)).
+  Nothing about a private image is sent to a third party unless you ask.
 - **The layers are a long download**: more than 500 MB are still to read. The
   button says how much.
 - **The server could not say whether the check is allowed**, for example because
@@ -210,8 +211,9 @@ or removed is not listed.
 - The scan needs the browser to reach `api.osv.dev`. On a closed network it
   fails with a clear message and the other tabs keep working. An instance on a
   closed network can turn it off with `CARGOPEEK_DISABLE_VULNS`.
-- For an image from a private host of a self-hosted instance the scan only starts
-  when you press the button, so an internal package list never leaves unasked.
+- For an image from a private host of a self-hosted instance, or one read with an
+  account, the scan only starts when you press the button, so a private package list
+  never leaves unasked.
 
 On the tag comparison page, the same scan runs on both tags and the
 [Vulnerabilities tab of the comparison](compare-tags.md#vulnerabilities) shows

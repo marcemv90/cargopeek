@@ -29,7 +29,7 @@ server.listen(port, host, () => {
     stamp(`registry credentials: ${policy.auth.map((c) => `${new URL(c.origin).host} (${kind(c)})`).join(', ')}`);
     if (!policy.hosts.length) stamp('warning: anyone who can open this page can read what those credentials can read. Set CARGOPEEK_ALLOWED_HOSTS and put the page behind your own sign-in (see docs/self-hosting/private-registries.md)');
   }
-  stamp(`private hosts: ${policy.trusted.length ? policy.trusted.map((t) => `${t.http ? 'http://' : ''}${t.wildcard ? '*.' : ''}${t.host}:${t.port}`).join(', ') : 'none'}; search: ${policy.search ? 'on' : 'off'}; bases: ${policy.bases ? 'on' : 'off'}; vulnerabilities: ${policy.vulns ? 'on' : 'off'}`);
+  stamp(`private hosts: ${policy.trusted.length ? policy.trusted.map((t) => `${t.http ? 'http://' : ''}${t.wildcard ? '*.' : ''}${t.host}:${t.port}`).join(', ') : 'none'}; sign-in from the page: ${policy.login ? 'on' : 'off'}; search: ${policy.search ? 'on' : 'off'}; bases: ${policy.bases ? 'on' : 'off'}; vulnerabilities: ${policy.vulns ? 'on' : 'off'}`);
 });
 
 // Docker sends SIGTERM on stop. Finish open downloads, but not forever.

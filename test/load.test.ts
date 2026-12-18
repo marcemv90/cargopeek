@@ -56,3 +56,14 @@ test('it keeps a few images, the oldest first out', async () => {
   await loadImage(image('cache/many0:1'), null);
   expect(getManifest).toHaveBeenCalledTimes(1);
 });
+
+test('what an account could read is not kept once the account is forgotten', async () => {
+  const { signIn, signOut } = await import('../src/lib/login');
+  signIn('cache.example', { kind: 'token', token: ['tok', '-', 'A1b2'].join('') });
+  await loadImage(image('cache.example/team/private:1'), null);
+  await loadImage(image('cache.example/team/private:1'), null);
+  expect(getManifest).toHaveBeenCalledTimes(1);
+  signOut('cache.example');
+  await loadImage(image('cache.example/team/private:1'), null);
+  expect(getManifest).toHaveBeenCalledTimes(2);
+});

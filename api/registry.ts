@@ -1,14 +1,14 @@
 /// <reference types="node" />
 // Stateless gateway to OCI registries. Needed because most registries do not
-// send CORS headers. The browser never sends credentials: the ones this server
-// uses are the operator's, set in the environment, and are only ever sent to the
-// registry they are for.
+// send CORS headers. It signs in to a registry with one of two accounts, and only
+// ever sends it to the registry it is for: the operator's, set in the environment
+// (CARGOPEEK_REGISTRY_AUTH), or the one a person typed in the page, which arrives in
+// a header of each request, is used for that request and is never stored or logged.
 //
-// By default only public HTTPS hosts are reachable, anonymously. The operator of
-// a self-hosted instance can name private registries with CARGOPEEK_PRIVATE_HOSTS
-// and give the gateway an account for any registry with CARGOPEEK_REGISTRY_AUTH
-// (see docs/self-hosting/private-registries.md). Without them the behavior is
-// the same as on the public deployment.
+// By default only public HTTPS hosts are reachable. The operator of a self-hosted
+// instance can name private registries with CARGOPEEK_PRIVATE_HOSTS (see
+// docs/self-hosting/private-registries.md). Without anything set, a registry is
+// read anonymously unless the person signs in from the page.
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -54,6 +54,10 @@ export interface Policy {
   vulns: boolean;
   // The accounts the gateway signs in with, one per registry.
   auth: Credential[];
+  // Lets a person sign in to a registry from the page. The username and password
+  // (or token) then pass through this server, in a header of each request, so an
+  // operator who does not want that turns it off.
+  login: boolean;
   // Names the page may be served under (the Host header). Empty: any. Set it where
   // the gateway holds credentials, so a page on another name cannot use it.
   hosts: string[];
@@ -73,10 +77,12 @@ export interface Credential {
   registryToken?: string;
   // Hosts of token services, besides the registry itself, that may receive these credentials.
   realms: string[];
+  // Typed in the page and sent with the request, not set by the operator. Never kept.
+  fromRequest?: boolean;
 }
 
 // What the public deployment uses: nothing is trusted and nothing is signed in.
-export const STRICT: Policy = { trusted: [], search: true, bases: true, vulns: true, auth: [], hosts: [] };
+export const STRICT: Policy = { trusted: [], search: true, bases: true, vulns: true, auth: [], login: true, hosts: [] };
 
 const ENTRY = /^(?:(https?):\/\/)?(\*\.)?(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::(\d{1,5}))?$/i;
 
@@ -115,6 +121,35 @@ function originOfKey(key: string): string | null {
   const scheme = (match[1] ?? 'https').toLowerCase();
   const host = HUB_NAMES.has(match[2].toLowerCase()) && scheme === 'https' ? 'registry-1.docker.io' : match[2];
   try { return new URL(`${scheme}://${host}`).origin; } catch { return null; }
+}
+
+// The header the page sends the account it signed in with, for the registry of that
+// request alone: `Basic <base64 of user:password>` or `Bearer <token>`. It is not
+// `Authorization`, which a proxy in front of the page may use for its own sign-in.
+export const LOGIN_HEADER = 'x-registry-authorization';
+
+// Reads it into the account of one registry. Strict, and the message never carries the
+// value: what is wrong with it is said by the shape, not by quoting it.
+export function parseLogin(value: string, origin: string): Credential {
+  const bad = () => new HttpError(400, 'The sign-in sent with the request is not valid');
+  if (value.length > 4200) throw bad();
+  const match = /^(Basic|Bearer) (\S+)$/i.exec(value.trim());
+  if (!match) throw bad();
+  const credential: Credential = { origin, realms: [...(KNOWN_REALMS[origin] ?? [])], fromRequest: true };
+  if (match[1].toLowerCase() === 'bearer') {
+    if (!/^[A-Za-z0-9\-._~+/]+=*$/.test(match[2])) throw bad();
+    credential.registryToken = match[2];
+    return credential;
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(match[2])) throw bad();
+  const decoded = Buffer.from(match[2], 'base64').toString('utf8');
+  const colon = decoded.indexOf(':');
+  const username = decoded.slice(0, colon);
+  const password = decoded.slice(colon + 1);
+  if (colon < 1 || !password || username.length > 256 || password.length > 2048 || CONTROL.test(username) || CONTROL.test(password)) throw bad();
+  credential.username = username;
+  credential.password = password;
+  return credential;
 }
 
 // The accounts of the gateway, written like the `auths` of a Docker config.json (what
@@ -205,6 +240,7 @@ export function policyFromEnv(env: Record<string, string | undefined> = process.
     bases: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_BASES ?? '').trim()),
     vulns: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_VULNS ?? '').trim()),
     auth: parseAuth(source, trusted, file ? 'CARGOPEEK_REGISTRY_AUTH_FILE' : 'CARGOPEEK_REGISTRY_AUTH'),
+    login: !/^(1|true|yes|on)$/i.test((env.CARGOPEEK_DISABLE_LOGIN ?? '').trim()),
     hosts: parseHosts(env.CARGOPEEK_ALLOWED_HOSTS),
   };
 }
@@ -265,7 +301,10 @@ const safeLookup: net.LookupFunction = (hostname, options, callback) => {
 
 class HttpError extends Error {
   status: number;
-  constructor(status: number, message: string) { super(message); this.status = status; }
+  // For the page to act on without reading the words: "login" is a sign-in the registry
+  // did not accept (the page forgets it and asks again).
+  code?: string;
+  constructor(status: number, message: string, code?: string) { super(message); this.status = status; this.code = code; }
 }
 
 export function checkUrl(value: string, scope: Scope = { policy: STRICT, internal: false }): URL {
@@ -336,7 +375,9 @@ async function authorize(challenge: string | undefined, credential: Credential, 
   const registry = new URL(credential.origin);
   if (realm.origin !== registry.origin && !((realm.protocol === 'https:' || registry.protocol === 'http:') && credential.realms.includes(realm.host.toLowerCase()))) {
     console.error(`gateway: the token service ${realm.host} of ${registry.host} is not in "realms" of its credentials, so none were sent`);
-    throw new HttpError(403, 'The registry uses a token service that this server is not set up to send credentials to');
+    throw new HttpError(403, credential.fromRequest
+      ? 'The registry signs in at a service on another host, and this server does not send a password there'
+      : 'The registry uses a token service that this server is not set up to send credentials to');
   }
   const headers: Record<string, string> = { 'user-agent': 'cargopeek' };
   let res: IncomingMessage;
@@ -352,7 +393,11 @@ async function authorize(challenge: string | undefined, credential: Credential, 
     res = await send(realm.href, { ...headers, authorization: basic(credential) }, scope);
   } else return null;
   const text = await readText(res);
-  if (res.statusCode === 401 || res.statusCode === 403) throw new HttpError(403, 'The registry rejected the credentials configured on this server');
+  if (res.statusCode === 401 || res.statusCode === 403) {
+    throw credential.fromRequest
+      ? new HttpError(403, 'The registry did not accept that username and password', 'login')
+      : new HttpError(403, 'The registry rejected the credentials configured on this server');
+  }
   if (res.statusCode !== 200) throw new HttpError(502, `The token service answered ${res.statusCode}`);
   let body: { token?: string; access_token?: string };
   try { body = JSON.parse(text); } catch { throw new HttpError(502, 'The token service sent something that is not JSON'); }
@@ -374,7 +419,10 @@ async function registryGet(url: string, headers: Record<string, string>, scope: 
     if (authorization) scope.credentialed = true;
     else {
       const token = await anonymousToken(challenge, scope);
-      if (!token) throw new HttpError(403, scope.credential ? 'The credentials configured on this server do not fit what the registry asks for' : 'This image does not allow anonymous access');
+      if (!token) {
+        if (scope.credential?.fromRequest) throw new HttpError(403, 'The registry asks for a kind of sign-in that these credentials do not fit', 'login');
+        throw new HttpError(403, scope.credential ? 'The credentials configured on this server do not fit what the registry asks for' : 'This image does not allow anonymous access');
+      }
       authorization = `Bearer ${token}`;
     }
     headers = { ...headers, authorization };
@@ -394,6 +442,10 @@ async function registryGet(url: string, headers: Record<string, string>, scope: 
   }
   return res;
 }
+
+const noAccess = (scope: Scope): string => (scope.credential?.fromRequest
+  ? 'The registry did not give that account access to this image'
+  : 'The credentials configured on this server do not give access to this image');
 
 const json = (status: number, body: unknown, extra: Record<string, string> = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', ...extra },
@@ -447,10 +499,16 @@ export function GET(request: Request): Promise<Response> {
 // followed) for a blob it has under that repository, and 404 for one it does not.
 // Used to tell which public repositories a layer already lives in, which is how
 // the layers of an image are attributed to its base images.
+// What an answer read with an account may be cached as. The operator's account gives
+// answers that are the same for everyone who opens this page, so the browser may keep
+// them for a while. A password typed in the page is one person's: nothing is kept, not
+// even by the browser, so the layers of a private image do not stay on its disk.
+const signedInCache = (scope: Scope, seconds: number): string => (scope.credential?.fromRequest ? 'private, no-store' : `private, max-age=${seconds}`);
+
 async function hasBlob(url: string, headers: Record<string, string>, scope: Scope): Promise<Response> {
   // The browser keeps the answer too, so reloading an image asks nothing again.
   // Signed in, the answer is for this browser only: no shared cache may keep it.
-  const cache = (seconds: number) => ({ 'cache-control': scope.credentialed ? `private, max-age=${seconds}` : `public, max-age=${seconds}, s-maxage=${seconds}` });
+  const cache = (seconds: number) => ({ 'cache-control': scope.credentialed ? signedInCache(scope, seconds) : `public, max-age=${seconds}, s-maxage=${seconds}` });
   let res: IncomingMessage;
   try {
     res = await registryGet(url, headers, scope, { method: 'HEAD', follow: false }) as IncomingMessage;
@@ -484,9 +542,17 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
 
     const params = new URL(request.url, 'http://localhost').searchParams;
     // What the page may do on this server. Nothing is fetched.
-    if (params.get('kind') === 'config') return json(200, { vulnerabilities: policy.vulns }, { 'cache-control': 'public, max-age=300' });
+    if (params.get('kind') === 'config') return json(200, { vulnerabilities: policy.vulns, login: policy.login }, { 'cache-control': 'public, max-age=300' });
     const { kind, url, internal, origin } = buildTarget(params, policy);
-    const scope: Scope = { policy, internal, credential: origin ? policy.auth.find((c) => c.origin === origin) : undefined };
+    // The account is the one typed in the page when the request carries one, else the
+    // operator's. It is read here for this request and goes nowhere else.
+    let credential = origin ? policy.auth.find((c) => c.origin === origin) : undefined;
+    const typed = request.headers.get(LOGIN_HEADER);
+    if (typed && origin) {
+      if (!policy.login) throw new HttpError(403, 'Signing in from the page is turned off on this server');
+      credential = parseLogin(typed, origin);
+    }
+    const scope: Scope = { policy, internal, credential };
     const headers = { 'user-agent': 'cargopeek', accept: kind === 'manifests' ? ACCEPT : '*/*' };
     if (kind === 'has') return await hasBlob(url, headers, scope);
     const direct = kind === 'blobs' && params.get('direct') === '1';
@@ -496,13 +562,13 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
     if (res.statusCode !== 200) {
       res.resume();
       const messages: Record<number, string> = {
-        401: scope.credentialed ? 'The credentials configured on this server do not give access to this image' : 'This image does not allow anonymous access',
-        403: scope.credentialed ? 'The credentials configured on this server do not give access to this image' : 'Access denied by the registry',
+        401: scope.credentialed ? noAccess(scope) : 'This image does not allow anonymous access',
+        403: scope.credentialed ? noAccess(scope) : 'Access denied by the registry',
         404: 'Image, tag or blob not found',
         429: 'The registry rate limit was reached, try again later',
       };
       const code = res.statusCode ?? 0;
-      throw new HttpError(messages[code] ? code : 502, messages[code] || `Registry answered ${code}`);
+      throw new HttpError(messages[code] ? code : 502, messages[code] || `Registry answered ${code}`, scope.credentialed && scope.credential?.fromRequest && (code === 401 || code === 403) ? 'login' : undefined);
     }
 
     const immutable = kind === 'blobs' || (params.get('ref') || '').startsWith('sha256:');
@@ -511,7 +577,7 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
       'content-type': kind === 'blobs' ? 'application/octet-stream' : 'application/json',
       'content-disposition': 'attachment',
       // Signed in, nothing goes to a shared cache: it would serve a private image to anyone.
-      'cache-control': scope.credentialed ? (immutable ? 'private, max-age=86400' : 'private, max-age=60') : immutable ? 'public, max-age=86400, s-maxage=31536000' : 'public, s-maxage=60',
+      'cache-control': scope.credentialed ? signedInCache(scope, immutable ? 86400 : 60) : immutable ? 'public, max-age=86400, s-maxage=31536000' : 'public, s-maxage=60',
     };
     for (const name of ['content-length', 'docker-content-digest', 'link']) {
       const value = res.headers[name];
@@ -525,6 +591,7 @@ export async function handleRequest(request: Request, policy: Policy): Promise<R
   } catch (err) {
     const { status, message } = err as Partial<HttpError>;
     if (!status) console.error('gateway:', err);
-    return json(status || 502, { error: status ? message : 'Could not reach the registry' });
+    const { code } = err as Partial<HttpError>;
+    return json(status || 502, { error: status ? message : 'Could not reach the registry', ...(status && code ? { code } : {}) });
   }
 }

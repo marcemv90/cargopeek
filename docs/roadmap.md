@@ -77,14 +77,20 @@ what people look for when they choose a tag.
 A self-hosted instance can hold [credentials](self-hosting/private-registries.md#credentials)
 for the registries it trusts (Basic, token, refresh token and static bearer, in its
 environment and never in the page), so the people of a company open its private images
-without a login of their own. What comes next:
+without a login of their own. A person can also
+[sign in from the page](usage/private-images.md), with the account held in the memory
+of the page only. What comes next:
 
 - **A sign-in for the instance itself.** The credentials are only as private as the
   page that uses them, so today the operator puts the page behind their own proxy or
   single sign-on. A login built into the server would remove that step, and it needs its
   own design.
-- **Credentials per user,** for a registry whose access depends on who asks, instead of
-  one account for the whole instance.
+- **Credentials per user from a sign-in of the instance,** for a registry whose access
+  depends on who asks, instead of one account for the whole instance (typing an account
+  in the page already covers this for people who have one).
+- **Sign in without passing through the server,** for registries that allow the
+  browser to call them directly (CORS), so the account never reaches the gateway. Few
+  of them do today.
 - **Short-lived credentials.** AWS ECR hands out a password that lasts twelve hours, and
   other cloud registries do something similar, so today the operator has to renew the
   setting. Fetching it from the cloud's own API would remove that step.

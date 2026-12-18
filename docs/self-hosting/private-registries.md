@@ -4,7 +4,8 @@ The public deployment of cargopeek refuses to talk to anything that is not a
 public HTTPS host, and signs in to nothing, so nobody can use it to reach into a
 network or to read private images. A self-hosted instance can be told which
 internal hosts are safe to reach, and can be given an account for each registry
-that asks for a login. This page explains both.
+that asks for a login. People can also sign in from the page, with an account of
+their own (see [below](#signing-in-from-the-page)). This page explains all of it.
 
 !!! info "Two separate things"
     **Reaching** a registry is [`CARGOPEEK_PRIVATE_HOSTS`](#which-hosts-to-list):
@@ -126,6 +127,32 @@ The rules are narrow on purpose:
   the image like one from a private host, so the
   [vulnerability scan](../usage/vulnerabilities.md) waits for a person to press
   the button.
+
+### Signing in from the page
+
+An account does not have to be set on the server. When an image needs a login the
+page offers a form ([Private images](../usage/private-images.md)), and the account
+typed there is used for the requests of that image and forgotten: the browser keeps
+it in memory only, and the gateway never stores or logs it.
+
+- It travels in the `X-Registry-Authorization` header of each request, not in
+  `Authorization`, which a proxy in front of the instance may use for its own
+  sign-in. Use HTTPS between the browser and the instance, and do not log request
+  headers in a proxy that sees them.
+- The rules are the same as for the account of the server: only to the registry it
+  was typed for, only after a `401`, a token service only on the registry's own host
+  or one of the two the gateway knows, a redirect without it (the gateway reads the
+  layer itself). Typed accounts cannot use `realms`: for a registry that signs in at
+  another host, the operator puts the account on the server, or the person types a
+  token.
+- An account typed in the page replaces the server's own for that request.
+- Answers read this way are `Cache-Control: private, no-store` and marked private,
+  so no cache keeps them and the vulnerability scan waits for the button.
+- `CARGOPEEK_DISABLE_LOGIN=true` turns it off.
+
+The gateway still has no users: anyone who can open the instance can type an
+account, and read what that account can read. Do not enable it where the
+connection is not encrypted.
 
 ### Token services on another host
 
@@ -324,7 +351,10 @@ files.
 | `Host not allowed` | A public-style name ending in `.local`, `.internal` or `.localhost`, which are never public. Add it to the list. |
 | `Port not allowed` | A public registry on a port below 1024 other than 443. Public registries must use 443 or a port from 1024 up. |
 | `Could not reach the registry` | Connection refused, DNS failure or a TLS error. Check the container's log for the cause, then `NODE_EXTRA_CA_CERTS` and the network path. |
-| `This image does not allow anonymous access` | The registry answered `401` and the gateway has no account for it. Add one to [`CARGOPEEK_REGISTRY_AUTH`](#credentials), or make the project public. |
+| `This image does not allow anonymous access` | The registry answered `401` and the gateway has no account for it. Sign in from the page, add one to [`CARGOPEEK_REGISTRY_AUTH`](#credentials), or make the project public. |
+| `The registry did not accept that username and password` | The account typed in the page was refused by the token service. A password where the registry wants an access token is the usual cause. |
+| `The registry did not give that account access to this image` | The account typed in the page signed in, and the registry still said no. |
+| `Signing in from the page is turned off on this server` | `CARGOPEEK_DISABLE_LOGIN` is set. |
 | `The registry rejected the credentials configured on this server` | The token service refused the user and password, or the refresh token. Check them, and that they have not expired. |
 | `The credentials configured on this server do not give access to this image` | The account signed in and the registry still said no: it may not read that repository. |
 | `The registry uses a token service that this server is not set up to send credentials to` | Add the host the log names to `realms`, see [token services](#token-services-on-another-host). |
