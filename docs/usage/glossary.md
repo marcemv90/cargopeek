@@ -6,7 +6,9 @@ They are in alphabetical order.
 **Base image**
 :   The image another image is built on. A Dockerfile that starts with
     `FROM alpine` has `alpine` as its base image. The [Layers tab](layers.md)
-    shows which layers come from which base image.
+    shows which layers come from which base image, and the
+    [Vulnerabilities tab](vulnerabilities.md#base-image-or-this-image) says which
+    vulnerabilities came with it.
 
 **Build step**
 :   One instruction of the Dockerfile that built the image (`RUN`, `COPY`, `ENV`

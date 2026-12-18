@@ -1,13 +1,17 @@
 // "Vulnerabilities" tab: the packages of the image checked against OSV.dev.
 // Reading the layers is shared with the other tabs through the layer store.
-import { AlertIcon, ChevronRightIcon, FileDirectoryIcon, LinkExternalIcon, SearchIcon, ShieldCheckIcon, ShieldXIcon } from '@primer/octicons-react';
-import { useMemo, useState } from 'react';
+import { AlertIcon, ChevronRightIcon, FileDirectoryIcon, LinkExternalIcon, PackageIcon, SearchIcon, ShieldCheckIcon, ShieldXIcon } from '@primer/octicons-react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import type { BasesState } from '../hooks/useBaseImages';
 import type { OwnerStep } from '../hooks/useLayerStore';
 import type { VulnScan } from '../hooks/useVulnScan';
+import { originName } from '../lib/bases';
+import type { BaseGroup } from '../lib/bases';
 import type { Finding } from '../lib/findings';
-import { componentKey, componentsWithoutFindings, groupByComponent, groupByLayer } from '../lib/groups';
-import type { FindingGroup, GroupBy } from '../lib/groups';
+import { componentKey, componentsWithoutFindings, countByOrigin, groupByComponent, groupByImage, groupByLayer, originOf } from '../lib/groups';
+import type { FindingGroup, GroupBy, ImageGroup, OriginCounts } from '../lib/groups';
+import type { ImageRef } from '../lib/ref';
 import type { PackageKind } from '../lib/packages';
 import { recordLink, remediationLink } from '../links';
 import { LayerLink } from './LayerLink';
@@ -30,26 +34,56 @@ const GROUP_PAGE = 50;
 interface Props {
   owners: OwnerStep[];
   scan: VulnScan;
+  // The base images of the layers, looked up in the background.
+  bases: BasesState;
+  image: ImageRef;
   onScan: () => void;
   // Opens the files a layer changes (by index among the layers).
   onOpenLayer: (index: number) => void;
 }
 
-export function VulnerabilitiesTab({ owners, scan, onScan, onOpenLayer }: Props) {
-  if (scan.status === 'done') return <Results owners={owners} scan={scan} onOpenLayer={onOpenLayer} />;
+export function VulnerabilitiesTab({ owners, scan, bases, image, onScan, onOpenLayer }: Props) {
+  if (scan.status === 'done') return <Results owners={owners} scan={scan} bases={bases} image={image} onOpenLayer={onOpenLayer} />;
   return <ScanStatus scan={scan} onScan={onScan} canStart={owners.length > 0} subject="image" />;
 }
 
-const VIEWS: MenuOption[] = [
-  { value: 'vulnerability', label: 'Vulnerability', buttonLabel: <span><span className="muted">Group by:</span> Vulnerability</span> },
-  { value: 'component', label: 'Component', buttonLabel: <span><span className="muted">Group by:</span> Component</span> },
-  { value: 'layer', label: 'Step', buttonLabel: <span><span className="muted">Group by:</span> Step</span> },
-];
+const view = (value: GroupBy, label: string): MenuOption => ({ value, label, buttonLabel: <span><span className="muted">Group by:</span> {label}</span> });
+const VIEWS: MenuOption[] = [view('vulnerability', 'Vulnerability'), view('component', 'Component'), view('layer', 'Step')];
+// Only when the layers could be matched to base images: otherwise there is one image and nothing to group.
+const IMAGE_VIEW = view('image', 'Image');
+
+// Which image each layer comes from, when it is known, for the labels of the views.
+const Origins = createContext<{ origins: readonly BaseGroup[]; image: ImageRef } | null>(null);
+
+// Says whether a package came with a base image or with this image's own steps: the first is
+// settled by rebuilding on a newer base image, the second by changing the Dockerfile.
+function Origin({ layer }: { layer: number }) {
+  const known = useContext(Origins);
+  if (!known) return null;
+  const origin = originOf(known.origins, layer);
+  return origin.base
+    ? <span className="label label-accent" title={`Comes with the base image ${originName(origin, known.image)}`}>base image</span>
+    : <span className="label" title="Added by the steps of this image, or by a base image cargopeek does not know">this image</span>;
+}
+
+// Where the findings come from, in a line: the numbers, and what a rebuild may settle.
+export function originSentence({ base, baseFixable, own }: OriginCounts): string {
+  if (base + own === 0) return '';
+  const parts = [base > 0 && `${base.toLocaleString()} from a base image`, own > 0 && `${own.toLocaleString()} from this image's own steps`].filter(Boolean);
+  const fix = base === 0 ? ''
+    : baseFixable === 0 ? ' None of the base image ones has a known fix yet, so a rebuild will not settle them.'
+      : baseFixable === base ? ` ${base === 1 ? 'The base image one has' : 'All the base image ones have'} a fix, so a rebuild on a newer base image may settle ${base === 1 ? 'it' : 'them'}.`
+        : ` ${baseFixable.toLocaleString()} of the ${base.toLocaleString()} base image ones ${baseFixable === 1 ? 'has' : 'have'} a fix, so a rebuild on a newer base image may settle ${baseFixable === 1 ? 'it' : 'them'}.`;
+  return `Where they come from: ${parts.join(', ')}.${fix}`;
+}
 
 
-function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Extract<VulnScan, { status: 'done' }>; onOpenLayer: (index: number) => void }) {
+function Results({ owners, scan, bases, image, onOpenLayer }: { owners: OwnerStep[]; scan: Extract<VulnScan, { status: 'done' }>; bases: BasesState; image: ImageRef; onOpenLayer: (index: number) => void }) {
   const { inventory, result } = scan;
-  const [by, setBy] = useState<GroupBy>('vulnerability');
+  const origins = bases.status === 'done' ? bases.groups : null;
+  const [chosen, setBy] = useState<GroupBy>('vulnerability');
+  // The image view needs the base images: without them it falls back to the list.
+  const by: GroupBy = chosen === 'image' && !origins ? 'vulnerability' : chosen;
   const [text, setText] = useState('');
   const [onlyFixable, setOnlyFixable] = useState(false);
   const [showClean, setShowClean] = useState(false);
@@ -78,7 +112,13 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
   // Components with no finding at all, for the component view. A component
   // whose findings the filters hide is not clean, so they come from the whole scan.
   const clean = useMemo(() => componentsWithoutFindings(inventory.components, result.findings), [inventory.components, result.findings]);
+  const originCounts = useMemo(() => (origins ? countByOrigin(result.findings, origins) : null), [origins, result.findings]);
   const groups = useMemo<FindingGroup[]>(() => {
+    if (by === 'image' && origins) {
+      const all = groupByImage(shown, origins, inventory.components);
+      // A filter that hides every finding of an image is not a clean image: leave it out then.
+      return needle !== '' || onlyFixable || kinds.size > 0 || levels.size > 0 ? all.filter((g) => g.findings.length > 0) : all;
+    }
     if (by === 'component') {
       const visibleClean = showClean && !onlyFixable
         ? clean.filter((c) => (!kinds.size || kinds.has(c.kind)) && !levels.size && (!needle || [c.name, ...c.packages].join(' ').toLowerCase().includes(needle)))
@@ -86,7 +126,7 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
       return groupByComponent(shown, visibleClean);
     }
     return by === 'layer' ? groupByLayer(shown) : [];
-  }, [by, shown, clean, showClean, onlyFixable, needle, kinds, levels]);
+  }, [by, origins, inventory.components, shown, clean, showClean, onlyFixable, needle, kinds, levels]);
 
   const toggle = (key: string) => setOpen((keys) => {
     const next = new Set(keys);
@@ -97,6 +137,7 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
   const found = result.findings.length;
   const step = (layer: number): OwnerStep | undefined => owners[layer];
   return (
+    <Origins.Provider value={origins ? { origins, image } : null}>
     <div>
       <div className="notes">
         <p className="muted">
@@ -106,7 +147,9 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
               Checked {plural(result.checked, 'component', 'components')}{inventory.os ? ` of ${inventory.os}` : ''}
               {' '}({plural(inventory.total, 'package', 'packages')}, system and application libraries) against OSV.dev{inventory.ecosystem ? `, system packages as ${inventory.ecosystem}` : ''}.
             </>}
+          {bases.status === 'working' && <span className="lookup"><span className="spinner" /> Looking for base images...</span>}
         </p>
+        {originCounts && found > 0 && <p className="muted">{originSentence(originCounts)}</p>}
         {inventory.components.some(isTomcatComponent) && result.unavailable.length === 0 && <p className="muted">{TOMCAT_LIST_NOTE}</p>}
         {result.findings.length > 0 && !rated && (
           <p className="muted">None of the advisories for these packages carries a severity rating, so the list is not ranked.</p>
@@ -125,7 +168,7 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
             <SearchIcon size={16} />
             <input className="input" type="search" placeholder="Filter by CVE, package or title" aria-label="Filter vulnerabilities" value={text} onChange={(e) => setText(e.target.value)} />
           </div>
-          <SelectMenu ariaLabel="Group by" value={by} options={VIEWS} onChange={(value) => setBy(value as GroupBy)} />
+          <SelectMenu ariaLabel="Group by" value={by} options={origins ? [...VIEWS, IMAGE_VIEW] : VIEWS} onChange={(value) => setBy(value as GroupBy)} />
           <label className="check">
             <input type="checkbox" checked={onlyFixable} onChange={(e) => setOnlyFixable(e.target.checked)} />
             Only with a fix ({fixable.toLocaleString()})
@@ -181,7 +224,9 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
             <span className="muted">
               {by === 'layer'
                 ? `introduced by ${plural(groups.length, 'step', 'steps')}`
-                : `in ${plural(new Set(shown.map((f) => componentKey(f.component))).size, 'component', 'components')}`}
+                : by === 'image'
+                  ? `from ${plural(groups.filter((g) => g.findings.length > 0).length, 'image', 'images')}`
+                  : `in ${plural(new Set(shown.map((f) => componentKey(f.component))).size, 'component', 'components')}`}
             </span>
           )}
         </div>
@@ -189,24 +234,46 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
         {found === 0 && result.checked === 0 && <p className="empty">This says nothing about the image: no package database it supports was found.</p>}
         {found > 0 && shown.length === 0 && <p className="empty">No vulnerabilities match.</p>}
         {by === 'vulnerability' && shown.length > 0 && (
-          <FindingList key={`${needle}|${onlyFixable}`} findings={shown} owners={owners} onOpenLayer={onOpenLayer} show={{ component: true, layer: true }} page={PAGE} rated={rated} />
+          <FindingList key={`${needle}|${onlyFixable}`} findings={shown} owners={owners} onOpenLayer={onOpenLayer} show={{ component: true, layer: true, origin: true }} page={PAGE} rated={rated} />
         )}
         {by !== 'vulnerability' && groups.length > 0 && (
           <ul className="vuln-groups">
             {groups.map((group) => (
               <li key={group.key} className="vuln-group">
-                <GroupHead
-                  group={group}
-                  by={by}
-                  rated={rated}
-                  step={step(group.layer)}
-                  // Searching opens everything, so a match is never hidden in a closed group.
-                  open={(needle !== '' || open.has(group.key)) && group.findings.length > 0}
-                  onToggle={() => toggle(group.key)}
-                  onOpenLayer={onOpenLayer}
-                />
+                {isImageGroup(group)
+                  ? (
+                    <ImageHead
+                      group={group}
+                      image={image}
+                      rated={rated}
+                      open={(needle !== '' || open.has(group.key)) && group.findings.length > 0}
+                      onToggle={() => toggle(group.key)}
+                    />
+                  )
+                  : (
+                    <GroupHead
+                      group={group}
+                      by={by}
+                      rated={rated}
+                      step={step(group.layer)}
+                      // Searching opens everything, so a match is never hidden in a closed group.
+                      open={(needle !== '' || open.has(group.key)) && group.findings.length > 0}
+                      onToggle={() => toggle(group.key)}
+                      onOpenLayer={onOpenLayer}
+                    />
+                  )}
                 {(needle !== '' || open.has(group.key)) && group.findings.length > 0 && (
-                  <FindingList findings={group.findings} owners={owners} onOpenLayer={onOpenLayer} show={{ component: by === 'layer', layer: false }} page={GROUP_PAGE} rated={rated} />
+                  <>
+                    {isImageGroup(group) && <ImageNote origin={group.origin} />}
+                    <FindingList
+                      findings={group.findings}
+                      owners={owners}
+                      onOpenLayer={onOpenLayer}
+                      show={by === 'image' ? { component: true, layer: true, origin: false } : { component: by === 'layer', layer: false, origin: false }}
+                      page={GROUP_PAGE}
+                      rated={rated}
+                    />
+                  </>
                 )}
               </li>
             ))}
@@ -214,6 +281,7 @@ function Results({ owners, scan, onOpenLayer }: { owners: OwnerStep[]; scan: Ext
         )}
       </div>
     </div>
+    </Origins.Provider>
   );
 }
 
@@ -236,6 +304,7 @@ function GroupHead({ group, by, rated, step, open, onToggle, onOpenLayer }: {
   onOpenLayer: (index: number) => void;
 }) {
   const { component, findings, fixable, upgradeTo } = group;
+  const known = useContext(Origins);
   const inner = by === 'component' && component
     ? (
       <>
@@ -268,7 +337,8 @@ function GroupHead({ group, by, rated, step, open, onToggle, onOpenLayer }: {
             {findings.length > 0 && <SeverityLabel level={group.worst} title={group.worst ? `The worst of them is ${SEVERITY_LABEL[group.worst].toLowerCase()}` : 'None of them is rated'} />}
           </span>
         )}
-        {by === 'component' && step && <span className="side-layer">introduced in <LayerLink step={step} onOpen={() => onOpenLayer(group.layer)} /></span>}
+        {by === 'component' && step && <span className="side-layer">introduced in <LayerLink step={step} onOpen={() => onOpenLayer(group.layer)} />{known && <Origin layer={group.layer} />}</span>}
+        {by === 'layer' && known && <span className="side-origin"><Origin layer={group.layer} /></span>}
         <span className="side-count">
           {findings.length > 0
             ? <span className="label label-danger">{plural(findings.length, 'vulnerability', 'vulnerabilities')}{by === 'layer' ? ` in ${plural(group.components, 'component', 'components')}` : ''}</span>
@@ -289,6 +359,64 @@ function GroupHead({ group, by, rated, step, open, onToggle, onOpenLayer }: {
   );
 }
 
+const isImageGroup = (group: FindingGroup): group is ImageGroup => 'origin' in group;
+
+// The head of one image of the chain in the image view: its name, what it brings and whether it has a fix.
+export function ImageHead({ group, image, rated, open, onToggle }: { group: ImageGroup; image: ImageRef; rated: boolean; open: boolean; onToggle: () => void }) {
+  const { origin, findings, fixable, checked } = group;
+  const name = originName(origin, image);
+  const inner = (
+    <>
+      <PackageIcon size={16} />
+      <code className="name" title={name}>{name}</code>
+      <span className={`label ${origin.base ? 'label-accent' : ''}`}>{origin.base ? 'base image' : 'this image'}</span>
+      <span className="muted side-checked">{plural(checked, 'component', 'components')} checked</span>
+    </>
+  );
+  return (
+    <div className="group-head">
+      {findings.length > 0
+        ? (
+          <button type="button" className="group-toggle is-image" aria-expanded={open} onClick={onToggle}>
+            <ChevronRightIcon className="chev" />
+            {inner}
+          </button>
+        )
+        : <div className="group-toggle is-static is-image">{inner}</div>}
+      <div className="group-side by-image">
+        {rated && (
+          <span className="side-sev">
+            {findings.length > 0 && <SeverityLabel level={group.worst} title={group.worst ? `The worst of them is ${SEVERITY_LABEL[group.worst].toLowerCase()}` : 'None of them is rated'} />}
+          </span>
+        )}
+        <span className="side-count">
+          {findings.length > 0
+            ? <span className="label label-danger">{plural(findings.length, 'vulnerability', 'vulnerabilities')}</span>
+            : checked === 0
+              ? <span className="label" title="None of the layers of this image holds a package database cargopeek reads">Nothing to check</span>
+              : <span className="label">No known vulnerabilities</span>}
+        </span>
+        <span className="side-fix">
+          {findings.length > 0 && (fixable > 0
+            ? <span className="label label-success" title="A newer version of the package that fixes it is known">{fixable === findings.length ? 'All have a fix' : `${fixable} of ${findings.length} have a fix`}</span>
+            : <span className="label label-attention">No fix available</span>)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// What to do about the findings of an image: that is the point of knowing where they come from.
+export function ImageNote({ origin }: { origin: BaseGroup }) {
+  return (
+    <p className="muted group-note">
+      {origin.base
+        ? <>These come with the base image, not from your Dockerfile. Rebuild on a newer version of it (for example with <code>docker build --pull</code>) to get the fixes its maintainers publish. What has no fix has to wait for them.</>
+        : <>These come from the steps of this image, or from a base image cargopeek does not know. Change them in your Dockerfile: install the version that has the fix.</>}
+    </p>
+  );
+}
+
 const packageList = (packages: string[]): string => `(${packages.slice(0, 2).join(', ')}${packages.length > 2 ? `, +${packages.length - 2}` : ''})`;
 
 function FindingList({ findings, owners, show, page, rated, onOpenLayer }: {
@@ -296,7 +424,7 @@ function FindingList({ findings, owners, show, page, rated, onOpenLayer }: {
   owners: OwnerStep[];
   rated: boolean;
   // What a row leaves out because the page already says it.
-  show: { component: boolean; layer: boolean };
+  show: RowParts;
   page: number;
   onOpenLayer: (index: number) => void;
 }) {
@@ -321,7 +449,14 @@ function FindingList({ findings, owners, show, page, rated, onOpenLayer }: {
   );
 }
 
-function Row({ finding, step, show, rated, onOpenLayer }: { finding: Finding; step: OwnerStep | undefined; show: { component: boolean; layer: boolean }; rated: boolean; onOpenLayer: (index: number) => void }) {
+interface RowParts {
+  component: boolean;
+  layer: boolean;
+  // The label of the image it comes from, next to the step.
+  origin: boolean;
+}
+
+function Row({ finding, step, show, rated, onOpenLayer }: { finding: Finding; step: OwnerStep | undefined; show: RowParts; rated: boolean; onOpenLayer: (index: number) => void }) {
   const { component, fixedIn } = finding;
   return (
     <div className="vuln-row">
@@ -341,7 +476,13 @@ function Row({ finding, step, show, rated, onOpenLayer }: { finding: Finding; st
                 {component.packages.length > 0 && <span className="muted where-extra" title={component.packages.join(', ')}>{packageList(component.packages)}</span>}
               </span>
             )}
-            {show.layer && step && <span className="where-step"><span className="where-verb">introduced in</span><LayerLink step={step} onOpen={() => onOpenLayer(component.layer)} /></span>}
+            {show.layer && step && (
+              <span className="where-step">
+                <span className="where-verb">introduced in</span>
+                <LayerLink step={step} onOpen={() => onOpenLayer(component.layer)} />
+                {show.origin && <Origin layer={component.layer} />}
+              </span>
+            )}
           </div>
         )}
       </div>

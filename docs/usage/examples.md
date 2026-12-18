@@ -63,6 +63,17 @@ See [Compare tags](compare-tags.md).
 3. Change **Group by** to **Step** to see which build step brought a vulnerable
    package in. That is the step to change, or the base image to update.
 
+## Will rebuilding the image fix its vulnerabilities?
+
+1. Open [Vulnerabilities](vulnerabilities.md). The line above the list says how many
+   come from a base image and how many from the image's own steps, and how many of
+   the base image ones have a fix.
+2. Change **Group by** to **Image**. Each base image is listed with its count. Those
+   are fixed by rebuilding on a newer version of the base image, for example with
+   `docker build --pull`, as long as the fix exists.
+3. The last entry, **this image**, is what your own steps installed. Those you fix
+   in your Dockerfile.
+
 ## What does this image run as?
 
 Open [Config](config.md), or look at the **Config** card of the Overview. **User**

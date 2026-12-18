@@ -801,9 +801,17 @@ dl { margin: 0; }
 .group-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .group-toggle .name { font-weight: 600; }
 .group-toggle .args { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The head of an image: a name, its label and what was checked, which may go to a second line on a narrow screen. */
+.group-toggle.is-image { flex-wrap: wrap; gap: 2px 8px; }
+.group-toggle.is-image .name { min-width: 0; overflow-wrap: anywhere; }
+.group-toggle.is-image .chev, .group-toggle.is-image .label { flex: none; }
+.side-layer .label { flex: none; }
 .group-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; margin-left: auto; }
 .side-layer { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--fgColor-muted); font-size: 12px; white-space: nowrap; }
-.side-sev, .side-count, .side-fix { display: inline-flex; align-items: center; }
+.side-sev, .side-count, .side-fix, .side-origin { display: inline-flex; align-items: center; }
+.side-checked { font-size: 12px; white-space: nowrap; }
+/* What to do about the findings of an image: under its head, in line with the rows. */
+.vuln-group .group-note { margin: 0; padding: 8px 16px 8px 40px; border-top: 1px solid var(--borderColor-muted); font-size: 12px; }
 .vuln-group .vuln-list { border-top: 1px solid var(--borderColor-muted); }
 .vuln-group .vuln-row { padding-left: 40px; }
 .vuln-group .list-foot { padding-left: 40px; }
@@ -846,6 +854,9 @@ dl { margin: 0; }
   .group-side.by-component .side-count { width: 140px; }
   .group-side.by-component .side-fix { width: 190px; }
   .group-side.by-layer .side-count { width: 220px; justify-content: flex-end; }
+  .group-side.by-layer .side-origin { width: 84px; }
+  .group-side.by-image .side-count { width: 190px; justify-content: flex-end; }
+  .group-side.by-image .side-fix { width: 150px; }
 }
 
 /* Small screens */
@@ -873,7 +884,7 @@ dl { margin: 0; }
   .vuln-side { align-items: flex-start; }
   .vuln-links { justify-content: flex-start; }
   .group-side { justify-content: flex-start; margin-left: 0; }
-  .vuln-group .vuln-row, .vuln-group .list-foot { padding-left: 16px; }
+  .vuln-group .vuln-row, .vuln-group .list-foot, .vuln-group .group-note { padding-left: 16px; }
   .layer-link code, .step-ref code { max-width: 160px; }
   .where { grid-template-columns: minmax(0, 1fr); }
   .where-step { grid-column: 1; }

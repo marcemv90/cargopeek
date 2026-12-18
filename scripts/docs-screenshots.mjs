@@ -199,10 +199,27 @@ for (const scheme of (process.env.SCHEMES || 'light,dark').split(",")) {
     await page.goto(image(VULN_REF));
     await tab('Vulnerabilities');
     await page.waitForSelector('#panel-vulnerabilities .chips', { timeout: 240000 });
+    // The spinner stays while the scan runs and while the base images are looked up.
     await page.waitForFunction(() => !document.querySelector('#panel-vulnerabilities .spinner'), null, { timeout: 240000 });
     await calm();
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot('vulnerabilities');
+  });
+
+  // The same findings by the image they come from: the base images, then this one.
+  await section('vulnerabilities-image', async () => {
+    await tall(900);
+    await page.goto(image(VULN_REF));
+    await tab('Vulnerabilities');
+    await page.waitForSelector('#panel-vulnerabilities .chips', { timeout: 240000 });
+    await page.waitForFunction(() => !document.querySelector('#panel-vulnerabilities .spinner'), null, { timeout: 240000 });
+    await page.locator('#panel-vulnerabilities').getByRole('button', { name: 'Group by' }).click();
+    await page.getByRole('option', { name: 'Image' }).click();
+    // Open the last group, the image itself: its note says what to change.
+    await page.locator('#panel-vulnerabilities .group-toggle').last().click();
+    await calm();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await shot('vulnerabilities-image');
   });
 
   // The Secrets tab needs an image that has some. Public images rarely do, so it

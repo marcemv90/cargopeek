@@ -1,12 +1,14 @@
 // The findings of a scan seen by component or by layer. Pure, so the tab and
 // the tests share it.
+import { groupOfLayer } from './bases';
+import type { BaseGroup } from './bases';
 import type { Finding } from './findings';
 import type { Component } from './inventory';
 import { countSeverities, rank, SEVERITIES } from './severity';
 import type { Severity, SeverityCounts } from './severity';
 import { compareVersions } from './versions';
 
-export type GroupBy = 'vulnerability' | 'component' | 'layer';
+export type GroupBy = 'vulnerability' | 'component' | 'layer' | 'image';
 
 export interface FindingGroup {
   key: string;
@@ -74,4 +76,55 @@ export function groupByLayer(findings: Finding[]): FindingGroup[] {
 export function componentsWithoutFindings(components: Component[], findings: Finding[]): Component[] {
   const affected = new Set(findings.map((f) => componentKey(f.component)));
   return components.filter((c) => !affected.has(componentKey(c)));
+}
+
+// Which image of the chain a layer comes from, by position. The groups cover every layer,
+// but a layer outside them is counted with the last one (this image), never lost.
+const originIndex = (origins: readonly BaseGroup[], layer: number): number => {
+  const i = groupOfLayer(origins, layer);
+  return i === -1 ? origins.length - 1 : i;
+};
+
+// The image a layer comes from: a known base image, or this image itself (`base` null).
+export const originOf = (origins: readonly BaseGroup[], layer: number): BaseGroup => origins[originIndex(origins, layer)];
+
+// A group of the image view: what one image of the chain (a base image, or this one)
+// brings in. It is there with no findings too, so a clean base image is seen as clean.
+export interface ImageGroup extends FindingGroup {
+  origin: BaseGroup;
+  // Components in this image's layers that the scan could check: with none, "no
+  // vulnerabilities" would say nothing.
+  checked: number;
+}
+
+// One group per image of the chain, in build order (the base first, this image last).
+// `components` are all the components of the scan, to tell a clean image from an empty one.
+export function groupByImage(findings: readonly Finding[], origins: readonly BaseGroup[], components: readonly Component[]): ImageGroup[] {
+  return origins.map((origin, i) => ({
+    ...describe(`image:${origin.from}`, null, origin.from, findings.filter((f) => originIndex(origins, f.component.layer) === i)),
+    origin,
+    checked: components.filter((c) => originIndex(origins, c.layer) === i).length,
+  }));
+}
+
+export interface OriginCounts {
+  // Findings that come from a base image, and how many of those have a known fix.
+  base: number;
+  baseFixable: number;
+  // Findings that come from this image's own steps.
+  own: number;
+}
+
+export function countByOrigin(findings: readonly Finding[], origins: readonly BaseGroup[]): OriginCounts {
+  const out: OriginCounts = { base: 0, baseFixable: 0, own: 0 };
+  if (!origins.length) return out;
+  for (const f of findings) {
+    if (originOf(origins, f.component.layer).base === null) {
+      out.own += 1;
+    } else {
+      out.base += 1;
+      if (f.fixedIn !== null) out.baseFixable += 1;
+    }
+  }
+  return out;
 }
