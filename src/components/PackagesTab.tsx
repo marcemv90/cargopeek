@@ -54,7 +54,7 @@ const KINDS: PackageKind[] = ['deb', 'apk', 'rpm', 'pypi', 'npm', 'maven', 'go',
 const SORTS: MenuOption[] = [
   { value: 'name', label: 'Name', buttonLabel: <span><span className="muted">Sort:</span> Name</span> },
   { value: 'size', label: 'Largest first', buttonLabel: <span><span className="muted">Sort:</span> Largest first</span> },
-  { value: 'layer', label: 'Layer', buttonLabel: <span><span className="muted">Sort:</span> Layer</span> },
+  { value: 'layer', label: 'Step', buttonLabel: <span><span className="muted">Sort:</span> Step</span> },
 ];
 
 const searchable = (p: InstalledPackage): string => [p.name, p.source, p.license, p.arch, p.path].filter(Boolean).join(' ').toLowerCase();
@@ -89,7 +89,7 @@ function Report({ image, digest, platform, owners, list, onOpenLayer }: Omit<Pro
   const totalSize = useMemo(() => shown.reduce((sum, p) => sum + (p.size ?? 0), 0), [shown]);
 
   const layerMenu = useMemo(
-    () => layerOptions(owners, [{ value: 'all', label: 'All layers', buttonLabel: <span><span className="muted">Layer:</span> All</span> }]),
+    () => layerOptions(owners, [{ value: 'all', label: 'All steps', buttonLabel: <span><span className="muted">Step:</span> All</span> }]),
     [owners],
   );
   const toggleKind = (kind: PackageKind) => setKinds((current) => {
@@ -118,7 +118,7 @@ function Report({ image, digest, platform, owners, list, onOpenLayer }: Omit<Pro
             <SearchIcon size={16} />
             <input className="input" type="search" placeholder="Filter by name, license or file" aria-label="Filter packages" value={text} onChange={(e) => setText(e.target.value)} />
           </div>
-          <SelectMenu ariaLabel="Layer" value={layer} options={layerMenu} searchable={owners.length > 8} onChange={setLayer} />
+          <SelectMenu ariaLabel="Step" value={layer} options={layerMenu} searchable={owners.length > 8} onChange={setLayer} />
           <SelectMenu ariaLabel="Sort" value={sort} options={SORTS} onChange={setSort} />
         </div>
       )}
@@ -176,7 +176,7 @@ function Table({ packages, owners, onOpenLayer }: { packages: readonly Installed
               <th>Type</th>
               <th className="num">Size</th>
               <th>License</th>
-              <th>Layer</th>
+              <th>Step</th>
             </tr>
           </thead>
           <tbody>

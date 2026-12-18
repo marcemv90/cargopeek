@@ -9,7 +9,7 @@
 // The widths come from two hidden copies of the row (one in each of the first two
 // forms), so a counter that grows or a window that is resized picks the form again.
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { SelectMenu } from './SelectMenu';
 
 export interface TabItem {
@@ -66,6 +66,19 @@ export function TabBar({ tabs, value, onChange, ariaLabel }: Props) {
     return () => observer.disconnect();
   }, []);
 
+  // Arrow keys, Home and End move the focus along the row, as in any set of tabs; Enter or
+  // Space opens the one in focus. Opening on arrival would put every tab it passes into the
+  // browser history.
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+    const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0) return;
+    e.preventDefault();
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : (at + (e.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[to].focus();
+  };
+
   // The tab in view always has room for its name, so the compact copy is measured
   // with the longest one.
   const longest = tabs.reduce((best, tab) => (tab.label.length > best.length ? tab.label : best), '');
@@ -89,7 +102,7 @@ export function TabBar({ tabs, value, onChange, ariaLabel }: Props) {
           })}
         />
       ) : (
-        <div className={`tabs${mode === 'compact' ? ' is-compact' : ''}`} role="tablist" aria-label={ariaLabel}>
+        <div className={`tabs${mode === 'compact' ? ' is-compact' : ''}`} role="tablist" aria-label={ariaLabel} onKeyDown={move}>
           {tabs.map((tab) => {
             const selected = tab.id === value;
             return (
@@ -99,6 +112,7 @@ export function TabBar({ tabs, value, onChange, ariaLabel }: Props) {
                 id={`tab-${tab.id}`}
                 aria-selected={selected}
                 aria-controls={`panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
                 className="tab"
                 title={mode === 'compact' && !selected ? tab.label : undefined}
                 onClick={() => onChange(tab.id)}

@@ -90,6 +90,10 @@ layer that wrote it, on demand.
 - The content is shown as text only. It is never interpreted as HTML.
 - Files larger than **1 MB** are not previewed.
 - Files that contain null bytes are reported as **Binary file**.
+- The copy and save buttons in the header copy the whole text of the file or save
+  it as a file named after the last part of its path (with only letters, digits,
+  dots, dashes and underscores). The text is saved as plain text, never with a type
+  the image chose.
 - **History** in the header opens the [History tab](history.md) on that path,
   to see every layer that changes it.
 - Click outside the window, press **Esc** or use the cross to close it.

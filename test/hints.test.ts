@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { Hints } from '../src/components/TagSections';
+import { EnvSection, Hints } from '../src/components/TagSections';
 import { buildHints, diffConfig, diffEnv } from '../src/lib/tagdiff';
 import type { Hint } from '../src/lib/tagdiff';
 
@@ -42,5 +42,20 @@ describe('the hints of the tag comparison', () => {
     const hint: Hint = { severity: 'warning', section: 'files', title: '/entrypoint.sh changed', path: 'entrypoint.sh' };
     expect(draw([hint], () => {})).toContain('View changes');
     expect(draw([hint])).not.toContain('View changes');
+  });
+});
+
+describe('the environment table of the tag comparison', () => {
+  const token = ['gh', 'p_', 'aB3xK9mQ2zL7pR5tW8vC1nD4fG6hJ0sYaB3x'].join('');
+  const table = (before: string[], after: string[]) => renderToStaticMarkup(createElement(EnvSection, { env: diffEnv(before, after), same: 0 }));
+
+  it('hides the value of a variable whose name says it is a secret until asked', () => {
+    const html = table([`API_TOKEN=${token}`, 'MODE=dev'], [`API_TOKEN=${token}x`, 'MODE=prod']);
+    expect(html).not.toContain(token);
+    expect(html).toContain('********');
+    expect(html).toContain('Show the value of API_TOKEN');
+    // A value that is not a secret is shown, and has no button.
+    expect(html).toContain('prod');
+    expect(html).not.toContain('Show the value of MODE');
   });
 });

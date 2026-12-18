@@ -7,6 +7,7 @@ import { envAt, listDelta } from '../lib/env';
 import type { EnvEvent, EnvVar } from '../lib/env';
 import type { Finding } from '../lib/secrets';
 import { CopyButton } from './ui/CopyButton';
+import { CONCEALED, RevealButton } from './ui/RevealButton';
 import { SelectMenu } from './ui/SelectMenu';
 import type { MenuOption } from './ui/SelectMenu';
 
@@ -23,6 +24,8 @@ export function EnvTab({ vars, secrets }: Props) {
   // A step number as text, or END for the finished image.
   const [at, setAt] = useState(END);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  // Variables whose value the user chose to see.
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
 
   // The steps that set something. Nothing else changes the environment.
   const stops = useMemo(() => {
@@ -59,6 +62,12 @@ export function EnvTab({ vars, secrets }: Props) {
     setOpen(next);
   };
 
+  const reveal = (name: string) => {
+    const next = new Set(revealed);
+    if (!next.delete(name)) next.add(name);
+    setRevealed(next);
+  };
+
   if (!vars.length) return <div className="box"><p className="empty">This image sets no environment variables.</p></div>;
 
   const changed = vars.filter((v) => v.events.length > 1).length;
@@ -85,6 +94,8 @@ export function EnvTab({ vars, secrets }: Props) {
             {rows.map((r) => {
               const isOpen = open.has(r.name);
               const events = r.variable.events.filter((e) => step === null || (e.step ?? 0) <= step);
+              const secret = flagged.has(`${r.name}|${r.step ?? ''}`);
+              const hidden = secret && !revealed.has(r.name);
               return (
                 <li key={r.name} className={`env-item${step !== null && r.step === step ? ' is-here' : ''}`}>
                   <div className="env-head">
@@ -92,9 +103,9 @@ export function EnvTab({ vars, secrets }: Props) {
                       <ChevronRightIcon className="chev" />
                       <span className="env-name">{r.name}</span>
                     </button>
-                    <code className="env-value">{r.value || <span className="muted">(empty)</span>}</code>
+                    <code className="env-value">{hidden ? CONCEALED : r.value || <span className="muted">(empty)</span>}</code>
                     <span className="env-side">
-                      {flagged.has(`${r.name}|${r.step ?? ''}`) && (
+                      {secret && (
                         <span className="label label-attention" title="The Secrets tab reports this value. Anyone who can pull the image can read it.">
                           <KeyIcon size={12} /> possible secret
                         </span>
@@ -103,10 +114,11 @@ export function EnvTab({ vars, secrets }: Props) {
                       {r.step === null
                         ? <span className="label" title="No ENV step sets it: it comes from the base image or the builder.">default</span>
                         : <span className="env-step" title={`The value comes from step ${r.step}`}>step <span className="badge">{r.step}</span></span>}
+                      {secret && <RevealButton shown={!hidden} name={r.name} onToggle={() => reveal(r.name)} />}
                       <CopyButton text={`${r.name}=${r.value}`} label={`Copy ${r.name}`} />
                     </span>
                   </div>
-                  {isOpen && <Events events={events} />}
+                  {isOpen && <Events events={events} conceal={(e) => !revealed.has(r.name) && flagged.has(`${r.name}|${e.step ?? ''}`)} />}
                 </li>
               );
             })}
@@ -117,7 +129,7 @@ export function EnvTab({ vars, secrets }: Props) {
   );
 }
 
-function Events({ events }: { events: EnvEvent[] }) {
+function Events({ events, conceal }: { events: EnvEvent[]; conceal: (event: EnvEvent) => boolean }) {
   return (
     <ol className="env-events">
       {events.map((e, i) => {
@@ -127,8 +139,8 @@ function Events({ events }: { events: EnvEvent[] }) {
             {e.step === null ? <span className="label">default</span> : <span className="badge">{e.step}</span>}
             <span className={`change ${e.kind}`}>{e.kind}</span>
             <div className="env-event-body">
-              <code>{e.value || '(empty)'}</code>
-              {delta && (
+              <code>{conceal(e) ? CONCEALED : e.value || '(empty)'}</code>
+              {delta && !conceal(e) && (
                 <ul className="env-delta">
                   {delta.added.map((entry) => <li key={`+${entry}`} className="text-success"><code>{`+ ${entry}`}</code></li>)}
                   {delta.removed.map((entry) => <li key={`-${entry}`} className="text-danger"><code>{`- ${entry}`}</code></li>)}

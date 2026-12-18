@@ -25,6 +25,11 @@ Each row is one variable, sorted by name:
 Type in **Find a variable** to filter by name or value. The copy button on a row
 copies `NAME=value`.
 
+A variable marked `possible secret` shows `********` instead of its value, in the
+list and in its history, until you press the eye button on its row. Copying it
+copies the real value. This is the same masking the [Secrets tab](secrets.md) uses,
+so a screen that is shared by chance does not carry a token.
+
 !!! warning "Values are shown in full"
     Anything set with `ENV` is part of the image and visible to everybody who can
     pull it, in every layer, even if a later step overrides it. cargopeek only

@@ -14,7 +14,9 @@ applications, with the version that fixes each one. What comes next:
   database is not read yet), the group of Java libraries that only a file name
   identifies (Gradle and Ant builds) when it is not a well-known one, Rust
   binaries.
-- **Severity,** and **filters** by severity and by package type.
+- **Severity.** Each OSV record can carry a CVSS vector, and GitHub advisories a
+  plain level. Showing it, sorting by it and filtering by it is the most asked-for
+  missing piece of the tab (the filter by package type is done).
 - **Resolved vulnerabilities.** The tab already shows the layer that introduces
   each vulnerability. Marking one as resolved when a later layer upgrades or
   removes the package is still to do.
@@ -43,6 +45,40 @@ and the text files of every layer. What comes next:
   more tags.
 - **Wasted space:** files that a later layer rewrites or deletes but that still
   weigh in the image.
+
+## An overview of the image
+
+The image page opens on the Layers tab. The [tag comparison](usage/compare-tags.md)
+opens on an overview instead: what to check, and a card per tab. An image deserves
+the same: how big it is, how many packages and how many of them are vulnerable
+(by severity once that exists), the secrets found, and the things that are worth a
+look in the config (it runs as root, it has no healthcheck, the tag is `latest`,
+a package cache was left in a layer), each card opening its tab.
+
+## More ways to take the result away
+
+- **A report of one image** (Markdown, and JSON for tools) with the same sections the
+  comparison already writes for two tags: the image, its packages, its vulnerabilities
+  and its secrets. The [SBOM](usage/packages.md) is the first piece of it.
+- **Search the contents of the files** of the image for a text (a host name, a
+  password, a version), as `grep -r` would. The files are read already when the
+  layers are; the work is the index and keeping it fast on large layers.
+
+## Tags
+
+The Tags tab lists names only, because that is all the registry API gives. Docker
+Hub has its own API with the date each tag was pushed, its digest and the size per
+platform; using it there (and only there) would let the tab sort by date, which is
+what people look for when they choose a tag.
+
+## Private registries
+
+cargopeek reads what a registry serves to anyone. A company that runs it on its own
+network usually has a registry that asks for a login. An operator could give the
+gateway credentials for the registries it trusts (in its environment, never in the
+page), so that the people of that company open images that are private to them
+without a login of their own. It changes the trust model of the gateway, so it
+needs its own design and tests before it is built.
 
 ## Local images
 

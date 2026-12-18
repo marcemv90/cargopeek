@@ -139,7 +139,7 @@ one kind of package.
 | --- | --- | --- |
 | **Vulnerability** | CVE and component | The whole image at a glance, newest CVE first. |
 | **Component** | Component with vulnerabilities | How exposed is this package, and what single upgrade settles it. |
-| **Layer** | Layer that introduces a vulnerable component | Which build step to change. |
+| **Step** | Step whose layer introduces a vulnerable component | Which build step to change. |
 
 In the **Component** view, the most affected components come first. Each shows
 how many vulnerabilities it has and, when fixes exist, **Upgrade to X fixes all**
@@ -148,7 +148,7 @@ lower ones. Click a component to list its CVEs. Tick **Components without
 vulnerabilities** to include the ones that came out clean, so a package you look
 for is there either way.
 
-In the **Layer** view, layers are in build order, with their instruction and a
+In the **Step** view, steps are in build order, with their instruction and a
 **Browse files** button. Click a layer to list the vulnerabilities it brings in
 and the component each belongs to.
 

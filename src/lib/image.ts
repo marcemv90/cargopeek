@@ -116,3 +116,51 @@ export function formatSize(bytes: number): string {
   do { value /= 1000; i++; } while (value >= 1000 && i < units.length - 1);
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[i]}`;
 }
+
+// A duration the registry stores in nanoseconds, as a person writes it: 30s, 1m30s, 500ms.
+export function formatNanoseconds(ns: number): string {
+  const ms = Math.round(ns / 1e6);
+  if (ms < 1000) return `${ms}ms`;
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes < 60) return rest ? `${minutes}m${rest}s` : `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 ? `${hours}h${minutes % 60}m` : `${hours}h`;
+}
+
+// The healthcheck as the command it runs and the timing around it, or null when the image has none.
+export function describeHealthcheck(check: ContainerConfig['Healthcheck']): { command: string; timing: string } | null {
+  const test = check?.Test;
+  if (!check || !test?.length) return null;
+  if (test[0] === 'NONE') return { command: 'Disabled', timing: '' };
+  // CMD-SHELL is the shell form, CMD an exec form with the words apart.
+  const command = test[0] === 'CMD-SHELL' || test[0] === 'CMD' ? test.slice(1).join(' ') : test.join(' ');
+  const timing = [
+    check.Interval ? `every ${formatNanoseconds(check.Interval)}` : '',
+    check.Timeout ? `timeout ${formatNanoseconds(check.Timeout)}` : '',
+    check.StartPeriod ? `start period ${formatNanoseconds(check.StartPeriod)}` : '',
+    check.StartInterval ? `start interval ${formatNanoseconds(check.StartInterval)}` : '',
+    check.Retries ? `${check.Retries} ${check.Retries === 1 ? 'retry' : 'retries'}` : '',
+  ].filter(Boolean).join(', ');
+  return { command, timing };
+}
+
+// How much bigger or smaller the second image is than the first, in what a person asks:
+// the difference, the two sizes and the percentage. Compressed sizes, the download.
+export interface SizeChange {
+  text: string;
+  detail: string;
+  tone: 'neutral' | 'attention' | 'success';
+}
+
+export function sizeChange(before: number, after: number): SizeChange {
+  const delta = after - before;
+  const percent = before > 0 ? Math.round((delta / before) * 100) : null;
+  const detail = `${formatSize(before)} to ${formatSize(after)}${percent === null || percent === 0 ? '' : ` (${percent > 0 ? '+' : ''}${percent}%)`}, compressed`;
+  if (delta === 0) return { text: 'Same size', detail, tone: 'neutral' };
+  const text = `${delta > 0 ? '+' : '-'}${formatSize(Math.abs(delta))}`;
+  // A tenth more is worth a look; less is, on the whole, good news.
+  return { text, detail, tone: delta < 0 ? 'success' : percent !== null && percent >= 10 ? 'attention' : 'neutral' };
+}

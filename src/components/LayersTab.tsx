@@ -7,6 +7,7 @@ import { assignSteps, baseName } from '../lib/bases';
 import type { BaseGroup } from '../lib/bases';
 import { accountsOf } from '../lib/fs';
 import { plural } from '../lib/plural';
+import { DOCKERFILE_NAME, toDockerfile } from '../lib/dockerfile';
 import { formatSize } from '../lib/image';
 import type { Step } from '../lib/image';
 import type { LayerState, LayerStore } from '../lib/layer-store';
@@ -16,6 +17,7 @@ import { summarizeLayer } from '../lib/summary';
 import { imageLink } from '../links';
 import { opKind } from './op';
 import { CopyButton } from './ui/CopyButton';
+import { CopyTextButton } from './ui/CopyTextButton';
 import { ProgressBar } from './ui/ProgressBar';
 
 // Layers up to this size are analyzed as soon as they are opened. Bigger ones
@@ -83,6 +85,7 @@ export function LayersTab({ steps, store, states, bases, image, onOpenLayer }: P
           {' '}Open one to see what it adds to the filesystem.
           {bases.status === 'working' && <span className="lookup"><span className="spinner" /> Looking for base images...</span>}
         </p>
+        <CopyTextButton label="Copy as Dockerfile" text={() => toDockerfile(steps, formatRef(image))} fileName={DOCKERFILE_NAME} fileType="text/plain" size="md" />
         {pending.length > 0 && (
           <button className="btn" disabled={!store} title="Downloads every layer that is still pending and reads it in your browser. Nothing is uploaded." onClick={() => store?.loadAll()}>
             Read all layers ({formatSize(pendingBytes)})
