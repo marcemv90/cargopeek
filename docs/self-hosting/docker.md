@@ -11,7 +11,8 @@ ghcr.io/marcemv90/cargopeek
 | Tag | Follows |
 | --- | --- |
 | `latest` | The `main` branch. |
-| `1.2.3`, `1.2`, `1` | Releases tagged `v1.2.3` in the repository. |
+| `1.2.3` | One release, tagged `v1.2.3` in the repository. Pre-releases (`1.3.0-rc.1`) have only this form. |
+| `1.2`, `1` | The latest release of that minor or major version. A 0.x release has `0.2` and no `0`. |
 | `sha-<commit>` | One exact commit. |
 
 Each tag is a multi-architecture image for `linux/amd64` and `linux/arm64`, and

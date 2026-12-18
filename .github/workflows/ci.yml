@@ -4,12 +4,16 @@ on:
   pull_request:
   push:
     branches: [main]
+  # release.yml runs it on the commit it is about to publish.
+  workflow_call:
 
 permissions:
   contents: read
 
+# The workflow name is the caller's when release.yml calls this file, so a release
+# never cancels, or is cancelled by, the CI of a push to the same branch.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

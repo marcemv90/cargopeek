@@ -79,9 +79,10 @@ what those accounts can read, so read the
 [self-hosting guide](https://marcemv90.github.io/cargopeek/self-hosting/) and
 its security page before exposing an instance beyond your own network.
 
-The image is published to `ghcr.io/marcemv90/cargopeek` by the `docker.yml`
-workflow: `latest` follows `main`, and a `v1.2.3` tag publishes `1.2.3`, `1.2`
-and `1`, for `linux/amd64` and `linux/arm64`.
+The image is published to `ghcr.io/marcemv90/cargopeek` for `linux/amd64` and
+`linux/arm64`: `latest` follows `main` (`docker.yml`), and a release made with the
+`release.yml` workflow publishes `1.2.3`, `1.2` and `1` (a 0.x release has no `0`),
+creates the git tag and writes the release notes.
 
 ## Run locally
 
