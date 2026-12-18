@@ -113,6 +113,23 @@ Note: the Vercel Hobby plan is for non-commercial use only, with limited
 monthly transfer. Consider adding a rate limit rule for `/api/registry` in the
 Vercel firewall. A company that wants to run it should self-host instead.
 
+## License
+
+cargopeek is source-available under the
+[Functional Source License, Version 1.1, ALv2 Future License](LICENSE)
+(`FSL-1.1-ALv2`). In plain words:
+
+- You may read, run, copy and change it, and use it for any purpose except a
+  competing one. That includes running it on your company network for your own
+  people, using it at work, teaching and research.
+- A competing use is offering cargopeek, or something that does substantially
+  the same, to other people as a commercial product or service.
+- Each version also becomes available under the Apache License 2.0 two years
+  after it was published.
+
+This is a summary. The text of the [license](LICENSE) is what counts. More in the
+[documentation](https://marcemv90.github.io/cargopeek/license/).
+
 ## Documentation
 
 The documentation is built with MkDocs Material from `docs/` and published to

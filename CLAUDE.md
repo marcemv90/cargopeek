@@ -18,6 +18,19 @@ No emojis.
 - Self-hosting matters: private companies with registries on an internal
   network run the Docker image next to them. Keep the image free of runtime
   dependencies and of state.
+- License: FSL-1.1-ALv2 (Functional Source License, `LICENSE`, 2026, the owner as
+  licensor; plain-words page `docs/license.md`, summary in the README). Anyone may
+  run and change it for any purpose except a competing commercial service, and
+  each version becomes Apache 2.0 after two years. Chosen so that companies can
+  self-host while the owner keeps the option of a paid hosted service. It is
+  source-available, not open source: do not call it open source in the docs or the
+  UI. What ships must be permissive (MIT, BSD, ISC, Apache-2.0): no GPL, AGPL or LGPL
+  dependency (the dev-only `lightningcss` is MPL-2.0 and is not shipped). The image
+  copies `LICENSE` and labels `org.opencontainers.image.licenses`, because the terms
+  ask for a copy when the software is passed on. Do not change the license or add a
+  file under another one without the owner's agreement, and ask for a CLA or a DCO
+  before taking a pull request from someone else: without one the owner cannot
+  relicense their code later.
 - Why not Next.js: nothing here benefits from server rendering, and its inline
   scripts would force a nonce-based CSP (middleware, every page rendered on
   demand). Vite emits static files with external scripts, so the strict CSP
@@ -920,7 +933,8 @@ Self-hosting, Docker, CI/CD and docs were added after that (branch of PR #3):
   Kubernetes and reverse proxy examples in the docs, and the trusted-host
   policy against a real private registry (Harbor, Nexus, Artifactory, GitLab).
 - One-time setup by the owner: Pages source "GitHub Actions", and make the GHCR
-  package public. There is no LICENSE file yet.
+  package public. The license (FSL-1.1-ALv2) was added after the twentieth slice, see
+  Constraints.
 
 Vulnerabilities tab (v0.2, first slice, branch after PR #3):
 - What it does: explicit "Scan" button, reads every layer, builds the package
