@@ -2,4 +2,4 @@
 # updates. Material for MkDocs is in maintenance mode: it still gets fixes,
 # but not new features.
 mkdocs==1.6.1
-mkdocs-material==9.8.2
+mkdocs-material==9.8.3
