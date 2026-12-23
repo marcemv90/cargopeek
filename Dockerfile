@@ -8,14 +8,14 @@
 
 # The build produces plain JavaScript and CSS, so it runs once on the build
 # machine's own architecture even when the image is built for several.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY . .
 RUN npm run build && npm run build:server
 
-FROM node:22-alpine
+FROM node:26-alpine
 LABEL org.opencontainers.image.title="cargopeek" \
       org.opencontainers.image.description="Explore the layers, files and configuration of public container images" \
       org.opencontainers.image.source="https://github.com/marcemv90/cargopeek"
